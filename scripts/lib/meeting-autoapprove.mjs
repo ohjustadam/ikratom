@@ -34,6 +34,9 @@
  * so Washington County NY or Delaware County OH never trip it.
  */
 import { mentionedStates } from "./us-states.mjs";
+import { CORROBORATED_FLOOR } from "./vote-watch.mjs";
+
+export { CORROBORATED_FLOOR };
 
 /** Writers whose ai_confidence is assigned by code, not by a model. */
 export const VERIFIED_VIA = Object.freeze({
@@ -80,17 +83,28 @@ export function stateConflict(m) {
 
 /**
  * @param {{discovered_via?:string|null, ai_confidence?:number|null, source_url?:string|null, meeting_at?:string|null, state?:string|null, locality?:string|null, body_name?:string|null}} m
- * @param {{minConf:number, requireSource:boolean, now?:Date}} policy
- * @returns {{ok:boolean, reason:string}}
+ * TWO SOURCES (Before the Vote, 2026-11-28). The verifier holds a meeting at
+ * 0.75 when it proved the kratom quote and the date on the agenda page but the
+ * page lists several items, so it cannot bind the two for certain. Every one of
+ * those held between September and November passed with nobody reviewing it. A
+ * pending local_vote_watch for the same state and place is an independent second
+ * source: a news story, read separately, saying that body has a kratom vote
+ * coming. Together they publish. Provenance, source, future date and state
+ * checks still apply, and nothing under 0.75 qualifies.
+ *
+ * @param {{minConf:number, requireSource:boolean, now?:Date, watch?:{id:string}|null}} policy
+ *   watch: the corroborating watch from vote-watch.mjs corroboratingWatch(), if any.
+ * @returns {{ok:boolean, reason:string, corroboratedBy?:string}}
  */
-export function isAutoApprovable(m, { minConf, requireSource, now = new Date() }) {
+export function isAutoApprovable(m, { minConf, requireSource, now = new Date(), watch = null }) {
   const via = String(m?.discovered_via ?? "");
   // Provenance first: a confident number from an untrusted author is still untrusted.
   if (!Object.hasOwn(VERIFIED_VIA, via)) {
     return { ok: false, reason: `unverified provenance (${via || "none"}) — human review` };
   }
   const conf = Number(m?.ai_confidence);
-  if (!Number.isFinite(conf) || conf < minConf) return { ok: false, reason: `confidence ${m?.ai_confidence} < ${minConf}` };
+  const twoSources = !!watch?.id && Number.isFinite(conf) && conf >= CORROBORATED_FLOOR && conf < minConf;
+  if (!Number.isFinite(conf) || (conf < minConf && !twoSources)) return { ok: false, reason: `confidence ${m?.ai_confidence} < ${minConf}` };
   if (requireSource && !(typeof m?.source_url === "string" && m.source_url.length > 0)) {
     return { ok: false, reason: "no source_url" };
   }
@@ -98,5 +112,8 @@ export function isAutoApprovable(m, { minConf, requireSource, now = new Date() }
   if (!Number.isFinite(at) || at < now.getTime()) return { ok: false, reason: "not future-dated" };
   const conflict = stateConflict(m);
   if (conflict) return { ok: false, reason: `wrong state? ${conflict} — human review` };
+  if (twoSources) {
+    return { ok: true, reason: `two sources: ${VERIFIED_VIA[via]}, and a news story says a vote is pending there`, corroboratedBy: watch.id };
+  }
   return { ok: true, reason: VERIFIED_VIA[via] };
 }

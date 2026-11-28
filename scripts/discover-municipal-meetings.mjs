@@ -229,7 +229,21 @@ async function loadWarmSeeds() {
     if (!byKey.has(key)) byKey.set(key, { state: st, locality: loc });
   };
 
-  // FIRST, so WARM_SEED_LIMIT can never squeeze them out: towns named by a
+  // FIRST of all (Before the Vote, 0341): places where a news story says a
+  // kratom vote is pending and we do not have its date yet. The story rarely
+  // gives the date; the agenda page does, and a verified hit here is what lets
+  // the vote publish with reminders (two sources, meeting-autoapprove.mjs).
+  try {
+    const { data } = await sb.from("local_vote_watches")
+      .select("state, place")
+      .eq("status", "pending")
+      .is("meeting_id", null)
+      .order("last_seen_at", { ascending: false })
+      .limit(12);
+    for (const r of data ?? []) add(r.state, `${r.place}, ${r.state}`);
+  } catch { /* an optional lane must never sink the run */ }
+
+  // Then, so WARM_SEED_LIMIT can never squeeze them out: towns named by a
   // future meeting that is still pending_review. Those rows usually came from a
   // news article, whose model-authored confidence can never auto-publish
   // (meeting-autoapprove.mjs). Searching the town here is the independent half
