@@ -14,7 +14,6 @@ import { createClient } from "@/lib/supabase/server";
 const STATUS_TONE: Record<string, { label: string; cls: string }> = {
   banned: { label: "Local ban in force", cls: "border-red-700/50 bg-red-950/30 text-red-200" },
   repealed: { label: "Ban repealed", cls: "border-teal-700/50 bg-teal-950/30 text-teal-200" },
-  regulated: { label: "Regulated locally", cls: "border-sky-700/50 bg-sky-950/30 text-sky-200" },
   pending_measure: { label: "Measure pending", cls: "border-amber-700/50 bg-amber-950/25 text-amber-200" },
   no_local_law: { label: "No local ordinance found", cls: "border-blue-700/50 bg-blue-950/30 text-blue-200" },
   uncertain: { label: "Under verification", cls: "border-zinc-700 bg-zinc-900/40 text-zinc-300" },
