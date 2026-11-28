@@ -99,6 +99,7 @@
     {"route":"/admin/users","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":true,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/users/[id]/permissions","dynamic":true,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/vendor-applications","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
+    {"route":"/admin/videos","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/whats-new","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/alerts","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":true,"loginGated":false,"redirectOnly":false},
     {"route":"/alerts/[id]","dynamic":true,"forceDynamic":false,"revalidate":900,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},

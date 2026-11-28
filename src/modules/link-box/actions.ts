@@ -16,6 +16,7 @@ import { addNewLink } from "./create";
 import { loadBreakdown, type BreakdownContext } from "./breakdown";
 import { bump } from "./telemetry";
 import { joinPending, recordRequestOnLive } from "./sharers";
+import { lookMedia, type MediaAnswer } from "./media";
 
 /**
  * The smart link box (owner ask 2026-11-25; v2 2026-11-28): a member pastes or
@@ -43,6 +44,7 @@ export type LinkBoxResult =
   | { status: "existing"; what: "ours"; path: string }
   | ({ status: "new"; bill: BillCard | null; campaigns: LiveCampaign[] } & Report)
   | { status: "not_kratom" }
+  | MediaAnswer
   | ({ status: "added"; bill: BillCard | null; campaigns: LiveCampaign[]; draft: boolean; requested: boolean } & Report);
 
 const INVALID = "That doesn't look like a web link. Copy the link from the address bar and paste it here.";
@@ -69,6 +71,10 @@ async function look(raw: string, mode: "check" | "share", opts: ShareOptions = {
   if (isOwnSite(ownUrl)) {
     try { const path = new URL(ownUrl).pathname.slice(0, 300) || "/"; await bump("ours", m); return { status: "existing", what: "ours", path }; } catch { /* fall through */ }
   }
+
+  // A video or podcast show goes to the library, not the news (video library v2).
+  const media = await lookMedia(createServiceRoleClient(), ownUrl, mode, user.id);
+  if (media) { await bump(media.outcome, m, media.outcome === "error_save" ? { stage: "save_media", url: ownUrl } : undefined); return media.answer; }
 
   const ins = await inspectLink(input);
   if (!ins) { await bump("invalid", m, { stage: "inspect", detail: "link could not be read", url: ownUrl }); return { status: "invalid", message: INVALID }; }
