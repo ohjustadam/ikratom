@@ -269,7 +269,11 @@ export type StoryHit = {
   /** false = hidden as off-topic or junk. */
   active?: boolean | null;
 };
-export type AlertHit = { id: string; title: string; moderation_status: string; bill_id: string | null; locality: string | null };
+export type AlertHit = {
+  id: string; title: string; moderation_status: string; bill_id: string | null; locality: string | null;
+  /** Server-only (service role): who sent it in, and the town or county it names. */
+  submitted_by_user_id?: string | null; specific_locality?: string | null; campaign_id?: string | null;
+};
 export type BillHit = BillForGate & { id: string; state: string; bill_number: string; title: string | null };
 
 export type Found = {

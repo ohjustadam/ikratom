@@ -18,9 +18,11 @@ import type { FullBill } from "./lookup";
  *      true, so no automatic approver can publish it (migration 0335).
  * The tip never asks for a campaign itself (action_required = false): the
  * moderator ticks that box if they agree, so a member's link can't start one
- * through the alert trigger unseen.
+ * through the alert trigger unseen. A member who ticks "ask for a letter
+ * campaign" sets campaign_requested (0345), which the queue shows; a person
+ * still decides.
  */
-export type Added = { tipId: string; draft: boolean; draftReason: string | null };
+export type Added = { tipId: string; draft: boolean; draftReason: string | null; locality: string };
 
 export async function addNewLink(args: {
   userClient: SupabaseClient;
@@ -29,8 +31,10 @@ export async function addNewLink(args: {
   ins: Inspected;
   reading: LinkReading;
   bill: FullBill | null;
-}): Promise<{ ok: true; added: Added } | { ok: false; error: string }> {
+  request?: { campaign: boolean; note: string | null };
+}): Promise<{ ok: true; added: Added } | { ok: false; error: string; detail?: string }> {
   const { userClient, userId, profile, ins, reading, bill } = args;
+  const request = args.request ?? { campaign: false, note: null };
   const host = hostOf(ins.publisherUrl);
   const title = ((ins.meta.title ?? "").length >= 10 ? ins.meta.title! : `A link shared from ${host}`).slice(0, 200);
   const named = statesInText(`${ins.meta.title ?? ""} ${ins.meta.description ?? ""}`);
@@ -39,7 +43,8 @@ export async function addNewLink(args: {
   const gate = bill ? draftWorthy(bill) : null;
   const note =
     `Link box. AI reading: kind ${reading.kind}, ${reading.severity}, action needed: ${reading.actionNeeded ? "yes" : "no"}.` +
-    (bill ? ` About ${bill.state} ${bill.bill_number}: ${gate?.ok ? "live" : gate?.reason}.` : "");
+    (bill ? ` About ${bill.state} ${bill.bill_number}: ${gate?.ok ? "live" : gate?.reason}.` : "") +
+    (request.campaign ? " The member asks for a letter campaign." : "");
 
   const { data: tip, error } = await userClient
     .from("policy_alerts")
@@ -52,6 +57,8 @@ export async function addNewLink(args: {
       source_url: ins.publisherUrl,
       bill_id: bill?.id ?? null,
       action_required: false,
+      campaign_requested: request.campaign,
+      member_note: request.note,
       moderation_status: "pending",
       moderation_note: note.slice(0, 500),
       submitted_by_user_id: userId,
@@ -62,7 +69,7 @@ export async function addNewLink(args: {
     .single();
   if (error || !tip) {
     console.error("[link-box] tip insert failed:", error?.message);
-    return { ok: false, error: "We couldn't save that just now. Please try again in a minute." };
+    return { ok: false, error: "We couldn't save that just now. Please try again in a minute.", detail: error?.message?.slice(0, 300) };
   }
 
   let draft = false;
@@ -75,7 +82,7 @@ export async function addNewLink(args: {
       await createServiceRoleClient().from("policy_alerts").update({ campaign_id: r.campaignId }).eq("id", tip.id);
     }
   }
-  return { ok: true, added: { tipId: tip.id as string, draft, draftReason } };
+  return { ok: true, added: { tipId: tip.id as string, draft, draftReason, locality } };
 }
 
 async function draftCampaign(bill: FullBill, handle: string): Promise<{ made: boolean; reason: string | null; campaignId: string | null }> {

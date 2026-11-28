@@ -1,12 +1,27 @@
 import Link from "@/components/Link";
 import type { LinkBoxResult } from "@/modules/link-box/actions";
+import { LinkBreakdown } from "./LinkBreakdown";
 
 type Campaign = { slug: string; title: string };
 
-/** What the smart link box says back, in plain words and large type. */
+/** What the smart link box says back, in plain words and large type, then the link report. */
 export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url: string }) {
+  const report = "breakdown" in r && r.breakdown ? <LinkBreakdown breakdown={r.breakdown} /> : null;
+  return <>{answer(r, url)}{report}</>;
+}
+
+const ASKED = <p className="mt-2">We&apos;ve passed your campaign request to a moderator.</p>;
+
+function answer(r: LinkBoxResult, url: string) {
   if (r.status === "existing") {
-    if (r.what === "pending") return <Note tone="ok" title="Someone already shared this.">A moderator is checking it now. Thank you for keeping watch!</Note>;
+    if (r.what === "pending") {
+      return (
+        <Note tone="ok" title="Someone already shared this.">
+          A moderator is checking it now.{r.joined ? " We've added you as a sharer, so you'll hear when it's decided." : " Thank you for keeping watch!"}
+          {r.requested && ASKED}
+        </Note>
+      );
+    }
     if (r.what === "seen") return <Note tone="ok" title="We've already looked at this link.">Thank you for keeping watch!</Note>;
     if (r.what === "ours") return <Note tone="ok" title="That's a page on iKratom already."><Go href={r.path}>Open it</Go></Note>;
     const [href, label, campaigns] =
@@ -17,6 +32,7 @@ export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url
       <Note tone="ok" title="We already have this, here it is:">
         <Go href={href}>{label}</Go>
         <Act campaigns={campaigns} none="There's no letter to send about it right now." />
+        {r.requested && ASKED}
       </Note>
     );
   }
@@ -39,6 +55,8 @@ export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url
             {r.draft && " We've asked a moderator to start a letter campaign for it."}
           </p>
         )}
+        {r.requested && !r.draft && ASKED}
+        <p className="mt-2">We&apos;ll tell you when a moderator decides.</p>
         <Act campaigns={r.campaigns} />
       </Note>
     );

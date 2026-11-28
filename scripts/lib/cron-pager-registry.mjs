@@ -315,6 +315,11 @@ export const REGISTRY = [
   // Silence here is the failure mode, which is exactly what makes it worth paging on.
   { source: "alert_pending_meetings", interval_hours: 48, system: "github-actions", cadence: "daily" },
 
+  // check_link_box — Share it v2 (0345). The box added 0 links in its first
+  // three days and nothing could say why; this job is how that never happens
+  // quietly again. Same job as alert_pending_meetings.
+  { source: "check_link_box", interval_hours: 48, system: "github-actions", cadence: "daily" },
+
   // resolve_pending_meetings — clears the review queue by rule (superseded by a
   // verified row, a law's effective date, not kratom-related) so the owner is
   // paged only about real candidates. Replaced recheck_watchlist_meetings on

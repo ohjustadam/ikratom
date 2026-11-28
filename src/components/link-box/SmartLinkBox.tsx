@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useSignIn } from "@/components/auth/SignInContext";
 import { checkLink, shareLink, type LinkBoxResult } from "@/modules/link-box/actions";
 import { SmartLinkResult } from "./SmartLinkResult";
+import { ShareOptionsFields } from "./ShareOptionsFields";
 
 /**
  * The smart link box (owner ask 2026-11-25): one big box, one button, plain
@@ -30,6 +31,8 @@ export function SmartLinkBox({
   const { user, requireSignIn } = useSignIn();
   const [url, setUrl] = useState(initialUrl);
   const [result, setResult] = useState<{ url: string; r: LinkBoxResult } | null>(null);
+  const [requestCampaign, setRequestCampaign] = useState(false);
+  const [note, setNote] = useState("");
   const [pending, start] = useTransition();
   const checkedOnce = useRef(false);
 
@@ -51,7 +54,7 @@ export function SmartLinkBox({
     }
     if (!user && !(await requireSignIn())) return;
     start(async () => {
-      const r = await shareLink(u).catch(() => ({ status: "error", message: "Something went wrong. Please try again." }) as LinkBoxResult);
+      const r = await shareLink(u, { requestCampaign, note }).catch(() => ({ status: "error", message: "Something went wrong. Please try again." }) as LinkBoxResult);
       setResult({ url: u, r });
     });
   }
@@ -80,6 +83,7 @@ export function SmartLinkBox({
           maxLength={2000}
           className="h-16 w-full rounded-lg border-2 border-zinc-600 bg-zinc-950 px-4 text-xl text-zinc-50 placeholder:text-zinc-500 focus:border-emerald-400 focus:outline-none"
         />
+        <ShareOptionsFields requestCampaign={requestCampaign} onRequestCampaign={setRequestCampaign} note={note} onNote={setNote} />
         <button
           type="submit"
           disabled={pending}
