@@ -365,9 +365,14 @@ IN, TN, SC, AL, DE, HI or OK since October, so 167 seats sat past their
 handover with the outgoing member still active. The official-roster step
 confirmed 127 of them the day it shipped (FL, IN, TN, SC, DE); turnover-swap
 retired those members and added 127 newcomers (19 with the address the chamber
-prints, the rest fill in when openstates/people catches up). Still held: AL
-(the site times out), OK (the Senate site refuses us), HI (its pages still list
-the outgoing members). The same day the reader learned Pennsylvania's table
+prints, the rest fill in when openstates/people catches up). Alabama followed
+on 2026-11-28: its member pages are built from the legislature's own public
+GraphQL API, which answers a plain GET, so that is the seed. 22 seats swapped,
+including HD 65 (John Knapp), whose result had never been recorded. Three
+winners were respelled to the chamber's list (Wikipedia had "GiGi Harris" for
+GiGi Hayes). Still held: OK (the Senate site's bot check refuses us), HI (its
+site answers 403), and DE 3, FL 1, IN 2, SC 2 whose winners those chambers do
+not list yet. The same day the reader learned Pennsylvania's table
 (one candidate per row, a bare "Reelected"): 212 first readings, and the
 re-check caught PA Senate 36, called for James Malone off a stale box, which
 Tom Jones won.
