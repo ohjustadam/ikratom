@@ -210,6 +210,14 @@ const SUBSECTION = /^(general|results?|candidates?|declared|withdr|disqualified|
 
 const NOT_A_DISTRICT = /primary|runoff|withdr|eliminat|endors|nominat|convention|independents|declined|party/i;
 
+/** A vote box's "Total votes" row holds a number: the count is in. */
+function countedTotal(table) {
+  return [...table.querySelectorAll("tr")].some((tr) => {
+    const cells = [...tr.children].map((c) => clean(c.textContent));
+    return /^total/i.test(cells[0] ?? "") && cells.slice(1).some((c) => /^\d{1,3}(,\d{3})*$|^\d+$/.test(c) && Number(c.replace(/,/g, "")) > 0);
+  });
+}
+
 function electionBoxes(document) {
   const out = new Map();
   // top: the heading level districts sit at. Anything deeper ("Withdrawn",
@@ -222,7 +230,14 @@ function electionBoxes(document) {
       const m = /^(?:District\s+(\d{1,3}[A-Z]?)|(\d{1,3})(?:st|nd|rd|th)\s+district)\b/i.exec(text);
       if (el.tagName === "H2") { special = /special/i.test(text); top = 9; }
       if (m) { district = (m[1] ?? m[2]).replace(/^0+/, "").toLowerCase(); section = ""; top = level; }
-      else if (el.tagName === "H2" || /special/i.test(text)) { district = null; section = ""; }
+      else if (/special/i.test(text)) { district = null; section = ""; }
+      // A named district at the top level (Vermont Senate 2026: "Addison"). An
+      // H2 that is not a district ("Retirements") keys boxes no seat matches.
+      else if (el.tagName === "H2") {
+        district = SUBSECTION.test(text) || NOT_A_DISTRICT.test(text) ? null : rowKey(text, "district");
+        section = "";
+        if (district) top = 2;
+      }
       else if (level > top || SUBSECTION.test(text) || NOT_A_DISTRICT.test(text)) section = text;
       else { district = rowKey(text, "district"); section = ""; top = level; } // a named district: "Addison", "1st Essex"
       continue;
@@ -230,9 +245,14 @@ function electionBoxes(document) {
     if (!district || special) continue;
     const all = clean(el.textContent);
     const head = [...el.querySelectorAll("tr")].map((tr) => [...tr.children]).find((c) => c.some((x) => /^candidate$/i.test(clean(x.textContent))));
-    if (!head || !/\b(hold|gain)\b/i.test(all)) continue;
+    if (!head) continue;
+    const label = `${clean(el.querySelector("caption")?.textContent)} ${section}`;
+    if (/primary|runoff/i.test(label)) continue;
+    // Closed: a "hold"/"gain" line, or, on pages that never add one (South
+    // Dakota, the Rhode Island Senate, 2026), a general-election box whose
+    // Total row carries a count.
+    if (!/\b(hold|gain)\b/i.test(all) && !(/\bgeneral\b/i.test(label) && countedTotal(el))) continue;
     const fromEnd = head.length - head.findIndex((x) => /^candidate$/i.test(clean(x.textContent))); // columns after it vary (Votes, %, ±%)
-    if (/primary|runoff/i.test(`${clean(el.querySelector("caption")?.textContent)} ${section}`)) continue;
     const winners = [], incumbents = [];
     for (const tr of el.querySelectorAll("tr")) {
       const cells = [...tr.children];
