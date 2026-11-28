@@ -41,6 +41,7 @@ const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 const SOURCE = "alert_pending_meetings";
 const RESEND_GUARD_H = 20;   // one push a day, whatever the cron cadence
 const HORIZON_DAYS = 45;     // beyond this it is not yet actionable
+const URGENT_DAYS = 5;       // inside this, every admin is paged, not only the owner
 
 const t0 = Date.now();
 const now = new Date();
@@ -109,12 +110,19 @@ if (DRY) {
 
 let pushed = 0;
 try {
-  const { data: owner } = await sb.from("profiles").select("id").eq("is_owner", true).maybeSingle();
-  if (owner) {
+  // Louder when it is close (Before the Vote, 2026-11-28): every meeting held
+  // for review from September to November passed unreviewed while this paged
+  // only the owner. Within URGENT_DAYS of the soonest one, every admin is paged.
+  const urgent = days <= URGENT_DAYS;
+  const { data: reviewers } = await sb.from("profiles").select("id")
+    .or(urgent ? "is_owner.eq.true,is_admin.eq.true" : "is_owner.eq.true").limit(20);
+  const reviewerIds = (reviewers ?? []).map((r) => r.id);
+  console.log(`  paging ${reviewerIds.length} ${urgent ? "admin(s), urgent" : "owner"}`);
+  if (reviewerIds.length) {
     const { data: subs } = await sb
       .from("push_subscriptions")
       .select("endpoint, p256dh, auth")
-      .eq("user_id", owner.id);
+      .in("user_id", reviewerIds);
     const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
     const priv = process.env.VAPID_PRIVATE_KEY;
     if (subs?.length && pub && priv) {
@@ -123,7 +131,7 @@ try {
       // Lead with the DEADLINE, not the count — "3 waiting" does not tell you
       // whether to open it now, and the whole risk here is a hearing passing.
       const payload = JSON.stringify({
-        title: `🏛 Kratom hearing ${when}: ${place}`,
+        title: `${urgent ? "⚠️ " : "🏛 "}Kratom hearing ${when}: ${place}`,
         body: `${String(soonest.agenda_text ?? "").slice(0, 90)}`
           + (pending.length > 1 ? ` — and ${pending.length - 1} more awaiting review.` : " — awaiting your review."),
         link: "/admin/meetings",
