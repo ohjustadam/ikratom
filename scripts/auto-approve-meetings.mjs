@@ -32,7 +32,8 @@
  *   node --env-file=.env.local scripts/auto-approve-meetings.mjs --dry-run
  */
 import { createClient } from "@supabase/supabase-js";
-import { VERIFIED_VIA_LIST, isAutoApprovable } from "./lib/meeting-autoapprove.mjs";
+import { VERIFIED_VIA_LIST, isAutoApprovable, CORROBORATED_FLOOR } from "./lib/meeting-autoapprove.mjs";
+import { corroboratingWatch } from "./lib/vote-watch.mjs";
 
 const DRY = process.argv.slice(2).includes("--dry-run");
 
@@ -72,7 +73,8 @@ let q = sb
   .select("id, state, locality, body_name, meeting_at, ai_confidence, source_url, discovered_via")
   .eq("moderation_status", "pending_review")
   .gte("meeting_at", new Date().toISOString())
-  .gte("ai_confidence", minConf)
+  // Down to the two-source floor: a 0.75 row can publish when a pending vote watch backs it.
+  .gte("ai_confidence", Math.min(minConf, CORROBORATED_FLOOR))
   // Provenance filter in the query too, not only in JS: never even fetch a row a
   // model scored for itself.
   .in("discovered_via", VERIFIED_VIA_LIST)
@@ -83,8 +85,22 @@ if (error) { console.error("query failed:", error.message); await tag("error", 0
 
 // Defense in depth: the same predicate the test suite pins, so the query filter
 // and the rule cannot drift apart.
-const eligible = (candidates ?? []).filter((m) => isAutoApprovable(m, { minConf, requireSource }).ok);
-console.log(`  ${candidates?.length ?? 0} confident verified-provenance pending · ${eligible.length} eligible`);
+// Before the Vote (0341): pending vote watches are the second source for held rows.
+// Missing table or a failed read means no corroboration, never a failed run.
+let watches = [];
+try {
+  const { data, error: wErr } = await sb.from("local_vote_watches")
+    .select("id, state, place_key, status, first_seen_at, last_seen_at").eq("status", "pending").limit(500);
+  if (!wErr) watches = data ?? [];
+} catch { /* optional */ }
+
+const verdicts = (candidates ?? []).map((m) => {
+  const watch = corroboratingWatch(m, watches);
+  return { m, v: isAutoApprovable(m, { minConf, requireSource, watch }) };
+});
+const eligible = verdicts.filter((x) => x.v.ok);
+const twoSource = eligible.filter((x) => x.v.corroboratedBy).length;
+console.log(`  ${candidates?.length ?? 0} verified-provenance pending · ${eligible.length} eligible (${twoSource} by two sources) · ${watches.length} open vote watches`);
 
 // Say out loud what is being held back, so "approved 0" never reads as "nothing
 // was waiting" when confident model-scored rows are sitting in the queue.
@@ -98,8 +114,8 @@ console.log(`  ${candidates?.length ?? 0} confident verified-provenance pending 
 if (heldForHuman) console.log(`  ${heldForHuman} confident row(s) held for human review — model-scored provenance`);
 
 let approved = 0;
-for (const m of eligible) {
-  const label = `${m.state} ${m.meeting_at?.slice(0, 10)} ${m.body_name ?? m.locality ?? "(event)"} conf=${m.ai_confidence}`;
+for (const { m, v } of eligible) {
+  const label = `${m.state} ${m.meeting_at?.slice(0, 10)} ${m.body_name ?? m.locality ?? "(event)"} conf=${m.ai_confidence}${v.corroboratedBy ? " + vote watch" : ""}`;
   if (DRY) { console.log(`  would approve: ${label}`); continue; }
 
   const { error: upErr } = await sb
@@ -129,9 +145,15 @@ for (const m of eligible) {
         state: m.state,
         locality: m.locality,
         meeting_at: m.meeting_at,
+        reason: v.reason,
+        corroborated_by_watch: v.corroboratedBy ?? null,
       },
     });
   } catch { /* audit is best-effort, never blocks approval */ }
+  if (v.corroboratedBy) {
+    await sb.from("local_vote_watches").update({ meeting_id: m.id, updated_at: new Date().toISOString() })
+      .eq("id", v.corroboratedBy).then(() => {}, () => {});
+  }
 }
 
 console.log(`\nDone in ${((Date.now() - t0) / 1000).toFixed(1)}s — approved ${approved}/${eligible.length} eligible.`);

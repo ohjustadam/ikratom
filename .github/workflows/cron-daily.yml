@@ -309,6 +309,12 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/alert-pending-meetings.mjs
+      - name: Before the Vote scoreboard (members told 3+ days ahead)
+        continue-on-error: true
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/score-before-the-vote.mjs
 
   egress-watchdog:
     # The "never restricted again" failsafe (2026-07-16 incident): reads the

@@ -445,6 +445,11 @@ jobs:
       - name: Extract future civic events from news → calendar
         continue-on-error: true
         run: node --import=./scripts/lib/egress-meter.mjs scripts/extract-news-events.mjs --limit 10
+      - name: Before the Vote — watch pending local votes, heads-up to in-state members
+        # Before auto-approve on purpose: a fresh watch is the second source that
+        # lets a held, code-verified meeting publish (scripts/lib/vote-watch.mjs).
+        continue-on-error: true
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/watch-pending-votes.mjs
       - name: Auto-approve high-confidence municipal meetings
         continue-on-error: true
         run: node --import=./scripts/lib/egress-meter.mjs scripts/auto-approve-meetings.mjs
