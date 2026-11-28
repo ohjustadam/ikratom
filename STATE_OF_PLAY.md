@@ -363,9 +363,16 @@ the outgoing members). The same day the reader learned Pennsylvania's table
 (one candidate per row, a bare "Reelected"): 212 first readings, and the
 re-check caught PA Senate 36, called for James Malone off a stale box, which
 Tom Jones won.
-**Statewide executives follow openstates/people**, which still lists Dave Yost
-as Ohio AG after his June 2026 resignation; `sync-state-executives.mjs` would
-undo a local fix, so the seat sits in review until upstream changes.
+**Statewide executives follow openstates/people, and each office's own
+website breaks ties (2026-11-28).** The roster still listed Dave Yost as Ohio
+AG after his June 2026 resignation, and every weekly sync put him back. The sync
+now reads each office's homepage (`scripts/lib/office-site.mjs`). When it names
+someone else after the title (only a given name some real official carries
+counts) and never mentions the roster's holder, that person holds the seat and
+the seat's pending election points at them. More than 5 such seats in one run
+means a page broke, and none apply. First run: 122 of 164 sites read, one
+change (Andy Wilson for Yost); OH AG then called for John Kulewicz (Faber
+conceded). Puerto Rico's governor never inserts (no `states` row for PR).
 
 **Contacts were never refreshed until 2026-11-11.** Every state legislator row
 was last written by the one-off API seed on 2026-05-04 (7,294 of 7,337 active
