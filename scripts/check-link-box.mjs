@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * check-link-box.mjs — the Share it box's daily self-check and self-heal
  * (Share it v2, migration 0345; owner ask 2026-11-28).
