@@ -293,6 +293,19 @@ only the streamed `loading.tsx` shell, so time the full response.
   pass all four checks (MI, OH, OK). Intel coverage, legislator email reach and
   status pass almost everywhere. The open gap is people: only CA, MI, OH and OK
   have 3+ advocates.
+- **Local bans: the opponents count 327, we counted 64 (2026-11-28).** Global
+  Kratom Policy Review (globalkratom.org/bans, anti-kratom) lists 327 places in
+  21 states. Six it named were read by hand from the government's own record
+  and added to `bills` (Coal City IL, Darien IL, Gold Bar WA, Schoharie County
+  NY, Tewksbury MA, Braintree MA); Blaine WA is single-source. The other 207 it
+  lists that we didn't know are queued in `locality_intel` for the two-source
+  sweep (20 a run, twice daily), and `queue-ban-directory-leads.mjs` (weekly)
+  queues new ones. Its list is never truth here; our sweep decides.
+  Kansas City, MO was filed "no local ordinance found": Ord. 251028 (in force
+  2026-04-13) licenses kratom for 21+ and bans >2% 7-OH, vape and candy-like
+  products. Migration 0344 adds `legal_status = 'regulated'` for that kind of
+  law; the dashboard shows "Regulated locally", and a sweep can't overwrite it
+  with anything weaker than a ban or repeal.
 
 ## How the platform watches itself
 
