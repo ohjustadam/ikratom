@@ -197,8 +197,18 @@ export function emailFor(name, html, pageUrl, taken = new Set()) {
   return fits.length === 1 ? fits[0] : null;
 }
 
+/**
+ * Alabama's member pages are built by JavaScript from the legislature's own
+ * public GraphQL API, which also answers a plain GET (2026-11-28: 106 House,
+ * 37 Senate, the November winners included).
+ */
+const alabama = (body) => `https://alison.legislature.state.al.us/graphql?query=${encodeURIComponent(
+  `{legislativeMembers(where:{active:{eq:true},body:{eq:${body}}}){data{fullName district email}}}`)}`;
+
 /** Official member lists to try when the pages openstates/people cites are gone or built by JavaScript. */
 export const SEED_PAGES = {
+  "AL-state_house": [alabama("House")],
+  "AL-state_senate": [alabama("Senate")],
   "AR-state_house": ["https://www.arkleg.state.ar.us/Legislators/List"],
   "AR-state_senate": ["https://www.arkleg.state.ar.us/Legislators/List"],
   "DE-state_house": [{ url: "https://legis.delaware.gov/json/House/GetRepresentatives", method: "POST" }],

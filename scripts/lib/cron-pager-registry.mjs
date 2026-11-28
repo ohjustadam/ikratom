@@ -27,6 +27,9 @@ export const REGISTRY = [
       "extract_news_officials",
       "extract_news_events",
       "auto_approve_meetings",
+      // Before the Vote (0341): reads new local alerts for pending votes and
+      // gives in-state members the heads-up. Silent = bans pass unannounced again.
+      "watch_pending_votes",
       "auto_approve_campaigns",
       // Registered 2026-07-16 (audit): user-facing hourly automations that
       // previously wrote no telemetry — a silent death was undetectable.
@@ -320,6 +323,10 @@ export const REGISTRY = [
   // 2026-10-03, which searched only through Gemini grounding and duplicated the
   // discovery job's SearXNG warm lane.
   { source: "resolve_pending_meetings", interval_hours: 48, system: "github-actions", cadence: "daily" },
+
+  // score_before_the_vote — the Before the Vote scoreboard (members had the
+  // vote date 3+ days ahead). Read-only; same job as alert_pending_meetings.
+  { source: "score_before_the_vote", interval_hours: 48, system: "github-actions", cadence: "daily" },
   // seed_hotzone_officials — files council/county roster requests for every
   // meeting town with no officials on file (2026-10-03: all recent ones had 0).
   // Runs in the budget-gated discovery job, so 72h tolerates one skipped day.
