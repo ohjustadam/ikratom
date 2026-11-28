@@ -42,3 +42,15 @@ describe("opponent ban directory as leads", () => {
     expect(cleanLocality("City of  Salem")).toBe("Salem");
   });
 });
+
+describe("watching the groups we track", async () => {
+  const { newsPage } = await import("../scripts/lib/org-watch.mjs");
+  it("finds the group's own news page on its own site", () => {
+    const html = `<a href="https://twitter.com/x/news">x</a><a href="/about">About</a><a href="/news-and-updates/">News</a>`;
+    expect(newsPage(html, "https://www.endkratomaddiction.org/")).toBe("https://www.endkratomaddiction.org/news-and-updates/");
+  });
+  it("ignores other sites and non-news pages", () => {
+    expect(newsPage(`<a href="https://other.org/news">n</a><a href="/newsletter-signup">s</a>`, "https://example.org/")).toBeNull();
+    expect(newsPage("", "not a url")).toBeNull();
+  });
+});

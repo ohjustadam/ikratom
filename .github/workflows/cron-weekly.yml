@@ -182,6 +182,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/queue-ban-directory-leads.mjs --apply
 
+      # Every group in policy_orgs: still live? which page do we watch?
+      - name: Watch the groups we track
+        continue-on-error: true
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/watch-policy-orgs.mjs --apply
+
       # Try to break the row rules as a member and as a visitor, in transactions
       # that always roll back (security sweep 10-30, migration 0302). A table
       # added without its guard fails here instead of in public.
