@@ -44,8 +44,8 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { STATE_NAMES } from "./lib/us-states.mjs";
-import { electionDay, normalizeDistrict, wikiTitles, sameSurname, samePerson, nearlySamePerson } from "./lib/term-calendar.mjs";
-import { parseWikiResults, parseInfoboxResult, parseFloridaResults, parseMinnesotaResults, parseIdahoResults, parseClarityResults, parseNorthDakotaResults, districtKey, decideSeat } from "./lib/election-results.mjs";
+import { electionDay, normalizeDistrict, wikiTitles, sameSurname, nearlySamePerson } from "./lib/term-calendar.mjs";
+import { parseWikiResults, parseInfoboxResult, parseFloridaResults, parseMinnesotaResults, parseIdahoResults, parseClarityResults, parseNorthDakotaResults, districtKey, decideSeat, sameWinners } from "./lib/election-results.mjs";
 
 const args = process.argv.slice(2);
 const AUDIT = args.includes("--audit");
@@ -278,7 +278,7 @@ for (const seat of seats) {
   }
   if (AUDIT) {
     const was = calledAs(seat);
-    if (decision === was && samePerson(seat.winner_name ?? "", winner)) { agree++; continue; }
+    if (decision === was && sameWinners(seat.winner_name, winner)) { agree++; continue; }
     disagree++;
     const reviewed = (seat.result_sources ?? []).some((s) => s.startsWith("reviewed:")) ? " [hand-reviewed]" : "";
     console.log(`  ! ${seat.id.slice(0, 8)} ${seat.state} ${seat.office} ${seat.district}: stored ${was} ${seat.winner_name}; reads ${decision} ${winner ?? ""} (${source})${reviewed}${reason ? ` — ${reason}` : ""}`);
@@ -287,7 +287,7 @@ for (const seat of seats) {
   const was = calledAs(seat);
   if (was) {
     rechecked++;
-    if (decision === was && samePerson(seat.winner_name ?? "", winner)) continue;
+    if (decision === was && sameWinners(seat.winner_name, winner)) continue;
     if (decision === was && nearlySamePerson(seat.winner_name ?? "", winner)) respell.push({ seat, winner });
     else refile.push({ seat, was, decision, winner, source, reason });
     continue;
@@ -306,15 +306,15 @@ for (const seat of seats) {
   const priorDays = prior.map((s) => s.split(":")[1]);
   const tag = `${source}:${today}`;
   let patch;
-  if (seat.winner_name && samePerson(seat.winner_name, winner) && priorDays.some((d) => d < today)) {
+  if (seat.winner_name && sameWinners(seat.winner_name, winner) && priorDays.some((d) => d < today)) {
     patch = { status: decision, winner_name: winner, result_sources: [...new Set([...prior, tag])], review_reason: null };
     finalized++;
     console.log(`  ✓ ${seat.state} ${seat.office} ${seat.district}: ${decision === "incumbent_reelected" ? `${seat.incumbent_name} re-elected` : `${winner} succeeds ${seat.incumbent_name}`}`);
-  } else if (seat.winner_name && !samePerson(seat.winner_name, winner) && source !== "wikipedia" && !prior.some((s) => s.startsWith(`${source}:`))) {
+  } else if (seat.winner_name && !sameWinners(seat.winner_name, winner) && source !== "wikipedia" && !prior.some((s) => s.startsWith(`${source}:`))) {
     // The state's own file outranks a Wikipedia table, typos included: start over from it.
     patch = { winner_name: winner, result_sources: [tag] };
     sightings++;
-  } else if (seat.winner_name && !samePerson(seat.winner_name, winner)) {
+  } else if (seat.winner_name && !sameWinners(seat.winner_name, winner)) {
     patch = { status: "needs_review", winner_name: winner, result_sources: [tag], review_reason: `result changed between readings: ${seat.winner_name}, then ${winner}` };
     changed++;
   } else if (!priorDays.includes(today)) {
