@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { publicHandle } from "@/lib/public-handle";
-import { draftWorthy, statesInText, type LinkReading } from "@/lib/link-box";
+import { draftWorthy, statesInText, titleFromUrl, type LinkReading } from "@/lib/link-box";
 import { buildCampaign, type Bill } from "@/modules/campaigns/auto-create";
 import type { Inspected } from "./inspect";
 import type { FullBill } from "./lookup";
@@ -36,15 +36,21 @@ export async function addNewLink(args: {
   const { userClient, userId, profile, ins, reading, bill } = args;
   const request = args.request ?? { campaign: false, note: null };
   const host = hostOf(ins.publisherUrl);
-  const title = ((ins.meta.title ?? "").length >= 10 ? ins.meta.title! : `A link shared from ${host}`).slice(0, 200);
-  const named = statesInText(`${ins.meta.title ?? ""} ${ins.meta.description ?? ""}`);
+  // A page that gives no title (MSN blocks the reader) still has its headline in the address.
+  const hasTitle = (ins.meta.title ?? "").length >= 10;
+  const urlTitle = hasTitle ? null : titleFromUrl(ins.publisherUrl);
+  const title = (hasTitle ? ins.meta.title! : urlTitle ?? `A link shared from ${host}`).slice(0, 200);
+  const named = statesInText(`${ins.meta.title ?? urlTitle ?? ""} ${ins.meta.description ?? ""} ${reading.summary ?? ""}`);
   const locality = reading.locality ?? bill?.state ?? (named.length === 1 ? named[0] : null) ?? profile.state ?? "ALL";
+  // The sharer's home state is a guess, not evidence: say so to whoever reviews it.
+  const homeStateOnly = !reading.locality && !bill?.state && named.length !== 1 && !!profile.state;
 
   const gate = bill ? draftWorthy(bill) : null;
   const note =
     `Link box. AI reading: kind ${reading.kind}, ${reading.severity}, action needed: ${reading.actionNeeded ? "yes" : "no"}.` +
     (bill ? ` About ${bill.state} ${bill.bill_number}: ${gate?.ok ? "live" : gate?.reason}.` : "") +
-    (request.campaign ? " The member asks for a letter campaign." : "");
+    (request.campaign ? " The member asks for a letter campaign." : "") +
+    (homeStateOnly ? ` State ${profile.state} is the sharer's home state; the link named none.` : "");
 
   const { data: tip, error } = await userClient
     .from("policy_alerts")
