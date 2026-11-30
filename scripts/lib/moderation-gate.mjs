@@ -75,6 +75,18 @@ export function hasActionableEvidence({ sourceText, snippets }) {
 export function canAutoReject(verdict, evidence) {
   return verdict?.verdict === "reject" && verdict?.confidence === "high" && hasActionableEvidence(evidence);
 }
+/**
+ * A title that names no story: the link box's fallback when a page gives none
+ * ("A link shared from msn.com"), or a bare two or three words. A web search on
+ * it finds some other story: on 2026-11-29 an Ole Miss court story, tagged LA
+ * from the sharer's profile, was approved on a Los Angeles County lawsuit. Such
+ * an item is never decided by the AI; a person reads it.
+ */
+export function isThinTitle(title) {
+  const t = String(title ?? "").trim();
+  return /^a link shared from\b/i.test(t) || t.split(/\s+/).filter(Boolean).length < 4;
+}
+
 export function canAutoApprove(verdict, evidence) {
   return verdict?.verdict === "approve" && verdict?.confidence === "high" && hasActionableEvidence(evidence);
 }
