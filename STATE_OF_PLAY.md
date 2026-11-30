@@ -293,6 +293,27 @@ only the streamed `loading.tsx` shell, so time the full response.
   pass all four checks (MI, OH, OK). Intel coverage, legislator email reach and
   status pass almost everywhere. The open gap is people: only CA, MI, OH and OK
   have 3+ advocates.
+- **Local bans: the opponents count 327, we counted 64 (2026-11-28).** Global
+  Kratom Policy Review (globalkratom.org/bans, anti-kratom) lists 327 places in
+  21 states. Six it named were read by hand from the government's own record
+  and added to `bills` (Coal City IL, Darien IL, Gold Bar WA, Schoharie County
+  NY, Tewksbury MA, Braintree MA); Blaine WA is single-source. The other 207 it
+  lists that we didn't know are queued in `locality_intel` for the two-source
+  sweep (20 a run, twice daily), and `queue-ban-directory-leads.mjs` (weekly)
+  queues new ones. Its list is never truth here; our sweep decides.
+  Kansas City, MO was filed "no local ordinance found": Ord. 251028 (in force
+  2026-04-13) licenses kratom for 21+ and bans >2% 7-OH, vape and candy-like
+  products. Migration 0344 adds `legal_status = 'regulated'` for that kind of
+  law; the dashboard shows "Regulated locally", and a sweep can't overwrite it
+  with anything weaker than a ban or repeal.
+- **The groups we track are watched weekly (2026-11-28).** `policy_orgs` had
+  no `monitor_url` or `last_seen_at` on any of its 91 rows.
+  `watch-policy-orgs.mjs` reads each group's page, keeps its news page as
+  `monitor_url` (39 found), stamps `last_seen_at` (80 of 95 live) and flags a
+  group unseen for 60 days. Added the network behind the ban directory:
+  Global Kratom Policy Review, Mothers Against Herbal Abuse, Gas Station Heroin
+  and the Anti-Kratom Association (shared analytics, cross-linked).
+  Save7OH.org now redirects to Aerolytics LLC.
 
 ## How the platform watches itself
 
@@ -357,15 +378,27 @@ IN, TN, SC, AL, DE, HI or OK since October, so 167 seats sat past their
 handover with the outgoing member still active. The official-roster step
 confirmed 127 of them the day it shipped (FL, IN, TN, SC, DE); turnover-swap
 retired those members and added 127 newcomers (19 with the address the chamber
-prints, the rest fill in when openstates/people catches up). Still held: AL
-(the site times out), OK (the Senate site refuses us), HI (its pages still list
-the outgoing members). The same day the reader learned Pennsylvania's table
+prints, the rest fill in when openstates/people catches up). Alabama followed
+on 2026-11-28: its member pages are built from the legislature's own public
+GraphQL API, which answers a plain GET, so that is the seed. 22 seats swapped,
+including HD 65 (John Knapp), whose result had never been recorded. Three
+winners were respelled to the chamber's list (Wikipedia had "GiGi Harris" for
+GiGi Hayes). Still held: OK (the Senate site's bot check refuses us), HI (its
+site answers 403), and DE 3, FL 1, IN 2, SC 2 whose winners those chambers do
+not list yet. The same day the reader learned Pennsylvania's table
 (one candidate per row, a bare "Reelected"): 212 first readings, and the
 re-check caught PA Senate 36, called for James Malone off a stale box, which
 Tom Jones won.
-**Statewide executives follow openstates/people**, which still lists Dave Yost
-as Ohio AG after his June 2026 resignation; `sync-state-executives.mjs` would
-undo a local fix, so the seat sits in review until upstream changes.
+**Statewide executives follow openstates/people, and each office's own
+website breaks ties (2026-11-28).** The roster still listed Dave Yost as Ohio
+AG after his June 2026 resignation, and every weekly sync put him back. The sync
+now reads each office's homepage (`scripts/lib/office-site.mjs`). When it names
+someone else after the title (only a given name some real official carries
+counts) and never mentions the roster's holder, that person holds the seat and
+the seat's pending election points at them. More than 5 such seats in one run
+means a page broke, and none apply. First run: 122 of 164 sites read, one
+change (Andy Wilson for Yost); OH AG then called for John Kulewicz (Faber
+conceded). Puerto Rico's governor never inserts (no `states` row for PR).
 
 **Contacts were never refreshed until 2026-11-11.** Every state legislator row
 was last written by the one-off API seed on 2026-05-04 (7,294 of 7,337 active

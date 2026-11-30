@@ -239,6 +239,23 @@ describe("election results: more district shapes", () => {
     expect([...parseWikiResults(named).keys()]).toEqual(["windsor"]);
   });
 
+  it("reads a named district at the top level (Vermont Senate 2026)", () => {
+    const general = closed.replace('<table class="wikitable">', '<table class="wikitable"><caption>Addison Senate district general election, 2026</caption>')
+      .replace("<tr><td colspan=\"5\">Democratic hold</td></tr>", "<tr><th colspan=\"3\">Total votes</th><td>9</td><td>100</td></tr>");
+    const html = `<h2>Retirements</h2><h2>Addison</h2><h3>Democratic primary</h3><h4>Results</h4>${closed.replace('<table class="wikitable">', '<table class="wikitable"><caption>Addison Democratic primary</caption>')}<h3>General election</h3><h4>Results</h4>${general}`;
+    const m = parseWikiResults(html);
+    expect(m.get("addison")?.[0].winners).toEqual(["Ann Example"]);
+    expect(m.has("retirements")).toBe(false);
+  });
+
+  it("a general-election box with a counted total is closed without a hold line (South Dakota 2026)", () => {
+    const box = (total: string) => `<table class="wikitable"><caption>District 1 general election</caption><tr><th colspan="2">Party</th><th>Candidate</th><th>Votes</th><th>%</th></tr>
+      <tr><td></td><td>Rep</td><td><b>Ann Example</b></td><td>9</td><td>60</td></tr><tr><td></td><td>Rep</td><td><b>Bo Sample</b> (incumbent)</td><td>6</td><td>40</td></tr>
+      <tr><th colspan="3">Total votes</th><td>${total}</td><td></td></tr></table>`;
+    expect(parseWikiResults(`<h2>Results by district</h2><h3>District 1</h3>${box("15")}`).get("1")?.[0].winners).toEqual(["Ann Example", "Bo Sample"]);
+    expect(parseWikiResults(`<h2>Results by district</h2><h3>District 1</h3>${box("")}`).has("1")).toBe(false);
+  });
+
   it("a special election's box is not this election's result", () => {
     expect(parseWikiResults(`<h2>Special elections</h2><h3>District 5</h3>${closed}`).has("5")).toBe(false);
     expect(parseWikiResults(`<h3>2026 special election: 1st Middlesex</h3>${closed}`).size).toBe(0);
