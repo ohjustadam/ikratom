@@ -1,12 +1,30 @@
 import Link from "@/components/Link";
 import type { LinkBoxResult } from "@/modules/link-box/actions";
+import { LinkBreakdown } from "./LinkBreakdown";
+import { MediaResult } from "./MediaResult";
+import { Note, Go } from "./notes";
 
 type Campaign = { slug: string; title: string };
 
-/** What the smart link box says back, in plain words and large type. */
+/** What the smart link box says back, in plain words and large type, then the link report. */
 export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url: string }) {
+  const report = "breakdown" in r && r.breakdown ? <LinkBreakdown breakdown={r.breakdown} /> : null;
+  return <>{answer(r, url)}{report}</>;
+}
+
+const ASKED = <p className="mt-2">We&apos;ve passed your campaign request to a moderator.</p>;
+
+function answer(r: LinkBoxResult, url: string) {
+  if (r.status === "media") return <MediaResult r={r} />;
   if (r.status === "existing") {
-    if (r.what === "pending") return <Note tone="ok" title="Someone already shared this.">A moderator is checking it now. Thank you for keeping watch!</Note>;
+    if (r.what === "pending") {
+      return (
+        <Note tone="ok" title="Someone already shared this.">
+          A moderator is checking it now.{r.joined ? " We've added you as a sharer, so you'll hear when it's decided." : " Thank you for keeping watch!"}
+          {r.requested && ASKED}
+        </Note>
+      );
+    }
     if (r.what === "seen") return <Note tone="ok" title="We've already looked at this link.">Thank you for keeping watch!</Note>;
     if (r.what === "ours") return <Note tone="ok" title="That's a page on iKratom already."><Go href={r.path}>Open it</Go></Note>;
     const [href, label, campaigns] =
@@ -17,6 +35,7 @@ export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url
       <Note tone="ok" title="We already have this, here it is:">
         <Go href={href}>{label}</Go>
         <Act campaigns={campaigns} none="There's no letter to send about it right now." />
+        {r.requested && ASKED}
       </Note>
     );
   }
@@ -39,6 +58,8 @@ export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url
             {r.draft && " We've asked a moderator to start a letter campaign for it."}
           </p>
         )}
+        {r.requested && !r.draft && ASKED}
+        <p className="mt-2">We&apos;ll tell you when a moderator decides.</p>
         <Act campaigns={r.campaigns} />
       </Note>
     );
@@ -51,22 +72,6 @@ export function SmartLinkResult({ result: r, url }: { result: LinkBoxResult; url
     );
   }
   return <Note tone="warn" title={r.message} />;
-}
-
-function Note({ tone, title, children }: { tone: "ok" | "warn"; title: string; children?: React.ReactNode }) {
-  const box = tone === "ok" ? "border-emerald-700 bg-emerald-950/40" : "border-amber-700 bg-amber-950/30";
-  return (
-    <div className={`rounded-lg border-2 p-4 text-lg leading-relaxed text-zinc-200 ${box}`}>
-      <p className={`text-xl font-bold ${tone === "ok" ? "text-emerald-300" : "text-amber-200"}`}>{title}</p>
-      {children && <div className="mt-2">{children}</div>}
-    </div>
-  );
-}
-
-function Go({ href, children, inline = false }: { href: string; children: React.ReactNode; inline?: boolean }) {
-  return inline
-    ? <Link href={href} className="font-semibold text-emerald-300 underline underline-offset-4">{children}</Link>
-    : <Link href={href} className="block font-semibold text-emerald-200 underline underline-offset-4 hover:text-emerald-100">{children}</Link>;
 }
 
 function Act({ campaigns, none }: { campaigns: Campaign[]; none?: string }) {

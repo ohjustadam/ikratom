@@ -798,7 +798,11 @@ open that page. Code: `src/modules/link-box/`, pure rules in
   an hour and 20 a day. The page fetch is SSRF-safe (`safeFetch`) and capped at
   300 KB.
 - **No phone widget:** a real home-screen widget needs a native app, which is
-  parked. The shortcut plus the share sheet is the free equivalent.
+  parked. The shortcut plus the share sheet is the free equivalent. Since v2,
+  `/install/ios` and `/install/android` show the steps
+  (`ShareFromPhone`): an Apple Shortcut "Share to iKratom" (share sheet, plus
+  the Shortcuts widget on the home screen, reading the clipboard), and on
+  Android the share sheet plus dragging the "Share a link" shortcut out.
 - **Walkthrough for leaders and admins:** `/how-it-works/for-leaders/walkthrough`,
   three tick-as-you-go checklists (share a link, write a campaign, review the
   queues) with the box built in; ticks live in the browser only. A first-visit
@@ -807,6 +811,76 @@ open that page. Code: `src/modules/link-box/`, pure rules in
   link. Linked from the leader playbook, the leader tour and `/admin/checklist`.
   No Academy lesson: the Academy is the kratom science course with an exam, not
   a how-to-use-the-site guide.
+
+### Share it v2 (2026-11-28, migration 0345)
+
+The box added 0 links in its first three days and nothing could say whether
+anyone tried. v2 makes it observable, and closes the loop with the member.
+
+- **Campaign request + note.** A checkbox "Ask for a letter campaign about
+  this" and an optional 280-character note to the moderator
+  (`policy_alerts.campaign_requested`/`member_note`). The request never makes
+  a campaign by itself; it shows in the intel queue, and requests on live
+  alerts with no campaign are listed on `/admin/link-box`.
+- **Co-sharers.** When a member shares a link that is already waiting for
+  review, they join it (`link_box_sharers`) instead of being turned away: the
+  queue shows how many shared it and who asked for a campaign.
+- **Outcome notices.** Trigger `link_box_notify_decision`: when a pending
+  intel tip is approved or rejected, the member who sent it and every
+  co-sharer get one notification (`intel_tip_approved`/`_rejected`). Before
+  v2 nobody was told.
+- **Link report.** After any check, a "📋 Link report" card lists every part
+  of the site the link touches (story, alert, bill, campaign, meeting or vote
+  watch, who decides, discussion, state page) with We have it / Coming / Asked
+  / Not yet, and the actions. Pure rules in `src/lib/link-breakdown.ts`; at
+  most about five small reads (`src/modules/link-box/breakdown.ts`).
+- **Counter, debug log, self-check.** Every answer bumps
+  `link_box_daily` (one row per day per outcome, no member or link).
+  Errors and slow AI readings also write `link_box_log` (host only, 300
+  chars). `/admin/link-box` ("Share it health") shows both and the
+  self-check. Daily job `scripts/check-link-box.mjs` (cron-daily, source
+  `check_link_box`) runs `link_box_heal()` (sends missed notices, prunes the
+  log to 14 days and 5,000 rows, counters to 400 days) and
+  `link_box_health()`, and puts one notice in the owner's inbox when members
+  can't send links, notices are off, a tip waits over 72 h, a quarter of
+  answers are errors, or the box passes 20 MB.
+
+## The video and podcast library (2026-11-28, migration 0346)
+
+`/videos` mirrors the tracked YouTube channels (external_communities,
+category youtube) through keyless RSS, and now also followed podcasts.
+`scripts/sync-community-videos.mjs` (cron) does both; pure rules live in
+`scripts/lib/video-library.mjs`, shared with the app.
+
+- **Topics.** Every new video and episode gets one: Laws & hearings, News,
+  Science, Stories, Conversations, Learn, More, or "promo" (channel filler such
+  as AKA's repeated "Follow the AKA across all platforms.", kept out of the
+  grid). Deterministic keyword rules, free, written against the 226 stored
+  titles; `--retag` tagged the history once (196 of 226). An admin's own pick
+  is never overwritten by the sync.
+- **Page.** Live soon, Featured (admin picks), then the library: topic chips
+  and search run in the browser over the 150 newest, so they never cost a
+  render. `/videos?v=<id>` pins one video on top; that is the link Share it and
+  the notices give. Podcasts play from the show's own host (`preload="none"`).
+- **Podcasts.** `external_communities.feed_url`; the newest 30 episodes per
+  show live in `podcast_episodes` and the sync prunes the rest. Seeded: Kratom
+  Science (Apple Podcasts lookup). Apple's keyless search lists other kratom
+  podcasts on `/admin/videos`, but they are search results with shop ads among
+  them, so nothing is followed without an admin.
+- **Share it routes media.** A YouTube link is checked against the library,
+  not the news (`src/modules/link-box/media.ts`). New: YouTube oEmbed for the
+  title and channel, the kratom check (keywords, then the free reader), then a
+  pending `community_videos` row; one from a channel we already follow goes
+  straight in. An Apple Podcasts or Spotify show link resolves its feed
+  (Apple lookup; Spotify oEmbed name, then Apple search) and becomes a
+  suggested show (inactive) until an admin follows it. Anything else, Rumble
+  or a Spotify episode included, takes the normal link path.
+- **Admin.** `/admin/videos`: members' suggestions (Approve, Approve + follow
+  channel, Reject), Featured / topic / hide for the newest 40, and podcasts to
+  follow in one click. Trigger `video_suggestion_notify` tells the member the
+  outcome, like 0345's link notices.
+- **Storage.** 226 videos were 312 kB; episodes are capped at 30 a show (96 kB
+  for the first show); member suggestions are capped by the link box limits.
 
 ---
 

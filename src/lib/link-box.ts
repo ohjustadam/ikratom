@@ -155,6 +155,31 @@ const NAME_TO_CODE = Object.entries(STATE_NAMES)
   .filter(([code]) => code !== "DC")
   .sort((a, b) => b[1].length - a[1].length);
 
+/**
+ * A headline read from the page's address, for a page that gives the reader
+ * no title. MSN, Yahoo and many papers put the headline in the slug
+ * (".../cause-of-death-for-ole-miss-students-.../ar-AA2dYDGT"). Takes the
+ * longest path segment of four or more words, with trailing ids and file
+ * extensions dropped. Null when no segment reads as a headline.
+ */
+export function titleFromUrl(url: string | null | undefined): string | null {
+  let path: string;
+  try { path = new URL(String(url ?? "")).pathname; } catch { return null; }
+  let best: string[] = [];
+  for (const raw of path.split("/")) {
+    let seg = raw;
+    try { seg = decodeURIComponent(raw); } catch { /* keep it encoded */ }
+    const words = seg.replace(/\.(s?html?|php|aspx?)$/i, "").split(/[-_+\s]+/).filter(Boolean);
+    // A trailing id: "...-in-court-20261128", "story-a1b2c3".
+    while (words.length && /\d{4,}|^[a-z]{0,3}\d[a-z0-9]*$/i.test(words[words.length - 1])) words.pop();
+    const real = words.filter((w) => /^[a-z]+$/i.test(w)).length;
+    if (real >= 4 && words.length > best.length) best = words;
+  }
+  if (best.length < 4) return null;
+  const s = best.join(" ").toLowerCase();
+  return (s[0].toUpperCase() + s.slice(1)).slice(0, 200);
+}
+
 /** State codes named in a text ("West Virginia" is not also "Virginia"). */
 export function statesInText(text: string | null | undefined): string[] {
   // Newspapers named after a place are not about that state.
@@ -269,7 +294,11 @@ export type StoryHit = {
   /** false = hidden as off-topic or junk. */
   active?: boolean | null;
 };
-export type AlertHit = { id: string; title: string; moderation_status: string; bill_id: string | null; locality: string | null };
+export type AlertHit = {
+  id: string; title: string; moderation_status: string; bill_id: string | null; locality: string | null;
+  /** Server-only (service role): who sent it in, and the town or county it names. */
+  submitted_by_user_id?: string | null; specific_locality?: string | null; campaign_id?: string | null;
+};
 export type BillHit = BillForGate & { id: string; state: string; bill_number: string; title: string | null };
 
 export type Found = {

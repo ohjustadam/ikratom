@@ -13,7 +13,7 @@ import type { Inspected } from "./inspect";
  * "we already have this". Only ids, titles and statuses leave this module.
  */
 const STORY = "id, title, source_name, duplicate_of, bill_id, state, active";
-const ALERT = "id, title, moderation_status, bill_id, locality";
+const ALERT = "id, title, moderation_status, bill_id, locality, submitted_by_user_id, specific_locality, campaign_id";
 export const BILL =
   "id, state, bill_number, title, status, active, scope, locality, last_action, last_action_at, session_sine_die, " +
   "local_meta, kratom_relevance, targets_natural_leaf, targets_synthetic_only, summary, summary_ai, advocacy_callout, " +

@@ -19,7 +19,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export async function recordAdminAction(input: {
   action: string;
-  targetType?: "user" | "campaign" | "thread" | "post" | "legislator" | "forum_community" | "external_community" | "policy_alert" | "bill" | "state";
+  targetType?: "user" | "campaign" | "thread" | "post" | "legislator" | "forum_community" | "external_community" | "policy_alert" | "bill" | "state" | "community_video";
   targetId?: string;
   details?: Record<string, unknown>;
 }) {
