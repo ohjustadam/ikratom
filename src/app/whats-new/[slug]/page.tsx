@@ -1,65 +1,35 @@
 import { marked } from "marked";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
-import { getPatchNote, patchNoteFileSlugs } from "@/lib/patch-notes";
+import { getPatchNote } from "@/lib/patch-notes";
 import Scoreboard from "./Scoreboard";
 import AreaBars from "./AreaBars";
 import Ledger from "./Ledger";
 import { comingNextSection } from "@/lib/patch-note-coming-next";
+import { member2faAccess } from "@/modules/auth/member-2fa-gate";
+import { Members2faOnly } from "@/components/auth/Members2faOnly";
 
 /**
- * A patch note, from either source (see src/lib/patch-notes.ts).
+ * A patch note, from either source (see src/lib/patch-notes.ts), for members
+ * with 2-step sign-in (owner, 2026-12-04; see src/app/whats-new/page.tsx).
  *
- * ── Why dynamicParams is true now ─────────────────────────────────────────
- * This route used to set `dynamicParams = false` and enumerate the markdown
- * directory, so an unknown slug was rejected by the ROUTER with a true 404.
- * That was a deliberate fix: calling notFound() inside the component returns
- * HTTP 200, because the root src/app/loading.tsx Suspense boundary commits the
- * status before this component runs. A 200 on a bogus URL is a soft 404 and
- * crawlers index it as duplicate content.
- *
- * Notes published from the database cannot be enumerated at build time — that
- * is the entire point of migration 0250 — so the router can no longer be the
- * gate. The SEO property is preserved a different way: generateMetadata
- * resolves the note first and returns `robots: { index: false, follow: false }`
- * when there is nothing to show. A noindex soft-404 is not indexed, which is
- * what the original comment was actually protecting against.
- *
- * ── Staying cacheable ─────────────────────────────────────────────────────
- * The first cut of this read through the cookie-bound Supabase client, which
- * opted the segment out of static generation entirely — `next build` reported
- * it as ƒ. That would have moved 40 public, crawlable pages to a live database
- * render per hit, in the same month an expired crawl block did exactly that to
- * ~28 route families and put egress on course to breach.
- *
- * getPatchNote now uses the cookie-free anon client, so the route prerenders
- * its file back-catalogue and revalidates on a window. Publishing is still
- * immediate: the admin actions call revalidatePath for the index and the slug,
- * so a new or corrected note invalidates its own page rather than waiting out
- * the window. dynamicParams stays true so a slug that exists only in the
- * database is rendered on demand and then cached like the rest.
+ * Dynamic, not ISR: a cached render would hand one reader's view to the next.
+ * Access is checked first, before the note is even read. The metadata is the
+ * same generic, noindex title for every slug, because metadata goes out even
+ * when the page is refused (AGENTS.md pitfall 9), so a note's title and
+ * summary never reach a reader without access.
  */
-export const revalidate = 900;
-export const dynamicParams = true;
+export const dynamic = "force-dynamic";
 
-export function generateStaticParams() {
-  return patchNoteFileSlugs().map((slug) => ({ slug }));
-}
-
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const note = await getPatchNote(slug);
-  if (!note) {
-    return { title: "Patch note not found", robots: { index: false, follow: false } };
-  }
-  return {
-    title: note.title,
-    description: note.summary ?? undefined,
-  };
-}
+export const metadata = {
+  title: "Patch note",
+  robots: { index: false, follow: false },
+};
 
 export default async function PatchNotePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const access = await member2faAccess();
+  if (access !== "ok") return <Members2faOnly access={access} path={`/whats-new/${encodeURIComponent(slug)}`} />;
   const note = await getPatchNote(slug);
   if (!note) notFound();
 
