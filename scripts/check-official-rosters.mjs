@@ -56,6 +56,7 @@ const SOURCE = "official_rosters";
 const UA = "iKratom-RosterCensus/1.0 (+https://www.ikratom.org; support@ikratom.org)";
 const OFF_LIMITS = /(^|\.)(state\.nv\.us|nv\.gov|ballotpedia\.org)$/i;
 const MIN_PAGE_SHARE = 0.15;  // a page that lists fewer of the chamber is not its member list (a minority caucus page lists ~20%)
+const SEED_PAGE_SHARE = 0.05; // a list picked by hand can be one page of several: North Dakota's pages list 16 members each
 const MAX_TAGS = 600;         // the biggest real day is a few hundred seats; more means a bad read
 const OFFICE = { upper: "state_senate", legislature: "state_senate", lower: "state_house" };
 const RETIRE_AFTER = 14;      // runs in a row a remembered page did not help
@@ -186,7 +187,7 @@ async function readChamber(key) {
       const got = await getPage(spec);
       if (got.error) { tried.push({ spec, why: got.error }); continue; }
       const own = vouch(names, got.page);
-      if (own.coverage < MIN_PAGE_SHARE) { tried.push({ spec, why: `lists ${Math.round(own.coverage * 100)}%${got.page.tokens.length < 400 ? ", JS-built?" : ""}` }); continue; }
+      if (own.coverage < (spec.found_by === "seed" ? SEED_PAGE_SHARE : MIN_PAGE_SHARE)) { tried.push({ spec, why: `lists ${Math.round(own.coverage * 100)}%${got.page.tokens.length < 400 ? ", JS-built?" : ""}` }); continue; }
       used.push({ ...spec, ...got, coverage: own.coverage });
       tokens = tokens.length ? [...tokens, "|", ...got.page.tokens] : got.page.tokens;
       best = vouch(names, indexTokens(tokens));
