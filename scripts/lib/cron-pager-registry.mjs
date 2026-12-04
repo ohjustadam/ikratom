@@ -27,6 +27,9 @@ export const REGISTRY = [
       "extract_news_officials",
       "extract_news_events",
       "auto_approve_meetings",
+      // Before the Vote (0341): reads new local alerts for pending votes and
+      // gives in-state members the heads-up. Silent = bans pass unannounced again.
+      "watch_pending_votes",
       "auto_approve_campaigns",
       // Registered 2026-07-16 (audit): user-facing hourly automations that
       // previously wrote no telemetry — a silent death was undetectable.
@@ -140,13 +143,10 @@ export const REGISTRY = [
       "seed_county_directories",
       // Wayback portrait recovery (portrait-sync.yml) — was unregistered.
       "portraits_wayback",
-      // The weekly self-review (cron-weekly.yml). Registered from birth. It
-      // writes a row on EVERY run, including the run where no free model
-      // answered — that path still publishes the evidence and records why the
-      // narrative is missing, so silence here means the job itself stopped,
-      // which is the thing worth paging about. (Contrast egress_gate below,
-      // which writes only on the exception path and must stay unregistered.)
-      "weekly_self_review",
+      // weekly_self_review UNREGISTERED 2026-12-04: the job is PAUSED (if: false
+      // in cron-weekly.yml since 2026-11-06, at the owner's request: its report
+      // would be public), so its silence is expected and paged for nothing on
+      // 11-28. Register it again when it gets a private destination and runs.
      ].map((source) => ({ source, interval_hours: 216, system: "gh-weekly", cadence: "weekly" })),
 
   // vercel (different system, but still monitorable)
@@ -186,6 +186,8 @@ export const REGISTRY = [
   // Federal kratom bills: nightly, 3 LegiScan calls (sync-federal-bills.mjs).
   { source: "sync_federal_bills", interval_hours: 36, system: "github-actions", cadence: "daily" },
   { source: "topic_bill_discovery", interval_hours: 216, system: "github-actions", cadence: "weekly" },
+  { source: "ban_directory_leads", interval_hours: 216, system: "github-actions", cadence: "weekly" },
+  { source: "policy_orgs_watch", interval_hours: 216, system: "github-actions", cadence: "weekly" },
   // Weekly REINDEX CONCURRENTLY of bloated indexes (db-reindex.mjs, 2026-11-18).
   { source: "db_reindex", interval_hours: 216, system: "github-actions", cadence: "weekly" },
   // Free-AI research agents — MOVED OFF THE BOX 2026-09-07 into
@@ -213,6 +215,7 @@ export const REGISTRY = [
   // Its two daily siblings in the same job; both write a row every run, even
   // when nothing is due (before Election Day, or no handover today).
   { source: "election_results", interval_hours: 36, system: "github-actions", cadence: "daily" },
+  { source: "official_rosters", interval_hours: 36, system: "github-actions", cadence: "daily" },
   { source: "turnover_swap", interval_hours: 36, system: "github-actions", cadence: "daily" },
   // Nightly cloud chassis (cron-nightly-cloud.yml @ 08:30 UTC).
   { source: "state_executives_sync", interval_hours: 216, system: "github-actions", cadence: "weekly" },
@@ -317,6 +320,10 @@ export const REGISTRY = [
   // 2026-10-03, which searched only through Gemini grounding and duplicated the
   // discovery job's SearXNG warm lane.
   { source: "resolve_pending_meetings", interval_hours: 48, system: "github-actions", cadence: "daily" },
+
+  // score_before_the_vote — the Before the Vote scoreboard (members had the
+  // vote date 3+ days ahead). Read-only; same job as alert_pending_meetings.
+  { source: "score_before_the_vote", interval_hours: 48, system: "github-actions", cadence: "daily" },
   // seed_hotzone_officials — files council/county roster requests for every
   // meeting town with no officials on file (2026-10-03: all recent ones had 0).
   // Runs in the budget-gated discovery job, so 72h tolerates one skipped day.

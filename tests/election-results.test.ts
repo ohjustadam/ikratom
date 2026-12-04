@@ -239,6 +239,23 @@ describe("election results: more district shapes", () => {
     expect([...parseWikiResults(named).keys()]).toEqual(["windsor"]);
   });
 
+  it("reads a named district at the top level (Vermont Senate 2026)", () => {
+    const general = closed.replace('<table class="wikitable">', '<table class="wikitable"><caption>Addison Senate district general election, 2026</caption>')
+      .replace("<tr><td colspan=\"5\">Democratic hold</td></tr>", "<tr><th colspan=\"3\">Total votes</th><td>9</td><td>100</td></tr>");
+    const html = `<h2>Retirements</h2><h2>Addison</h2><h3>Democratic primary</h3><h4>Results</h4>${closed.replace('<table class="wikitable">', '<table class="wikitable"><caption>Addison Democratic primary</caption>')}<h3>General election</h3><h4>Results</h4>${general}`;
+    const m = parseWikiResults(html);
+    expect(m.get("addison")?.[0].winners).toEqual(["Ann Example"]);
+    expect(m.has("retirements")).toBe(false);
+  });
+
+  it("a general-election box with a counted total is closed without a hold line (South Dakota 2026)", () => {
+    const box = (total: string) => `<table class="wikitable"><caption>District 1 general election</caption><tr><th colspan="2">Party</th><th>Candidate</th><th>Votes</th><th>%</th></tr>
+      <tr><td></td><td>Rep</td><td><b>Ann Example</b></td><td>9</td><td>60</td></tr><tr><td></td><td>Rep</td><td><b>Bo Sample</b> (incumbent)</td><td>6</td><td>40</td></tr>
+      <tr><th colspan="3">Total votes</th><td>${total}</td><td></td></tr></table>`;
+    expect(parseWikiResults(`<h2>Results by district</h2><h3>District 1</h3>${box("15")}`).get("1")?.[0].winners).toEqual(["Ann Example", "Bo Sample"]);
+    expect(parseWikiResults(`<h2>Results by district</h2><h3>District 1</h3>${box("")}`).has("1")).toBe(false);
+  });
+
   it("a special election's box is not this election's result", () => {
     expect(parseWikiResults(`<h2>Special elections</h2><h3>District 5</h3>${closed}`).has("5")).toBe(false);
     expect(parseWikiResults(`<h3>2026 special election: 1st Middlesex</h3>${closed}`).size).toBe(0);
@@ -341,5 +358,28 @@ describe("election results: an incumbent moved by redistricting", () => {
   it("a namesake's win elsewhere doesn't save a losing incumbent", () => {
     const rows = [{ incumbent: "Tim Kennedy", winners: ["Ann Lee"] }];
     expect(decideSeat({ incumbent_name: "Tim Kennedy", seat: "" }, rows, ["Mike Kennedy"]).decision).toBe("successor_elected");
+  });
+});
+
+describe("parseWikiResults: one candidate per row (Pennsylvania 2026)", () => {
+  const th = (cells: string[]) => `<tr>${cells.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+  const html = `<table class="wikitable">${th(["District", "Party", "Incumbent", "Status", "Party", "Candidate", "Votes", "%"])}
+    <tr><td rowspan="1">1</td><td>Democratic</td><td rowspan="1">Pat Harkins</td><td rowspan="1">Reelected</td><td>Democratic</td><td>Pat Harkins</td><td>13,875</td><td>100.0%</td></tr>
+    <tr><td rowspan="2">36</td><td rowspan="2">Democratic</td><td rowspan="2">James Malone</td><td rowspan="2">Defeated</td><td>Republican</td><td>Tom Jones</td><td>65,325</td><td>54.5%</td></tr>
+    <tr><td>Democratic</td><td>James Malone</td><td>54,579</td><td>45.5%</td></tr>
+    <tr><td rowspan="2">40</td><td rowspan="2">Republican</td><td rowspan="2">Rosemary Brown</td><td rowspan="2">Retired</td><td>Republican</td><td>Ann Lee</td><td>5,000</td><td>50.0%</td></tr>
+    <tr><td>Democratic</td><td>Bo Pratt</td><td>5,000</td><td>50.0%</td></tr></table>
+    <table class="wikitable">${th(["District", "Candidates", "Votes", "Percent"])}<tr><td>36</td><td>Tom Jones</td><td>19,055</td><td>80.43%</td></tr></table>`;
+  const out = parseWikiResults(html, "district");
+  const winners = (k: string) => (out.get(k) ?? []).flatMap((e: { winners: string[] }) => e.winners);
+
+  it("a bare Reelected status is the incumbent", () => {
+    expect(winners("1")).toContain("Pat Harkins");
+  });
+  it("a defeated incumbent's seat goes to the top share", () => {
+    expect(winners("36")).toEqual(["Tom Jones"]);
+  });
+  it("a tie is not a result, and a primary table with no status is ignored", () => {
+    expect(winners("40")).toEqual([]);
   });
 });

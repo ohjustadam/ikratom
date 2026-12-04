@@ -293,6 +293,27 @@ only the streamed `loading.tsx` shell, so time the full response.
   pass all four checks (MI, OH, OK). Intel coverage, legislator email reach and
   status pass almost everywhere. The open gap is people: only CA, MI, OH and OK
   have 3+ advocates.
+- **Local bans: the opponents count 327, we counted 64 (2026-11-28).** Global
+  Kratom Policy Review (globalkratom.org/bans, anti-kratom) lists 327 places in
+  21 states. Six it named were read by hand from the government's own record
+  and added to `bills` (Coal City IL, Darien IL, Gold Bar WA, Schoharie County
+  NY, Tewksbury MA, Braintree MA); Blaine WA is single-source. The other 207 it
+  lists that we didn't know are queued in `locality_intel` for the two-source
+  sweep (20 a run, twice daily), and `queue-ban-directory-leads.mjs` (weekly)
+  queues new ones. Its list is never truth here; our sweep decides.
+  Kansas City, MO was filed "no local ordinance found": Ord. 251028 (in force
+  2026-04-13) licenses kratom for 21+ and bans >2% 7-OH, vape and candy-like
+  products. Migration 0344 adds `legal_status = 'regulated'` for that kind of
+  law; the dashboard shows "Regulated locally", and a sweep can't overwrite it
+  with anything weaker than a ban or repeal.
+- **The groups we track are watched weekly (2026-11-28).** `policy_orgs` had
+  no `monitor_url` or `last_seen_at` on any of its 91 rows.
+  `watch-policy-orgs.mjs` reads each group's page, keeps its news page as
+  `monitor_url` (39 found), stamps `last_seen_at` (80 of 95 live) and flags a
+  group unseen for 60 days. Added the network behind the ban directory:
+  Global Kratom Policy Review, Mothers Against Herbal Abuse, Gas Station Heroin
+  and the Anti-Kratom Association (shared analytics, cross-linked).
+  Save7OH.org now redirects to Aerolytics LLC.
 
 ## How the platform watches itself
 
@@ -325,8 +346,9 @@ order:
 | Roster diffs | `sync-state-roster-diff.mjs`, `sync-congress-roster-diff.mjs` | exact openstates / bioguide ids |
 | State contacts | `sync-state-legislator-contacts.mjs` | email / phone / office address of sitting members from openstates/people; never clears, never steps an official email down to a personal one; **over 25 changed rows it holds** for the owner's yes (`--allow-bulk`) |
 | Roster emails (weekly) | `check-legislator-rosters.mjs` | each chamber's own member list beats openstates/people (MI Fairbairn bounced off the upstream spelling). Swaps only when the page lists ≥90% of the chamber and exactly one address carries the member's own name; 60-90% pages and anything else are reported, never cleared. Most chambers show emails only on detail pages, so ~19 of 100 can be checked. Over 25 swaps hold |
-| Swap on the handover day | `turnover-swap.mjs` | retires the incumbent only when openstates/people or congress-legislators shows the successor **in office**; the record is kept |
-| Election results | `ingest-election-results.mjs` | Election Day +1 to +60; a winner lands only when a **later day's** reading names the same person. Called seats are re-read daily: a changed winner goes back to review, over 40 in one run is held as a parser fault. `--audit` lists called seats the sources no longer support, read-only |
+| Official rosters | `check-official-rosters.mjs` (daily; `--discover` weekly) | each state chamber's OWN member list (migrations 0339, 0340). A page counts only when it lists 85% of the members we expect to stay. A seat past its handover whose winner is listed and whose outgoing member is not gets `official-roster:<day>`, plus the address the chamber prints. Members missing from a vouched list go in `official_roster_checks` (review only, never retired). Pages that work are remembered in `official_roster_pages`; the weekly run crawls home pages for chambers it can't read, so a moved site or a new session's URL is re-found. 57 of 100 chambers readable (2026-11-27) |
+| Swap on the handover day | `turnover-swap.mjs` | retires the incumbent only when openstates/people, congress-legislators or the chamber's own list (above) shows the successor **in office**; the record is kept. Confirmed by the chamber's list alone, the successor's row is added from the seat and the roster diff links it to openstates/people later |
+| Election results | `ingest-election-results.mjs` | Election Day +1 to +100 (outlasts the Jan 13-20 handovers); a winner lands only when a **later day's** reading names the same person. Called seats are re-read daily: a changed winner goes back to review, over 40 in one run is held as a parser fault. `--audit` lists called seats the sources no longer support, read-only |
 | Seat watch | `sync-seat-watch.mjs` (every 3 days) | `term_calendar` + `seat_elections` (migration 0277) |
 
 Where the facts come from, all free and keyless:
@@ -351,9 +373,44 @@ the law or the chamber's calendar: MN 2027-01-12 (the 95th Legislature's
 convening, not the first-Tuesday rule), IA Senate 2027-01-02 (Iowa Code 39.8),
 ME 2026-12-02, WI 2027-01-04, CO 2027-01-11. HI Senate's seat list is still
 unverified (the page lists 15 districts, NCSL 13), so it has no seat rows.
-**Statewide executives follow openstates/people**, which still lists Dave Yost
-as Ohio AG after his June 2026 resignation; `sync-state-executives.mjs` would
-undo a local fix, so the seat sits in review until upstream changes.
+**2026-11-27: the chambers' own lists.** openstates/people had not touched FL,
+IN, TN, SC, AL, DE, HI or OK since October, so 167 seats sat past their
+handover with the outgoing member still active. The official-roster step
+confirmed 127 of them the day it shipped (FL, IN, TN, SC, DE); turnover-swap
+retired those members and added 127 newcomers (19 with the address the chamber
+prints, the rest fill in when openstates/people catches up). Alabama followed
+on 2026-11-28: its member pages are built from the legislature's own public
+GraphQL API, which answers a plain GET, so that is the seed. 22 seats swapped,
+including HD 65 (John Knapp), whose result had never been recorded. Three
+winners were respelled to the chamber's list (Wikipedia had "GiGi Harris" for
+GiGi Hayes). Still held: OK (the Senate site's bot check refuses us), HI (its
+site answers 403), and DE 3, FL 1, IN 2, SC 2 whose winners those chambers do
+not list yet. The same day the reader learned Pennsylvania's table
+(one candidate per row, a bare "Reelected"): 212 first readings, and the
+re-check caught PA Senate 36, called for James Malone off a stale box, which
+Tom Jones won.
+**2026-11-30: Idaho's, West Virginia's and North Dakota's own results files
+(#1232)** are read before Wikipedia, as Florida's and Minnesota's are: Idaho's
+results API, West Virginia's Clarity `sum.json` (its election id is set per
+cycle in `WV_CLARITY`) and North Dakota's results API. Only complete counts are
+read, and nothing under half a point. North Dakota's House elects two members
+per district. An unopposed race counts only where the file is the certified
+canvass (ID, ND). First readings that day: ID 69, ND 43, WV 38. WV's other 59
+seats already had a same-day Wikipedia reading, which the file agreed with.
+They confirm on 12-01, the day all three states seat their legislators. The
+North Dakota file called Senate 43 for Mary K Adams over Jeff Barta, whom
+Wikipedia had re-elected, so that seat is back in review. ND House 41 stays
+unread: second and third place are 0.3 points apart.
+**Statewide executives follow openstates/people, and each office's own
+website breaks ties (2026-11-28).** The roster still listed Dave Yost as Ohio
+AG after his June 2026 resignation, and every weekly sync put him back. The sync
+now reads each office's homepage (`scripts/lib/office-site.mjs`). When it names
+someone else after the title (only a given name some real official carries
+counts) and never mentions the roster's holder, that person holds the seat and
+the seat's pending election points at them. More than 5 such seats in one run
+means a page broke, and none apply. First run: 122 of 164 sites read, one
+change (Andy Wilson for Yost); OH AG then called for John Kulewicz (Faber
+conceded). Puerto Rico's governor never inserts (no `states` row for PR).
 
 **Contacts were never refreshed until 2026-11-11.** Every state legislator row
 was last written by the one-off API seed on 2026-05-04 (7,294 of 7,337 active
@@ -752,6 +809,42 @@ open that page. Code: `src/modules/link-box/`, pure rules in
   a how-to-use-the-site guide.
 
 ---
+
+## Before the Vote (2026-11-28)
+
+Local kratom bans keep passing before members can act. The scoreboard's first
+reading: members had the vote DATE 3+ days ahead for 2 of 65 local bans since
+May, and 0 of the last 10. They usually heard a vote was coming (news pushes),
+but not when. Two causes, both measured on 2026-11-27:
+
+- a third of recent local stories describe a vote still pending, and only 1 in
+  22 states its date;
+- the meeting finder does find dates on official agenda pages, but it holds a
+  row at 0.75 when the page lists several items, and every one it held from
+  September to November passed with nobody reviewing it (8 of 8).
+
+What runs now:
+
+| Piece | Where | What it does |
+|---|---|---|
+| Watcher | `scripts/watch-pending-votes.mjs`, hourly, before auto-approve | Reads each approved local alert once (`policy_alerts.vote_watch_checked_at`), asks the free router whether a vote is still pending, opens a `local_vote_watches` row (mig 0341). Reads SOURCE text only, never the classifier's summary. |
+| Heads-up | same script | In-state members, kind `vote_watch` (category `meetings`, so the meeting mute applies), only when the story's own text proves the state (`state_pinned`, mig 0343), the story is ≤7 days old and at most 5 per run. |
+| Date search | `discover-municipal-meetings.mjs` warm lane | Open watches without a meeting are searched first. |
+| Two sources | `lib/meeting-autoapprove.mjs` + `auto-approve-meetings.mjs` | A code-verified agenda row at 0.75 publishes when a pending watch has the same state and strict place (`placeKey` keeps "County"). Nothing under 0.75, nothing model-scored. Then the existing new-hearing notice and 7/3/1-day reminders fire. |
+| Louder review | `alert-pending-meetings.mjs` | Within 5 days of a held meeting, every admin is paged, not only the owner. |
+| Scoreboard | `scripts/score-before-the-vote.mjs`, daily | One `scraper_runs` row (`score_before_the_vote`) on /admin/automation: "had the date" and "heard it was coming", each 3+ days ahead. |
+
+The shared rules and their tests: `scripts/lib/vote-watch.mjs`, `tests/vote-watch.test.ts`.
+
+Traps found building it:
+- `resolveLocality`'s no-evidence fallback returns `corroborated: true` with
+  confidence "low". Pin on confidence "high" only.
+- An alert summary once said "Jackson County, Kansas" about a Missouri story, and
+  the same story was saved twice under KS and MO. A likely (unpinned) state can be
+  wrong, which is why it never messages members.
+- `local_vote_outcomes` has duplicate and late vote dates (Naperville 09-03 and
+  10-09; Rensselaer 09-22 and 10-21; "Hannibal, HI"). The scoreboard counts them
+  as they are.
 
 ## Things that will bite you
 
