@@ -392,3 +392,11 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 **Why:** many members are older and on phones, so every choice is a big plainly-labelled button, and the shortlists were checked for contrast. Fixed lists can't be abused (no hidden-text colors, no slur emoji reactions) and need no new dependency. The default-off toggle means the label tells the truth either way; before, the chat stayed open on some page changes and closed on full reloads. Reading straight from Supabase means opening the chat wakes no Netlify function.
 
 **Don't:** add a free color picker or arbitrary-emoji reactions without a moderation story. Don't render chat bodies through `dangerouslySetInnerHTML` (a test scans `src/modules/chat`). Don't keep the realtime channel open while the panel is closed: free Supabase allows 200 sockets.
+
+## Patch notes are for members with 2-step sign-in (2026-12-04)
+
+**Decision:** `/whats-new` and every `/whats-new/<slug>` ("show our work") need a signed-in member who has cleared 2FA. A remembered device (30 days) and the one-hour code cookie count, the same as at sign-in. A member without a factor is asked to turn it on; one with a factor who hasn't entered it is asked for the code. Both pages are dynamic, check access before reading a note, and carry the same generic noindex metadata for every slug. The weekly note goes out once its features are live.
+
+**Why:** the owner sees required 2FA as one of the strongest tools against members who want to abuse the platform, and the patch notes are a reason to turn it on. On 2026-12-04, 6 of 72 accounts had a factor, and 3 of the 22 who signed in during the previous 30 days. Most members will see the "turn on 2-step sign-in" screen until they enroll.
+
+**Don't:** put the pages back on ISR or add `generateMetadata` (a cached render or a title in metadata gives the note to readers without access). The Cloudflare HTML rule may keep `/whats-new`: it bypasses every request with the auth cookie, so it only ever caches the anonymous "sign in" screen. A guard test scans both pages (`tests/patch-notes-2fa-gate.test.ts`).

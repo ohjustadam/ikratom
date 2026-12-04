@@ -52,7 +52,8 @@ export function scanRoutes(root) {
       revalidate: rev ? Number(rev[1]) : null,
       // Awaiting searchParams makes the render per-request whatever else is set.
       usesSearchParams: /searchParams/.test(src),
-      loginGated: /redirect\(\s*[`"']\/(login|signup)/.test(src),
+      // member2faAccess(): members-with-2FA pages (src/modules/auth/member-2fa-gate.ts).
+      loginGated: /redirect\(\s*[`"']\/(login|signup)/.test(src) || /\bmember2faAccess\(/.test(src),
       redirectOnly: /\bredirect\(/.test(src) && !/<[A-Za-z]/.test(src),
     };
   });
