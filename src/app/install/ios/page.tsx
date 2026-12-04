@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import ShareFromPhone from "@/components/install/ShareFromPhone";
 
 export const metadata = {
   alternates: { canonical: "/install/ios" },
@@ -57,6 +58,8 @@ export default function InstallIosPage() {
           </p>
         </Step>
       </ol>
+
+      <ShareFromPhone platform="ios" />
 
       <section className="mt-10 rounded-md border border-amber-700/30 bg-amber-950/10 p-4">
         <p className="text-sm font-semibold text-amber-300">⚠ iOS limitations to know</p>
