@@ -219,6 +219,7 @@
     {"route":"/security","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/signup","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":true,"redirectOnly":true},
     {"route":"/spread","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":true,"loginGated":false,"redirectOnly":false},
+    {"route":"/start","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/states","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/states/[code]","dynamic":true,"forceDynamic":false,"revalidate":900,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/states/[code]/briefing","dynamic":true,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
