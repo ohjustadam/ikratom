@@ -97,10 +97,12 @@ if (termsCleared) console.log(`  re-elected: ${termsCleared} ended term(s) clear
 const due = await readAll(() => sb.from("seat_elections")
   .select("id, state, office, district, kind, election_date, handover_date, incumbent_id, incumbent_name, winner_name, winner_id, winner_email, winner_source_url, result_sources, status")
   .in("status", ["successor_elected", "needs_review"]).not("winner_name", "is", null)
-  .or(`handover_date.lte.${today},and(handover_date.is.null,kind.eq.special)`));
+  .or(`handover_date.lte.${today},and(handover_date.is.null,kind.in.(special,runoff))`));
+// A special election's or runoff's winner takes office on certification: no fixed day.
+const CERTIFIED = new Set(["special", "runoff"]);
 const ready = PROBE
   ? [(([state, office, district, winner]) => ({ id: "probe", state, office, district, kind: "regular", election_date: today, handover_date: today, incumbent_id: null, incumbent_name: "(probe)", winner_name: winner, result_sources: ["probe"], status: "successor_elected" }))(PROBE.split(":"))]
-  : due.filter((s) => (s.handover_date ? s.handover_date <= today : s.kind === "special")
+  : due.filter((s) => (s.handover_date ? s.handover_date <= today : CERTIFIED.has(s.kind))
     && (s.status === "successor_elected" || (s.result_sources ?? []).length >= 2));
 if (ready.length === 0) {
   console.log(`no seat changes hands today${termsCleared ? ` · ${termsCleared} re-elected term ends cleared` : ""}`);
@@ -130,10 +132,12 @@ if (needFed) {
   }
 }
 const dkey = (d) => normalizeDistrict(d) ?? String(d ?? "").toLowerCase();
-// The chamber's own member list, read on or after the handover day.
+// The chamber's own member list, read on or after the handover day (a
+// special's or runoff's: on or after the election, since it has no fixed day).
 const officialRoster = (seat) => (seat.result_sources ?? []).some((t) => {
   const day = /^official-roster:(\d{4}-\d{2}-\d{2})$/.exec(t)?.[1];
-  return day && seat.handover_date && day >= seat.handover_date;
+  const from = seat.handover_date ?? (CERTIFIED.has(seat.kind) ? seat.election_date : null);
+  return day && from && day >= from;
 });
 
 function confirm(seat) {

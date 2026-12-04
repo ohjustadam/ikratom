@@ -335,7 +335,7 @@ owner's machine. Nothing acts on its proposals automatically.
 
 ---
 
-## Officials turnover (built 2026-10-21 → 10-23)
+## Officials turnover (built 2026-10-21 → 10-23; year-round from 2026-11-28)
 
 Promise to members: nobody emails someone who has left office, and nobody is
 dropped before they leave. One daily job (cron-daily `roster-diff`) runs, in
@@ -346,14 +346,22 @@ order:
 | Roster diffs | `sync-state-roster-diff.mjs`, `sync-congress-roster-diff.mjs` | exact openstates / bioguide ids |
 | State contacts | `sync-state-legislator-contacts.mjs` | email / phone / office address of sitting members from openstates/people; never clears, never steps an official email down to a personal one; **over 25 changed rows it holds** for the owner's yes (`--allow-bulk`) |
 | Roster emails (weekly) | `check-legislator-rosters.mjs` | each chamber's own member list beats openstates/people (MI Fairbairn bounced off the upstream spelling). Swaps only when the page lists ≥90% of the chamber and exactly one address carries the member's own name; 60-90% pages and anything else are reported, never cleared. Most chambers show emails only on detail pages, so ~19 of 100 can be checked. Over 25 swaps hold |
-| Official rosters | `check-official-rosters.mjs` (daily; `--discover` weekly) | each state chamber's OWN member list (migrations 0339, 0340). A page counts only when it lists 85% of the members we expect to stay. A seat past its handover whose winner is listed and whose outgoing member is not gets `official-roster:<day>`, plus the address the chamber prints. Members missing from a vouched list go in `official_roster_checks` (review only, never retired). Pages that work are remembered in `official_roster_pages`; the weekly run crawls home pages for chambers it can't read, so a moved site or a new session's URL is re-found. 57 of 100 chambers readable (2026-11-27) |
-| Swap on the handover day | `turnover-swap.mjs` | retires the incumbent only when openstates/people, congress-legislators or the chamber's own list (above) shows the successor **in office**; the record is kept. Confirmed by the chamber's list alone, the successor's row is added from the seat and the roster diff links it to openstates/people later |
-| Election results | `ingest-election-results.mjs` | Election Day +1 to +100 (outlasts the Jan 13-20 handovers); a winner lands only when a **later day's** reading names the same person. Called seats are re-read daily: a changed winner goes back to review, over 40 in one run is held as a parser fault. `--audit` lists called seats the sources no longer support, read-only |
-| Seat watch | `sync-seat-watch.mjs` (every 3 days) | `term_calendar` + `seat_elections` (migration 0277) |
+| Official rosters | `check-official-rosters.mjs` (daily; `--discover` weekly) | each state chamber's OWN member list (migrations 0339, 0340). A page counts only when it lists 85% of the members we expect to stay. A seat past its handover whose winner is listed and whose outgoing member is not gets `official-roster:<day>`, plus the address the chamber prints. Members missing from a vouched list go in `official_roster_checks` (review only, never retired). After 7 reads in a row missing, a `seat_elections` row of kind `vacancy`, status `vacancy_review` (migration 0342) lands in the /admin turnover list; it closes itself when they are listed again or leave our roster. Vacancy rows are not public (RLS) and never show on a profile. Pages that work are remembered in `official_roster_pages`; the weekly run crawls home pages for chambers it can't read, so a moved site or a new session's URL is re-found. 57 of 100 chambers readable (2026-11-27) |
+| Swap on the handover day | `turnover-swap.mjs` | retires the incumbent only when openstates/people, congress-legislators or the chamber's own list (above) shows the successor **in office**; the record is kept. Confirmed by the chamber's list alone, the successor's row is added from the seat and the roster diff links it to openstates/people later. A special or runoff has no handover day: it is due from its election day |
+| Newcomer emails | `fill-newcomer-emails.mjs` | a member the swap added without an address gets the one the chamber's list or the member's own profile page prints (same site or .gov/.us, carries their name, unique, nobody else's). Never guessed; writes only empty emails; over 40 holds. 2026-11-28: 11 of the 108 added 11-27 (DE 10, TN 1). The rest print none: FL, SC and IN use contact forms, so they wait for openstates/people |
+| Election results | `ingest-election-results.mjs` | every election held in the last 100 days (the even-year general, an odd-year one, a special, a runoff; outlasts the Jan 13-20 handovers). Specials and runoffs on their own day are read from Wikipedia's state legislative elections list, keyed by the day that decided them; a winner lands only when a **later day's** reading names the same person. Called seats are re-read daily: a changed winner goes back to review, over 40 in one run is held as a parser fault. `--audit` lists called seats the sources no longer support, read-only |
+| Seat watch | `sync-seat-watch.mjs` (every 3 days) | `term_calendar` + `seat_elections` (migrations 0277, 0342) for this year's and next year's cycle, plus the specials and runoffs on Wikipedia's "<year> United States state legislative elections" list (a runoff is a closed first-round row plus a `runoff` row; a TBD race gets no row until it has a date). A race that drops off the list goes to review, never cancelled |
 
 Where the facts come from, all free and keyless:
 - **Seats up:** NCSL's per-chamber table. For staggered chambers, the Wikipedia
   election article's district list, accepted only when its count equals NCSL's.
+- **Odd-year chambers** (VA, NJ, LA, MS): NCSL publishes no odd-year table, so
+  the even-year table's counts are the official ones. The chamber's article must
+  say "All N seats" with the same N (and its district table, if any, must agree).
+  Louisiana votes in October: its day comes from the Board of Ethics schedule
+  PDF and the article must name the same days. 2027 dry run (2026-11-28): all 8
+  chambers verified, 580 seats; LA 2027-10-09, the rest 2027-11-02; handovers
+  LA 2028-01-10, MS 01-04, NJ 01-11, VA 01-12.
 - **Handover day:** a term-start rule that must reproduce the openstates/people
   start dates of the two latest cycles.
 - **State `term_end_date`** is set from the SEAT's handover day, never from
