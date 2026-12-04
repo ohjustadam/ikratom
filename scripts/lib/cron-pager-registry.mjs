@@ -143,13 +143,10 @@ export const REGISTRY = [
       "seed_county_directories",
       // Wayback portrait recovery (portrait-sync.yml) — was unregistered.
       "portraits_wayback",
-      // The weekly self-review (cron-weekly.yml). Registered from birth. It
-      // writes a row on EVERY run, including the run where no free model
-      // answered — that path still publishes the evidence and records why the
-      // narrative is missing, so silence here means the job itself stopped,
-      // which is the thing worth paging about. (Contrast egress_gate below,
-      // which writes only on the exception path and must stay unregistered.)
-      "weekly_self_review",
+      // weekly_self_review UNREGISTERED 2026-12-04: the job is PAUSED (if: false
+      // in cron-weekly.yml since 2026-11-06, at the owner's request: its report
+      // would be public), so its silence is expected and paged for nothing on
+      // 11-28. Register it again when it gets a private destination and runs.
      ].map((source) => ({ source, interval_hours: 216, system: "gh-weekly", cadence: "weekly" })),
 
   // vercel (different system, but still monitorable)
