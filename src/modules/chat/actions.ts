@@ -8,6 +8,9 @@ import { moderateChatMessage } from "./moderate";
 import { looksLikeLink, unapprovedLinks } from "@/lib/moderation";
 import { sellingIssue } from "@/lib/selling";
 import { notifyLoungeMentions } from "./mentions";
+import { getAdminContext } from "@/modules/admin/actions";
+import { requireMfaForMutation } from "@/modules/admin/mfa";
+import { recordAdminAction } from "@/lib/audit";
 
 /**
  * Lounge chat — global community room shown above the forum state list.
@@ -30,6 +33,7 @@ export type ChatMessage = {
 
 const MAX_BODY = 500;
 const ROOM_RE = /^[a-z0-9:_-]{1,32}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Repeated-character flood (10+ same char) — "aaaaaaaaaa", "!!!!!!!!!!!"
 const FLOOD_RE = /(.)\1{9,}/;
 
@@ -199,10 +203,26 @@ export async function deleteChatMessage(id: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Sign in." };
+  if (!UUID_RE.test(id)) return { error: "Message not found." };
 
-  // RLS enforces the actual permission (own message OR admin).
+  // Deleting your own message needs nothing more. Deleting someone else's is a
+  // moderator action, so it gets the same check as every other admin write:
+  // moderate_lounge plus 2FA. RLS (own message OR admin) still backs both.
+  const { data: row } = await supabase.from("chat_messages").select("user_id").eq("id", id).maybeSingle();
+  if (!row) return { error: "Message not found." };
+  const moderating = row.user_id !== user.id;
+  if (moderating) {
+    const ctx = await getAdminContext({ require: "moderate_lounge" });
+    if (!ctx.ok) return { error: "You can only delete your own messages." };
+    const mfaErr = requireMfaForMutation(ctx);
+    if (mfaErr) return { error: mfaErr };
+  }
+
   const { error } = await supabase.from("chat_messages").delete().eq("id", id);
   if (error) return { error: error.message };
+  if (moderating) {
+    await recordAdminAction({ action: "mod.chat_delete", details: { message_id: id, author: row.user_id } });
+  }
   revalidatePath("/forum");
   return { ok: true };
 }
