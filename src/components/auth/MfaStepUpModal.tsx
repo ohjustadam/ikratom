@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { verifyMfaInline } from "@/modules/auth/actions-mfa";
-import { verifyBackupCode } from "@/modules/auth/actions-backup-codes";
 
 /**
  * MfaStepUpModal — in-page TOTP / backup-code challenge.
@@ -12,14 +10,33 @@ import { verifyBackupCode } from "@/modules/auth/actions-backup-codes";
  * to another page so it can be completed right then and there. this should
  * be the case SITE WIDE for anything like this with 2step auth."
  *
- * Opened by <SignInProvider> via useSignIn().requireMfa(). Same pattern
- * as the sign-in modal: one mount point at root, Promise-based open API,
- * resolves true on success / false on cancel.
+ * Opened by <SignInProvider> via useSignIn().requireMfa(), which every
+ * server action refused by a 2FA gate triggers by itself
+ * (mfa-action-interceptor.ts). One mount point at root, Promise-based open
+ * API, resolves true on success / false on cancel.
  *
- * On success, the server has already set the 1-hour mfa_bypass cookie
- * (via verifyMfaInline → verifyTotp). The caller can immediately retry
- * the original admin action without page reload.
+ * The code goes to POST /api/auth/mfa/step-up, NOT a server action: the
+ * refused action is still held while this is open, and Next.js runs server
+ * actions one at a time, so a server-action verify would wait forever.
+ * On success the session is aal2 and/or the signed 1-hour bypass cookie is
+ * set, and with "Remember this device" ticked (the default) this browser is
+ * remembered for 30 days, admin actions included.
  */
+
+type StepUpReply = { ok: true; remaining?: number } | { error: string };
+
+async function sendCode(kind: "totp" | "backup", code: string, remember: boolean): Promise<StepUpReply> {
+  try {
+    const res = await fetch("/api/auth/mfa/step-up", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ikratom-mfa": "1" },
+      body: JSON.stringify({ kind, code, remember }),
+    });
+    return (await res.json()) as StepUpReply;
+  } catch {
+    return { error: "Couldn't reach the server. Check your connection and try again." };
+  }
+}
 
 type Props = {
   open: boolean;
@@ -34,6 +51,7 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
   const [code, setCode] = useState("");
   const [backup, setBackup] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [remember, setRemember] = useState(true);
   const [noFactor, setNoFactor] = useState(false);
   const [pending, startTransition] = useTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -72,7 +90,7 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
   function onTotpSubmit() {
     setError(null);
     startTransition(async () => {
-      const r = await verifyMfaInline(code);
+      const r = await sendCode("totp", code, remember);
       if ("error" in r) {
         if (r.error === "no-factor") {
           setNoFactor(true);
@@ -88,12 +106,12 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
   function onBackupSubmit() {
     setError(null);
     startTransition(async () => {
-      const r = await verifyBackupCode(backup);
+      const r = await sendCode("backup", backup, remember);
       if ("error" in r) {
         setError(r.error);
         return;
       }
-      if (r.remaining <= 2) {
+      if (r.remaining !== undefined && r.remaining <= 2) {
         alert(`Backup code accepted. You have ${r.remaining} backup code${r.remaining === 1 ? "" : "s"} left — generate new ones from /account/security soon.`);
       }
       onVerified();
@@ -127,7 +145,7 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
             <p className="mt-1 text-[12px] text-zinc-400">
               {noFactor
                 ? "This action needs a verified second factor."
-                : "Your action is queued — verify here and we'll finish it for you. No page reload."}
+                : "Your action is waiting. Verify here and we'll finish it for you, right on this page."}
             </p>
           </div>
           <button
@@ -165,6 +183,9 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
               autoComplete="one-time-code"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && code.length === 6 && !pending) onTotpSubmit();
+              }}
               placeholder="123456"
               disabled={pending}
               className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-center font-mono text-2xl tracking-widest text-zinc-100 focus:border-emerald-500 focus:outline-none disabled:opacity-60"
@@ -174,6 +195,7 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
                 {error}
               </div>
             )}
+            <RememberDevice checked={remember} onChange={setRemember} disabled={pending} />
             <button
               type="button"
               onClick={onTotpSubmit}
@@ -208,6 +230,9 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
               autoComplete="off"
               value={backup}
               onChange={(e) => setBackup(e.target.value.toUpperCase().slice(0, 11))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && backup.length >= 10 && !pending) onBackupSubmit();
+              }}
               placeholder="ABC23-XYZ45"
               disabled={pending}
               className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-center font-mono text-lg tracking-widest text-zinc-100 focus:border-emerald-500 focus:outline-none disabled:opacity-60"
@@ -217,6 +242,7 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
                 {error}
               </div>
             )}
+            <RememberDevice checked={remember} onChange={setRemember} disabled={pending} />
             <button
               type="button"
               onClick={onBackupSubmit}
@@ -239,5 +265,34 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
         )}
       </div>
     </div>
+  );
+}
+
+function RememberDevice({
+  checked,
+  onChange,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="flex items-start gap-2 text-xs text-zinc-400">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        disabled={disabled}
+        className="mt-0.5 h-4 w-4 rounded border-zinc-700 bg-zinc-900"
+      />
+      <span>
+        <span className="font-medium text-zinc-200">Remember this device for 30 days</span>
+        <span className="mt-0.5 block text-[11px] text-zinc-500">
+          No code on this browser until then, for sign-in and admin actions. Don&apos;t tick
+          this on a shared computer. Manage remembered devices on /account/security.
+        </span>
+      </span>
+    </label>
   );
 }

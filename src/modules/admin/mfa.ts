@@ -1,6 +1,8 @@
+import { MFA_REQUIRED_MESSAGE } from "@/lib/mfa-error";
+
 /** Shown to an admin or owner with no verified factor. Deliberately does NOT
- * start with "Two-factor verification required": that prefix opens the inline
- * code prompt (src/lib/mfa-error.ts), which is useless with no factor. */
+ * start with MFA_REQUIRED_PREFIX: that prefix opens the code pop-up
+ * (src/lib/mfa-error.ts), which is useless with no factor. */
 export const ADMIN_MFA_ENROLL_MESSAGE =
   "Two-factor authentication is required for admin changes. Enroll at /account/security, then try again.";
 
@@ -17,12 +19,13 @@ export const ADMIN_MFA_ENFORCED = true;
  * Returns `null` if the caller is allowed to mutate, or a string error
  * message if they should be blocked. Rules:
  *
- *   - Backup-code bypass cookie (signed, 1 hour): allowed.
+ *   - Bypass (signed, user-bound): the 1-hour cookie a code sets, or a device
+ *     the user chose to remember for 30 days (mfa-bypass.ts): allowed.
  *   - Admin or owner with NO verified factor (`aalNext !== "aal2"`): blocked
  *     and told to enroll at /account/security (ADMIN_MFA_ENFORCED, on since
  *     2026-11-25). The owner has a factor, so this cannot lock him out.
  *   - Anyone WITH a factor whose session is still aal1: blocked until they
- *     enter their code (/login/mfa or the inline prompt).
+ *     enter their code (the pop-up opens by itself in the browser).
  *   - Otherwise allowed. A plain leader acting on a granted permission keeps
  *     the old grace rule; campaign/wave authoring uses requireMfaEnrolled.
  *
@@ -39,14 +42,14 @@ export function requireMfaForMutation(ctx: {
   isOwner: boolean;
   enforce?: boolean;
 }): string | null {
-  // Backup-code redemption grants a 1-hour bypass for the current session.
+  // A code entered in the last hour, or a remembered device (30 days).
   if (ctx.mfaBypass) return null;
   const enforced = ctx.enforce ?? ADMIN_MFA_ENFORCED;
   if (enforced && (ctx.isAdmin || ctx.isOwner) && ctx.aalNext !== "aal2") {
     return ADMIN_MFA_ENROLL_MESSAGE;
   }
   if (ctx.aalNext === "aal2" && ctx.aal !== "aal2") {
-    return "Two-factor verification required. Visit /login/mfa to enter your code, then try again.";
+    return MFA_REQUIRED_MESSAGE;
   }
   return null;
 }
@@ -69,7 +72,7 @@ export function requireMfaEnrolled(ctx: {
     return "Two-factor authentication is required to author campaigns or waves. Enroll at /account/security, then try again.";
   }
   if (ctx.aal !== "aal2") {
-    return "Two-factor verification required. Visit /login/mfa to enter your code, then try again.";
+    return MFA_REQUIRED_MESSAGE;
   }
   return null;
 }

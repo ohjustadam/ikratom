@@ -1,6 +1,8 @@
 "use server";
 
+import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { MFA_REQUIRED_PREFIX } from "@/lib/mfa-error";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { recordAdminAction } from "@/lib/audit";
 import { isPasswordPwned } from "@/lib/pwned-passwords";
@@ -9,11 +11,15 @@ import { CAPTCHA_FAILED_HINT, CAPTCHA_FAILED_MESSAGE, captchaTokenFrom, isCaptch
 
 export type ChangePasswordResult = { ok: true } | { error: string };
 
+// Starts with MFA_REQUIRED_PREFIX, so the code pop-up opens by itself.
+const MFA_REQUIRED_TO_CHANGE = `${MFA_REQUIRED_PREFIX} to change your password. Enter your 6-digit code when asked.`;
+
 /**
  * Change the signed-in user's password.
  *
  * Security model:
- *   1. Re-verify the *current* password via signInWithPassword. This blocks
+ *   1. Re-verify the *current* password via signInWithPassword on a
+ *      throwaway client (the browser's session is left alone). This blocks
  *      session-hijack scenarios — an attacker with stolen cookies still has
  *      to know the password to change it.
  *   2. Rate-limit by user id (5/hr) and IP (20/hr) to slow brute force.
@@ -50,6 +56,15 @@ export async function changePassword(formData: FormData): Promise<ChangePassword
   } = await supabase.auth.getUser();
   if (!user || !user.email) return { error: "Not signed in." };
 
+  // Two-factor accounts change the password from a verified (aal2) session;
+  // Supabase refuses it otherwise. Ask for the code FIRST, before the
+  // captcha token or the rate-limit budget is spent, so the pop-up's replay
+  // of this same request goes through.
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+    return { error: MFA_REQUIRED_TO_CHANGE };
+  }
+
   // Rate limits — distinct keys for IP and user. Either tripping blocks.
   const ip = await getClientIp();
   if (!(await checkRateLimit(`pwchange:user:${user.id}`, 5, 3600))) {
@@ -59,13 +74,22 @@ export async function changePassword(formData: FormData): Promise<ChangePassword
     return { error: "Too many password-change attempts from this network. Try again later." };
   }
 
-  // Verify current password by attempting a fresh sign-in. This refreshes
-  // the session as a side effect (fine — same user, same browser).
-  const { error: verifyErr } = await supabase.auth.signInWithPassword({
+  // Verify the current password on a throwaway client. Signing in on the
+  // cookie client would swap this browser's verified (aal2) session for a
+  // fresh aal1 one, and Supabase would then refuse the update for every
+  // two-factor account.
+  const probe = createPlainClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const { error: verifyErr } = await probe.auth.signInWithPassword({
     email: user.email,
     password: current,
     options: { captchaToken: captchaTokenFrom(formData) },
   });
+  // End the probe's own session at once; scope "local" touches nothing else.
+  if (!verifyErr) await probe.auth.signOut({ scope: "local" }).catch(() => {});
   if (verifyErr && isCaptchaError(verifyErr.message)) {
     return { error: `${CAPTCHA_FAILED_MESSAGE} ${CAPTCHA_FAILED_HINT}` };
   }
@@ -79,10 +103,7 @@ export async function changePassword(formData: FormData): Promise<ChangePassword
     // Common case: user has MFA but is at aal1 → Supabase blocks the update.
     const msg = updateErr.message || "";
     if (/aal2|assurance/i.test(msg)) {
-      return {
-        error:
-          "Two-factor verification required to change password. Visit /login/mfa to enter your code, then try again.",
-      };
+      return { error: MFA_REQUIRED_TO_CHANGE };
     }
     return { error: msg || "Could not update password." };
   }
