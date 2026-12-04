@@ -40,7 +40,7 @@ import { searxngSearch, searxngConfigured } from "./lib/searxng.mjs";
 import { REJECT_COLUMNS, APPROVE_COLUMNS, SUPERSEDE_COLUMNS } from "./lib/campaign-review-columns.mjs";
 import { runWithLogging } from "./lib/scraper-run.mjs";
 import { billKey, federalTopicKey, strongTopicKey, normalizedTitleKey } from "./lib/topic-key.mjs";
-import { promptFor, relevantSnippets, articleExcerpt, canAutoReject, canAutoApprove } from "./lib/moderation-gate.mjs";
+import { promptFor, relevantSnippets, articleExcerpt, canAutoReject, canAutoApprove, isThinTitle } from "./lib/moderation-gate.mjs";
 import { fetchPageText } from "./lib/page-text.mjs";
 
 const args = process.argv.slice(2);
@@ -215,6 +215,10 @@ await runWithLogging({ source: "clear_review_queues", supabase: sb }, async () =
     console.log(`  (deduped ${campDedup.dups.length} campaign + ${intelDedup.dups.length} intel cross-outlet copies)\n`);
 
   const decide = async (kind, row, title, state) => {
+    // A title that names no story can't be checked by searching it (isThinTitle).
+    if (isThinTitle(title)) {
+      return { verdict: "keep", confidence: "low", reason: "the title names no story, so a person reads it", canReject: false, canApproveItem: false };
+    }
     const [sourceText, hits] = await Promise.all([
       sourceUrlFor(kind, row).then(fetchSource),
       searxngSearch(`${title} ${state || ""} kratom`, { count: 6 }).catch(() => []),

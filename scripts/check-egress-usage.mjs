@@ -31,13 +31,14 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { createRequire } from "node:module";
+import { cleanSecret } from "./lib/clean-secret.mjs";
 
 const DRY = process.argv.includes("--dry-run");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 // Derive the project ref from the URL host — CI doesn't carry a separate
 // SUPABASE_PROJECT_REF secret, and one less secret means one less rotation.
-const REF = process.env.SUPABASE_PROJECT_REF || (URL ? new globalThis.URL(URL).host.split(".")[0] : null);
+const REF = cleanSecret(process.env.SUPABASE_PROJECT_REF) || (URL ? new globalThis.URL(URL).host.split(".")[0] : null);
 if (!REF || !KEY || !URL) { console.error("Missing Supabase env"); process.exit(1); }
 
 const sb = createClient(URL, KEY, { auth: { persistSession: false } });
