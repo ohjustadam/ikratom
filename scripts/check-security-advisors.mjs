@@ -16,12 +16,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { BASELINE_TOTAL, judgeAdvisors } from "./lib/advisor-baseline.mjs";
 import { alertOwner } from "./lib/owner-alert.mjs";
+import { cleanSecret } from "./lib/clean-secret.mjs";
 import { USER_LINKS_SQL, judgeUserLinks } from "./lib/user-link-indexes.mjs";
 
 const SOURCE = "check_security_advisors";
 const startedAt = new Date().toISOString();
-const TOKEN = (process.env.SUPABASE_ACCESS_TOKEN || "").replace(/^﻿/, "");
-const REF = process.env.SUPABASE_PROJECT_REF || new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
+// The GitHub secrets begin with a byte-order mark: an uncleaned ref put it in
+// the URL path and the API answered 400 on every scheduled run (11-08..12-04).
+const TOKEN = cleanSecret(process.env.SUPABASE_ACCESS_TOKEN);
+const REF = cleanSecret(process.env.SUPABASE_PROJECT_REF) || new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
 if (!TOKEN) { console.error("SUPABASE_ACCESS_TOKEN not set"); process.exit(2); }
 
 const sb = process.env.SUPABASE_SERVICE_ROLE_KEY
