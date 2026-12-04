@@ -7,8 +7,10 @@ import { SmartLinkResult } from "./SmartLinkResult";
 import { ShareOptionsFields } from "./ShareOptionsFields";
 
 /**
- * The smart link box (owner ask 2026-11-25): one big box, one button, plain
- * words, large text. A member pastes or shares a link; the site checks it and
+ * The smart link box (owner ask 2026-11-25): one box, one button, plain
+ * words. Sized to the screen (owner, 2026-12-04: "way too big", keep it
+ * noticeable): stacked on a phone, one row from sm up, and the campaign/note
+ * options appear only once a link is in the box. A member pastes or shares a link; the site checks it and
  * says "we already have this, here it is" or "thanks, it's new, we're adding
  * it". Lives on the homepage, the dashboard and /alerts/submit (which the
  * phone's share sheet and the app icon's "Share a link" shortcut open).
@@ -61,40 +63,43 @@ export function SmartLinkBox({
 
   // An answer for a link that has since been changed is never shown.
   const shown = result && result.url === url.trim() ? result.r : null;
+  const tall = compact ? "h-12" : "h-12 sm:h-14";
 
   return (
     <section
       aria-label="Share a link"
-      className={`rounded-xl border-2 border-emerald-600/60 bg-emerald-950/20 ${compact ? "p-4" : "p-5 sm:p-6"}`}
+      className={`rounded-xl border-2 border-emerald-600/60 bg-emerald-950/20 ${compact ? "p-4" : "p-4 sm:p-5"}`}
     >
-      <h2 className={`font-bold text-zinc-50 ${compact ? "text-xl" : "text-2xl"}`}>🔗 {heading}</h2>
-      <p className="mt-1 text-lg text-zinc-300">Paste it below. We&apos;ll check if we already have it.</p>
-      <form onSubmit={onSubmit} className="mt-4 space-y-3">
+      <h2 className={`font-bold text-zinc-50 ${compact ? "text-lg" : "text-xl sm:text-2xl"}`}>🔗 {heading}</h2>
+      <p className={`mt-0.5 text-zinc-400 ${compact ? "text-sm" : "text-base"}`}>Paste it below. We&apos;ll check if we already have it.</p>
+      <form onSubmit={onSubmit} className="mt-3 space-y-3">
         <label htmlFor="smart-link-input" className="sr-only">Link</label>
-        <input
-          id="smart-link-input"
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="Paste a link here"
-          maxLength={2000}
-          className="h-16 w-full rounded-lg border-2 border-zinc-600 bg-zinc-950 px-4 text-xl text-zinc-50 placeholder:text-zinc-500 focus:border-emerald-400 focus:outline-none"
-        />
-        <ShareOptionsFields requestCampaign={requestCampaign} onRequestCampaign={setRequestCampaign} note={note} onNote={setNote} />
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-lg bg-emerald-500 py-4 text-2xl font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-70"
-        >
-          {pending ? "Checking…" : "Share it"}
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id="smart-link-input"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="Paste a link here"
+            maxLength={2000}
+            className={`${tall} min-w-0 flex-1 rounded-lg border-2 border-zinc-600 bg-zinc-950 px-4 text-lg text-zinc-50 placeholder:text-zinc-500 focus:border-emerald-400 focus:outline-none`}
+          />
+          <button
+            type="submit"
+            disabled={pending}
+            className={`${tall} shrink-0 rounded-lg bg-emerald-500 px-8 text-xl font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-70`}
+          >
+            {pending ? "Checking…" : "Share it"}
+          </button>
+        </div>
+        {url.trim() && <ShareOptionsFields requestCampaign={requestCampaign} onRequestCampaign={setRequestCampaign} note={note} onNote={setNote} />}
       </form>
-      {!user && <p className="mt-3 text-base text-zinc-400">You&apos;ll be asked to sign in first. It&apos;s free.</p>}
+      {!user && <p className="mt-2 text-sm text-zinc-400">You&apos;ll be asked to sign in first. It&apos;s free.</p>}
       <div aria-live="polite" className="mt-4 empty:mt-0">
-        {pending && <p className="text-xl text-zinc-200">Checking…</p>}
+        {pending && <p className="text-lg text-zinc-200">Checking…</p>}
         {!pending && shown && <SmartLinkResult result={shown} url={url.trim()} />}
       </div>
     </section>
