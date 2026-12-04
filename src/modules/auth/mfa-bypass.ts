@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { createClient } from "@/lib/supabase/server";
+import { isDeviceTrustedFor } from "./trusted-device-server";
 
 /**
  * MFA-bypass cookie — SIGNED + user-bound.
@@ -41,8 +42,8 @@ export async function setMfaBypassCookie(userId: string): Promise<void> {
   });
 }
 
-/** True iff a valid, unexpired, HMAC-verified bypass cookie exists for the CURRENT user. */
-export async function hasMfaBypass(): Promise<boolean> {
+/** True iff a valid, unexpired, HMAC-verified bypass cookie exists for `userId`. */
+async function hasBypassCookie(userId: string): Promise<boolean> {
   if (!SECRET) return false; // fail closed if misconfigured
   const c = await cookies();
   const raw = c.get(BYPASS_COOKIE)?.value;
@@ -53,14 +54,32 @@ export async function hasMfaBypass(): Promise<boolean> {
   const sig = raw.slice(dot + 1);
   if (!Number.isFinite(expiry) || Date.now() >= expiry) return false;
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return false;
-
-  const expected = sign(user.id, expiry);
+  const expected = sign(userId, expiry);
   let a: Buffer, b: Buffer;
   try { a = Buffer.from(sig, "hex"); b = Buffer.from(expected, "hex"); }
   catch { return false; }
   if (a.length === 0 || a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+/**
+ * True when the CURRENT user has cleared 2FA on this browser without the
+ * session itself being aal2:
+ *   - the signed 1-hour cookie a code sets (above), or
+ *   - a device they chose to remember (30 days; owner 2026-12-04: a
+ *     remembered device counts for admin and leader actions too, not just
+ *     for sign-in). It counts only while they still have a verified factor,
+ *     so removing the authenticator can never leave a bypass behind.
+ */
+export async function hasMfaBypass(): Promise<boolean> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return false;
+  if (await hasBypassCookie(user.id)) return true;
+
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  // Already aal2: the gate passes on its own, so skip the device lookup.
+  if (aal?.currentLevel === "aal2") return false;
+  if (aal?.nextLevel !== "aal2") return false;
+  return isDeviceTrustedFor(user.id);
 }

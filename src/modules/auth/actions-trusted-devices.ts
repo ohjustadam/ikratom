@@ -4,24 +4,23 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { recordAdminAction } from "@/lib/audit";
-import { getClientIp } from "@/lib/rate-limit";
 import {
   TRUSTED_DEVICE_COOKIE,
   DEFAULT_TRUST_DAYS,
-  generateDeviceId,
-  signTrustedCookie,
   verifyTrustedCookie,
   summarizeUserAgent,
 } from "@/lib/trusted-device";
+import { issueTrustedDevice, isDeviceTrustedFor } from "./trusted-device-server";
+import { hasMfaBypass } from "./mfa-bypass";
 
 /**
- * "Remember this device" — opt-in trust after a successful MFA
- * verification, so the user skips the /login/mfa challenge on routine
- * sign-ins from this browser.
+ * "Remember this device for 30 days" (owner, 2026-12-04: for everyone, and it
+ * covers admin actions too, not just sign-in).
  *
- * Only skips the routine challenge — sensitive actions that require
- * fresh aal2 (admin mutations, password change, MFA management) still
- * re-prompt for the TOTP code. That's the standard pattern.
+ * Opt-in after a successful code. While it lasts, this browser skips the
+ * code at sign-in AND at the admin/leader 2FA gates (mfa-bypass.ts counts
+ * it). Two checks Supabase itself enforces still ask for the code: changing
+ * the password and removing an authenticator. Those open the same pop-up.
  */
 
 export async function trustThisDevice(opts?: { days?: number }) {
@@ -33,90 +32,36 @@ export async function trustThisDevice(opts?: { days?: number }) {
   // MFA verify in the same request flow. Defense-in-depth: re-check the
   // session aal so a malicious client can't trust a device without
   // having actually completed MFA.
+  // A backup code leaves the session at aal1 but sets the signed bypass
+  // cookie, so either proves the second factor.
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal?.currentLevel !== "aal2") {
+  if (aal?.currentLevel !== "aal2" && !(await hasMfaBypass())) {
     return { error: "MFA verification required to trust a device." };
   }
 
-  const days = Math.min(Math.max(opts?.days ?? DEFAULT_TRUST_DAYS, 1), 90);
-  const expiresAtMs = Date.now() + days * 24 * 60 * 60 * 1000;
-  const deviceId = generateDeviceId();
+  const days = opts?.days ?? DEFAULT_TRUST_DAYS;
+  const r = await issueTrustedDevice(user.id, days);
+  if ("error" in r) return r;
 
   const h = await headers();
-  const ua = h.get("user-agent");
-  const ip = await getClientIp();
-
-  // Insert DB row first so the cookie is never valid without a backing row
-  const { error } = await supabase.from("trusted_devices").insert({
-    user_id: user.id,
-    device_id: deviceId,
-    ua_summary: summarizeUserAgent(ua),
-    ip_seen: ip.slice(0, 64),
-    expires_at: new Date(expiresAtMs).toISOString(),
-  });
-  if (error) return { error: error.message };
-
-  // Sign + set the cookie
-  const cookieValue = signTrustedCookie({ userId: user.id, deviceId, expiresAtMs });
-  if (!cookieValue) {
-    // CRON_SECRET not configured — undo the row and bail
-    await supabase.from("trusted_devices").delete().eq("user_id", user.id).eq("device_id", deviceId);
-    return { error: "Trusted-device signing key not configured." };
-  }
-
-  const cookieStore = await cookies();
-  cookieStore.set(TRUSTED_DEVICE_COOKIE, cookieValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: days * 24 * 60 * 60,
-    path: "/",
-  });
-
   await recordAdminAction({
     action: "user.trust_device",
     targetType: "user",
     targetId: user.id,
-    details: { ua_summary: summarizeUserAgent(ua), days },
+    details: { ua_summary: summarizeUserAgent(h.get("user-agent")), days },
   });
   return { ok: true };
 }
 
 /**
- * Called from the sign-in flow BEFORE redirecting to /login/mfa. If the
- * cookie is valid + matches a non-expired row in trusted_devices for
- * this user, returns true (caller should skip the MFA challenge).
+ * Called from the sign-in flow BEFORE redirecting to /login/mfa. True when
+ * this browser holds a live trusted-device cookie for the user (see
+ * trusted-device-server.ts); the caller then skips the code.
  *
  * Side effect: bumps last_used_at on the matching row.
  */
 export async function isCurrentDeviceTrusted(userId: string): Promise<boolean> {
-  const cookieStore = await cookies();
-  const raw = cookieStore.get(TRUSTED_DEVICE_COOKIE)?.value;
-  const payload = verifyTrustedCookie(raw);
-  if (!payload) return false;
-  if (payload.userId !== userId) return false;
-
-  // HMAC + expiry passed — confirm a row exists in the DB. The HMAC
-  // alone is sufficient for trust, but DB row gives us a revoke surface
-  // and last-used tracking.
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("trusted_devices")
-    .select("id, expires_at")
-    .eq("user_id", payload.userId)
-    .eq("device_id", payload.deviceId)
-    .gt("expires_at", new Date().toISOString())
-    .maybeSingle();
-  if (!data) return false;
-
-  // Fire-and-forget: bump last_used_at
-  supabase
-    .from("trusted_devices")
-    .update({ last_used_at: new Date().toISOString() })
-    .eq("id", data.id)
-    .then(() => {});
-
-  return true;
+  return isDeviceTrustedFor(userId);
 }
 
 export async function listMyTrustedDevices() {
