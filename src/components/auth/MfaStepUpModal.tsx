@@ -67,14 +67,18 @@ export function MfaStepUpModal({ open, onClose, onVerified }: Props) {
     }
   }, [open]);
 
-  // Esc to close
+  // Esc closes THIS pop-up only. It often sits on top of another one (the
+  // sign-in pop-up), whose own Esc listener is on document: catching the key
+  // on window in the capture phase and stopping it there keeps that one open.
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
     }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, onClose]);
 
   // Autofocus the code input on open / mode flip
