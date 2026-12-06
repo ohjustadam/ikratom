@@ -26,6 +26,15 @@
  *   page goes in official_roster_checks with a count of days in a row. A
  *   review list for /admin, never a retirement: the 15% a page may miss are
  *   mostly name spellings.
+ *   VACANCIES. A member missing on 7 or more reads in a row gets a
+ *   seat_elections row of kind 'vacancy', status 'vacancy_review'
+ *   (migration 0342) for an admin to look at. It closes itself when the member
+ *   is listed again or leaves our roster. Nobody is retired on an absence.
+ *   A seat that does fall vacant is filled by its special election, which
+ *   sync-seat-watch.mjs reads.
+ *
+ * A special-election or runoff winner (no handover day; certified on the day)
+ * is checked from the day of the election.
  *
  * Which pages: those remembered in official_roster_pages (migration 0340)
  * first, then seeds in code, then what openstates/people cites. A page that
@@ -44,7 +53,7 @@ import yaml from "js-yaml";
 import { PEOPLE_TARBALL, collectFromTarball } from "./lib/openstates-people.mjs";
 import { rosterPages, pageKey } from "./lib/roster-emails.mjs";
 import { decodeCfEmails } from "./lib/page-text.mjs";
-import { pageTokens, indexTokens, vouch, seatEvidence, emailFor, nameOnPage, pastSession, SEED_PAGES } from "./lib/official-roster.mjs";
+import { pageTokens, indexTokens, vouch, seatEvidence, emailFor, nameOnPage, pastSession, vacancyPlan, SEED_PAGES } from "./lib/official-roster.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -103,9 +112,9 @@ const ours = await readAll(() => {
 });
 const seats = await readAll(() => {
   const q = sb.from("seat_elections")
-    .select("id, state, office, district, incumbent_id, incumbent_name, winner_name, handover_date, status, result_sources, review_reason, sources_md")
+    .select("id, state, office, district, kind, election_date, incumbent_id, incumbent_name, winner_name, handover_date, status, result_sources, review_reason, sources_md")
     .in("office", ["state_senate", "state_house"]).in("status", ["successor_elected", "needs_review"])
-    .not("winner_name", "is", null).not("handover_date", "is", null);
+    .not("winner_name", "is", null).or("handover_date.not.is.null,kind.in.(special,runoff)");
   return STATE ? q.eq("state", STATE) : q;
 });
 const leaving = new Set(seats.map((s) => s.incumbent_id).filter(Boolean));
@@ -222,7 +231,8 @@ for (const r of results) {
   }
   const [st, office] = [r.key.slice(0, 2), r.key.slice(3)];
   console.log(`  ✓ ${r.key}: ${r.check.listed}/${r.continuing.length} listed (${Math.round(r.check.coverage * 100)}%) on ${r.used.map((u) => u.url).join(" + ")}`);
-  for (const s of seats.filter((x) => x.state === st && x.office === office && x.handover_date <= today)) {
+  // A special's or runoff's winner has no fixed day: from the election on, the list decides.
+  for (const s of seats.filter((x) => x.state === st && x.office === office && (x.handover_date ?? x.election_date) <= today)) {
     if ((s.result_sources ?? []).some((t) => t.startsWith("official-roster:"))) continue;
     if (s.status === "needs_review" && !/no second source/.test(s.review_reason ?? "")) continue;
     const ev = seatEvidence(s, r.union);
@@ -246,8 +256,46 @@ if (tags.length > MAX_TAGS) {
   throw new Error("too many seats in one run, held for review");
 }
 
-// 5. Writes.
-let tagged = 0, opened = 0, counted = 0, cleared = 0, failed = 0, remembered = 0;
+// 5. The census as it stands after today's read, and what it means for vacancy rows.
+const open = new Map();
+{
+  const ids = [...absent, ...present].map((x) => x.m.id);
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await sb.from("official_roster_checks").select("legislator_id, first_missed_on, last_missed_on, misses, cleared_on, url").in("legislator_id", ids.slice(i, i + 300));
+    for (const c of data ?? []) open.set(c.legislator_id, c);
+  }
+}
+const after = [];
+for (const { m, url } of absent) {
+  const c = open.get(m.id);
+  const cont = c && !c.cleared_on;
+  after.push({ legislator_id: m.id, url, cleared_on: null, first_missed_on: cont ? c.first_missed_on : today, misses: cont ? (c.last_missed_on === today ? c.misses : c.misses + 1) : 1 });
+}
+for (const { m } of present) {
+  const c = open.get(m.id);
+  if (c && !c.cleared_on) after.push({ legislator_id: m.id, url: c.url, cleared_on: today, first_missed_on: c.first_missed_on, misses: c.misses });
+}
+const memberMap = new Map();
+for (const [key, list] of byChamber) {
+  const per = new Map();
+  for (const r of list) per.set(r.district ?? "", (per.get(r.district ?? "") ?? 0) + 1);
+  const multi = [...per.values()].some((n) => n > 1);
+  for (const r of list) memberMap.set(r.id, { ...r, active: true, multi, key });
+}
+// Every vacancy row, closed ones too: a streak an admin already dismissed is not raised again.
+const { data: vacancyRows, error: vacErr } = await (STATE
+  ? sb.from("seat_elections").select("id, incumbent_id, election_date, status, sources_md").eq("kind", "vacancy").eq("state", STATE)
+  : sb.from("seat_elections").select("id, incumbent_id, election_date, status, sources_md").eq("kind", "vacancy"));
+if (vacErr) console.log(`  (vacancy rows not read: ${vacErr.message})`);
+const vacancyOpen = (vacancyRows ?? []).filter((r) => r.status === "vacancy_review");
+const raised = new Set((vacancyRows ?? []).map((r) => `${r.incumbent_id}|${r.election_date}`));
+const vplan = vacErr ? { open: [], close: [] } : vacancyPlan(after, memberMap, vacancyOpen);
+vplan.open = vplan.open.filter((v) => !raised.has(`${v.incumbent_id}|${v.election_date}`));
+for (const v of vplan.open) console.log(`  ⚑ vacancy? ${v.state} ${v.office} ${v.district}: ${v.incumbent_name}: ${v.review_reason}`);
+for (const v of vplan.close) console.log(`  ⚐ vacancy row closed: ${v.id.slice(0, 8)} (${v.why})`);
+
+// 6. Writes.
+let tagged = 0, opened = 0, counted = 0, cleared = 0, failed = 0, remembered = 0, vacOpened = 0, vacClosed = 0;
 if (APPLY) {
   for (const { s, url, email } of tags) {
     const line = `- On ${url} ${today}: ${s.winner_name} listed${s.incumbent_name ? `, ${s.incumbent_name} not` : ""}${email ? ` (address printed there: ${email})` : ""}.`;
@@ -257,12 +305,6 @@ if (APPLY) {
       sources_md: [s.sources_md, line].filter(Boolean).join("\n"), updated_at: new Date().toISOString(),
     }).eq("id", s.id).eq("status", s.status);
     if (error) failed++; else tagged++;
-  }
-  const open = new Map();
-  const ids = [...absent, ...present].map((x) => x.m.id);
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await sb.from("official_roster_checks").select("legislator_id, last_missed_on, misses, cleared_on").in("legislator_id", ids.slice(i, i + 300));
-    for (const c of data ?? []) open.set(c.legislator_id, c);
   }
   const now = new Date().toISOString();
   for (const { m, url } of absent) {
@@ -286,10 +328,23 @@ if (APPLY) {
     const { error } = await sb.from("official_roster_checks").update({ cleared_on: today, updated_at: now }).eq("legislator_id", m.id);
     if (error) failed++; else cleared++;
   }
+  // Vacancy rows: a review item, never a retirement (seat_elections kind 'vacancy', migration 0342).
+  for (const v of vplan.open) {
+    const { error } = await sb.from("seat_elections").upsert(v, { onConflict: "state,office,district,seat,election_date,kind", ignoreDuplicates: true });
+    if (error) failed++; else vacOpened++;
+  }
+  for (const v of vplan.close) {
+    const row = vacancyOpen.find((r) => r.id === v.id);
+    const { error } = await sb.from("seat_elections").update({
+      status: "cancelled", review_reason: null, updated_at: now,
+      sources_md: [row?.sources_md, `- Closed ${today}: ${v.why}.`].filter(Boolean).join("\n"),
+    }).eq("id", v.id).eq("status", "vacancy_review");
+    if (error) failed++; else vacClosed++;
+  }
 }
 
 const vouched = results.filter((r) => r.check?.vouches).length;
-const summary = `${APPLY ? "" : "DRY "}chambers ${results.length} · vouched ${vouched} · seats in office ${tags.length}${APPLY ? ` (tagged ${tagged})` : ""} · addresses found ${tags.filter((t) => t.email).length} · both listed ${holds.length} · winner not listed yet ${notYet.length} · missing members ${absent.length}${APPLY ? ` (new ${opened}, again ${counted}, cleared ${cleared})` : ""} · pages remembered ${learnedWrites.filter((p) => !p.misses).length}${DISCOVER ? ` (discovered ${discovered})` : ""} · failed ${failed} · unreadable: ${unreadable.join(", ") || "none"}`;
+const summary = `${APPLY ? "" : "DRY "}chambers ${results.length} · vouched ${vouched} · seats in office ${tags.length}${APPLY ? ` (tagged ${tagged})` : ""} · addresses found ${tags.filter((t) => t.email).length} · both listed ${holds.length} · winner not listed yet ${notYet.length} · missing members ${absent.length}${APPLY ? ` (new ${opened}, again ${counted}, cleared ${cleared})` : ""} · vacancy rows +${APPLY ? vacOpened : vplan.open.length} -${APPLY ? vacClosed : vplan.close.length} · pages remembered ${learnedWrites.filter((p) => !p.misses).length}${DISCOVER ? ` (discovered ${discovered})` : ""} · failed ${failed} · unreadable: ${unreadable.join(", ") || "none"}`;
 console.log(summary);
-await telemetry(failed ? "error" : vouched ? "success" : "error", summary, tagged + opened + counted + cleared);
+await telemetry(failed ? "error" : vouched ? "success" : "error", summary, tagged + opened + counted + cleared + vacOpened + vacClosed);
 if (failed) process.exit(1);

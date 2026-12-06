@@ -126,10 +126,10 @@ export default async function SecurityPage() {
         <div className="mb-4">
           <h2 className="text-lg font-semibold">Trusted devices</h2>
           <p className="text-xs text-zinc-500">
-            Devices that skip the TOTP code on routine sign-ins. Sensitive
-            actions still re-prompt. Trust expires after 30 days; revoke any
-            time. Mark a new device as trusted by checking &ldquo;Remember this
-            device&rdquo; on your next MFA sign-in.
+            Devices that skip the 6-digit code, at sign-in and for admin
+            actions. Changing your password or removing your authenticator
+            still asks. Trust lasts 30 days; revoke any time. Tick
+            &ldquo;Remember this device&rdquo; the next time you enter a code.
           </p>
         </div>
         <TrustedDevicesPanel initial={trustedDevices} />

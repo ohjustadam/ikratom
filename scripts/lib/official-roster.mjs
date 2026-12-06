@@ -185,7 +185,9 @@ export function seatEvidence(seat, page) {
 export function emailFor(name, html, pageUrl, taken = new Set()) {
   const keys = surnameKeys(null, name);
   if (!keys.length) return null;
-  const given = givenNames(name, null, keys);
+  // The member's own first name in any of its short forms: Tennessee prints
+  // rep.andy.swafford@ for our Andrew Swafford.
+  const given = [...new Set(givenNames(name, null, keys).flatMap((g) => [g, ...SHORT.filter((set) => set.includes(g)).flat()]))];
   let host = "";
   try { host = new URL(pageUrl).hostname.toLowerCase(); } catch { /* no host */ }
   const site = host.split(".").slice(-2).join(".");
@@ -195,6 +197,83 @@ export function emailFor(name, html, pageUrl, taken = new Set()) {
     return official && carriesSurname(e, keys) && nameFits(e, keys, given) && !taken.has(e.toLowerCase());
   });
   return fits.length === 1 ? fits[0] : null;
+}
+
+/**
+ * Links on a member list that lead to THIS member's own page: the link's text,
+ * its aria-label or title, or an image's alt names them (strictly, the same
+ * name or a short form of it). A JSON roster (Delaware) counts its record's
+ * URL fields when the record names them. Most chambers print a member's
+ * address only on that page, never on the list.
+ * linkIndex() reads a page's links once; profileLinks() asks it about one member.
+ * @returns {{href:string, page:ReturnType<typeof indexTokens>}[]}
+ */
+export function linkIndex(html, pageUrl) {
+  const out = [];
+  const abs = (href) => {
+    try {
+      const u = new URL(String(href).replace(/&amp;/g, "&").trim(), pageUrl);
+      return /^https?:$/.test(u.protocol) && !/\.(pdf|jpe?g|png|gif|docx?)$/i.test(u.pathname) ? u.href : null;
+    } catch { return null; }
+  };
+  const s = String(html ?? "").trimStart();
+  if (s.startsWith("{") || s.startsWith("[")) {
+    let data; try { data = JSON.parse(s); } catch { data = null; }
+    const walk = (v) => {
+      if (Array.isArray(v)) return v.forEach(walk);
+      if (!v || typeof v !== "object") return;
+      const text = Object.values(v).filter((x) => typeof x === "string" && !/^https?:/.test(x)).join(" ; ");
+      const page = indexTokens(pageTokens(`<li>${text.replace(/[<>]/g, " ")}</li>`));
+      for (const x of Object.values(v)) if (typeof x === "string" && /^https?:\/\//.test(x) && abs(x)) out.push({ href: abs(x), page });
+      Object.values(v).filter((x) => x && typeof x === "object").forEach(walk);
+    };
+    walk(data);
+    return out;
+  }
+  for (const m of s.matchAll(/<a\b([^>]*)>([\s\S]{0,2000}?)<\/a>/gi)) {
+    const raw = /href\s*=\s*["']([^"']+)["']/i.exec(m[1])?.[1];
+    if (!raw || /^(mailto|tel|javascript):|^#/i.test(raw.trim())) continue;
+    const href = abs(raw);
+    if (!href) continue;
+    const labels = [...m[1].matchAll(/(?:aria-label|title)\s*=\s*["']([^"']+)["']/gi), ...m[2].matchAll(/alt\s*=\s*["']([^"']+)["']/gi)].map((x) => x[1]);
+    out.push({ href, page: indexTokens(pageTokens(`<li>${m[2]}</li>${labels.map((l) => `<li>${l}</li>`).join("")}`)) });
+  }
+  return out;
+}
+
+/** @returns {string[]} the links in `index` that name this member, in page order */
+export function profileLinks(index, name) {
+  return [...new Set(index.filter((l) => nameOnPage(name, l.page)).map((l) => l.href))];
+}
+
+/**
+ * Census → vacancy rows. A member missing from their chamber's own list on
+ * MIN_VACANCY_MISSES daily reads in a row gets one row for review (kind
+ * 'vacancy', status 'vacancy_review'); it never retires anyone. An open row
+ * closes when the member is listed again or is no longer active.
+ * @param {{legislator_id:string, misses:number, first_missed_on:string, url:string, cleared_on:string|null}[]} checks  after today's update
+ * @param {Map<string, {id:string, state:string, role:string, district:string|null, full_name:string, active:boolean, multi?:boolean}>} members by id
+ * @param {{id:string, incumbent_id:string}[]} openRows  open vacancy rows
+ */
+export const MIN_VACANCY_MISSES = 7;
+export function vacancyPlan(checks, members, openRows) {
+  const openBy = new Map(openRows.map((r) => [r.incumbent_id, r]));
+  const open = [], close = [];
+  for (const c of checks) {
+    const m = members.get(c.legislator_id);
+    const row = openBy.get(c.legislator_id);
+    if (row && (c.cleared_on || !m?.active)) close.push({ id: row.id, why: c.cleared_on ? `listed again on ${c.cleared_on}` : "no longer active in our roster" });
+    else if (!row && !c.cleared_on && m?.active && c.misses >= MIN_VACANCY_MISSES) {
+      open.push({
+        state: m.state, office: m.role, district: String(m.district ?? ""), seat: m.multi ? m.id : "",
+        election_date: c.first_missed_on, kind: "vacancy", incumbent_id: m.id, incumbent_name: m.full_name, status: "vacancy_review",
+        review_reason: `missing from the chamber's own member list on ${c.misses} daily reads in a row since ${c.first_missed_on}; check whether the seat is vacant. Nobody is retired on an absence.`,
+        sources_md: `- Census: ${m.full_name} not listed on ${c.url} (first missed ${c.first_missed_on}, ${c.misses} reads in a row)`,
+      });
+    }
+  }
+  for (const r of openRows) if (!checks.some((c) => c.legislator_id === r.incumbent_id) && !members.get(r.incumbent_id)?.active) close.push({ id: r.id, why: "no longer active in our roster" });
+  return { open, close };
 }
 
 /**

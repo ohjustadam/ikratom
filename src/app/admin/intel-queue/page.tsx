@@ -17,8 +17,9 @@ export const dynamic = "force-dynamic";
  * template; flips moderation_status to 'approved'; trigger fires
  * if action_required is true.
  *
- * Reject flow: marks moderation_status='rejected' with a note
- * (audit log only — no email back to submitter for now).
+ * Reject flow: marks moderation_status='rejected' with a note.
+ * Either way the member who sent it, and everyone who shared the same link
+ * after them, gets one notice (link_box_notify_decision trigger, 0345).
  */
 type Tip = {
   id: string;
@@ -34,11 +35,30 @@ type Tip = {
   is_anonymous: boolean;
   /** On a pending tip: the smart link box's AI reading and the bill it found. */
   moderation_note?: string | null;
+  /** Share it v2 (0345): the member asked for a campaign, their note, and later sharers. */
+  campaign_requested?: boolean;
+  member_note?: string | null;
+  _sharers?: number;
+  _sharer_asks?: number;
+  _sharer_notes?: string[];
   created_at: string;
   _submitter_tier?: string;
   _submitter_approved?: number;
   _submitter_rejected?: number;
 };
+
+function MemberAsks({ tip: t }: { tip: Tip }) {
+  const asks = (t.campaign_requested ? 1 : 0) + (t._sharer_asks ?? 0);
+  const notes = [t.member_note, ...(t._sharer_notes ?? [])].filter(Boolean) as string[];
+  if (!asks && !notes.length && !t._sharers) return null;
+  return (
+    <div className="mt-2 space-y-1 rounded border border-amber-900/60 bg-amber-950/20 px-2 py-1 text-xs text-amber-100">
+      {asks > 0 && <p className="font-bold">✉️ {asks} member{asks === 1 ? "" : "s"} asked for a letter campaign. Tick “action required” on approve to start one.</p>}
+      {(t._sharers ?? 0) > 0 && <p>🔁 Shared by {(t._sharers ?? 0) + 1} members in all. Everyone hears the outcome.</p>}
+      {notes.map((n, i) => <p key={i}>💬 “{n}”</p>)}
+    </div>
+  );
+}
 
 export default async function IntelQueuePage() {
   const ctx = await getAdminContext({ require: "moderate_intel_queue" });
@@ -58,6 +78,7 @@ export default async function IntelQueuePage() {
             {tips.length === 0
               ? "Queue is empty."
               : `${tips.length} ${tips.length === 1 ? "tip" : "tips"} from the field awaiting review.`}
+            {" "}<a href="/admin/link-box" className="text-emerald-400 hover:underline">Share it health →</a>
           </p>
         </div>
         <div className="flex flex-col items-end gap-2">
@@ -156,6 +177,8 @@ export default async function IntelQueuePage() {
                   </span>
                 )}
               </div>
+
+              <MemberAsks tip={t} />
 
               {t.moderation_note?.startsWith("Link box.") && (
                 <p className="mt-2 rounded border border-sky-900/60 bg-sky-950/20 px-2 py-1 text-xs text-sky-200">

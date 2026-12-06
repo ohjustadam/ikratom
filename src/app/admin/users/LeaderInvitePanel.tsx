@@ -4,8 +4,6 @@ import { useState, useTransition } from "react";
 import { requiredOpen } from "@/modules/auth/promotion-checklist";
 import { inviteLeader, revokeLeaderInvite } from "@/modules/admin/leader-invite-actions";
 import type { ChecklistItem } from "@/modules/auth/promotion-checklist";
-import { useSignIn } from "@/components/auth/SignInContext";
-import { wasMfaRequired } from "@/lib/mfa-error";
 
 /**
  * The full-width row under a member on /admin/users that explains a refused
@@ -27,24 +25,14 @@ export function LeaderInvitePanel({
   openInvite: { line: string } | null;
   onClose?: () => void;
 }) {
-  const { requireMfa } = useSignIn();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [invited, setInvited] = useState(false);
 
-  async function withMfa<T>(fn: () => Promise<T | { error: string }>): Promise<T | { error: string }> {
-    let r = await fn();
-    if (r && typeof r === "object" && "error" in r && wasMfaRequired(r.error)) {
-      if (!(await requireMfa())) return { error: "Two-factor verification cancelled." };
-      r = await fn();
-    }
-    return r;
-  }
-
   function invite() {
     setMsg(null);
     start(async () => {
-      const r = await withMfa(() => inviteLeader({ userId }));
+      const r = await inviteLeader({ userId });
       if ("error" in r) setMsg(`✗ ${r.error}`);
       else { setInvited(true); setMsg(`✓ ${r.line}`); }
     });
@@ -54,7 +42,7 @@ export function LeaderInvitePanel({
     if (!confirm(`Withdraw the leader invite for ${who}?`)) return;
     setMsg(null);
     start(async () => {
-      const r = await withMfa(() => revokeLeaderInvite({ userId }));
+      const r = await revokeLeaderInvite({ userId });
       setMsg("error" in r ? `✗ ${r.error}` : "✓ Invite withdrawn.");
     });
   }

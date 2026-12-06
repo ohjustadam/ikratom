@@ -37,7 +37,7 @@ const SCHEMA: StructuredSchema = {
 
 const TIMEOUT_MS = 8_000;
 
-export async function readLink(input: { url: string; title: string | null; description: string | null; siteName: string | null }): Promise<LinkReading> {
+export async function readLink(input: { url: string; title: string | null; description: string | null; siteName: string | null }): Promise<LinkReading & { fallback?: boolean }> {
   const text = [input.title, input.description].filter(Boolean).join(" ");
   const fallback = {
     kratom: looksKratomRelated(`${text} ${input.url}`),
@@ -60,8 +60,10 @@ export async function readLink(input: { url: string; title: string | null; descr
     const r = await Promise.race([call.catch(() => null), timeout]);
     const reading = normalizeReading(r?.data ?? null, fallback);
     // The keyword test is a floor, never a veto: "kratom" in the headline is about kratom.
-    return fallback.kratom ? { ...reading, kratom: true } : reading;
+    const out = fallback.kratom ? { ...reading, kratom: true } : reading;
+    // fallback = the model did not answer in time; the link box counts and logs it (0345).
+    return r?.data ? out : { ...out, fallback: true };
   } catch {
-    return normalizeReading(null, fallback);
+    return { ...normalizeReading(null, fallback), fallback: true };
   }
 }

@@ -192,17 +192,33 @@ export async function listPendingIntelTips() {
   const supabase = createServiceRoleClient();
   const { data: tips } = await supabase
     .from("policy_alerts")
-    .select("id, kind, severity, title, body, locality, source_url, occurs_at, action_required, submitted_by_user_id, is_anonymous, public_byline, moderation_note, created_at")
+    .select("id, kind, severity, title, body, locality, source_url, occurs_at, action_required, submitted_by_user_id, is_anonymous, public_byline, moderation_note, campaign_requested, member_note, created_at")
     .eq("moderation_status", "pending")
     .order("created_at", { ascending: false })
     .limit(100);
   if (!tips || tips.length === 0) return [];
 
+  // Share it v2 (0345): members who shared the same link after the first, and their campaign requests.
+  const { data: sharers } = await supabase
+    .from("link_box_sharers")
+    .select("alert_id, campaign_requested, note")
+    .in("alert_id", tips.map((t) => (t as { id: string }).id));
+  const shared = new Map<string, { n: number; asks: number; notes: string[] }>();
+  for (const s of (sharers ?? []) as { alert_id: string; campaign_requested: boolean; note: string | null }[]) {
+    const e = shared.get(s.alert_id) ?? { n: 0, asks: 0, notes: [] };
+    e.n++; if (s.campaign_requested) e.asks++; if (s.note) e.notes.push(s.note);
+    shared.set(s.alert_id, e);
+  }
+  const withSharers = tips.map((t) => {
+    const e = shared.get((t as { id: string }).id);
+    return { ...t, _sharers: e?.n ?? 0, _sharer_asks: e?.asks ?? 0, _sharer_notes: e?.notes.slice(0, 5) ?? [] };
+  });
+
   // Decorate with submitter trust tier so the queue UI can show badges.
   const submitterIds = Array.from(new Set(
     tips.map((t) => (t as { submitted_by_user_id: string | null }).submitted_by_user_id).filter(Boolean) as string[],
   ));
-  if (submitterIds.length === 0) return tips;
+  if (submitterIds.length === 0) return withSharers;
 
   const { data: profiles } = await supabase
     .from("profiles")
@@ -213,7 +229,7 @@ export async function listPendingIntelTips() {
     (profiles ?? []).map((p) => [(p as { id: string }).id, p as { id: string; intel_tier: string; intel_approved_count: number; intel_rejected_count: number }]),
   );
 
-  return tips.map((t) => {
+  return withSharers.map((t) => {
     const sid = (t as { submitted_by_user_id: string | null }).submitted_by_user_id;
     const prof = sid ? byId.get(sid) : null;
     return {

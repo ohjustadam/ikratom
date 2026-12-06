@@ -57,6 +57,13 @@ describe("seat turnover banner", () => {
     expect(seatBanner(null, "Jane Doe", "2026-10-23")).toBeNull();
   });
 
+  it("a runoff names itself; a vacancy row (an admin's question) shows nothing", () => {
+    expect(seatBanner(seat({ kind: "runoff", election_date: "2026-12-02", handover_date: null }), "Jane Doe", "2026-11-28")?.title)
+      .toBe("A runoff for this seat is on the December 2, 2026 ballot");
+    expect(seatBanner(seat({ kind: "vacancy", status: "vacancy_review", election_date: "2026-11-20", handover_date: null }), "Jane Doe", "2026-11-28")).toBeNull();
+    expect(seatBanner(seat({ kind: "vacancy", status: "needs_review", election_date: "2026-11-20", handover_date: null }), "Jane Doe", "2026-11-28")).toBeNull();
+  });
+
   it("dates are calendar days in Eastern time, never shifted by UTC", () => {
     expect(longDate("2027-01-01")).toBe("January 1, 2027");
     // 02:00 UTC on Nov 4 is still Nov 3 in New York.
