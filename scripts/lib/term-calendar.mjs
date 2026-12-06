@@ -176,9 +176,130 @@ export function deriveStateTermStarts(startsByChamber, cycles, target) {
   return out;
 }
 
+// ── Year-round: which cycles are coming up ─────────────────────────────────
+
+/**
+ * The election cycles still ahead on `today`: this year's and next year's,
+ * each kept only until its November election day has passed. On 2026-11-28
+ * that is [2027]; on 2027-01-05, [2027, 2028]. Odd years are real cycles:
+ * Virginia, New Jersey, Louisiana and Mississippi elect their legislatures
+ * then.
+ */
+export function upcomingCycles(today) {
+  const y = Number(String(today).slice(0, 4));
+  return [y, y + 1].filter((c) => electionDay(c) >= today);
+}
+
+/**
+ * States that hold their legislative elections in odd years, read off an
+ * even-year NCSL table: every chamber they have is on it with no seats up
+ * (NCSL's own note: "No legislative races will be held in 2026 in Louisiana,
+ * Mississippi, New Jersey or Virginia because they hold state elections in
+ * odd-numbered years"). NCSL publishes no odd-year table, so the even year's
+ * counts and term lengths are the official numbers an odd cycle checks against.
+ * @param {ReturnType<typeof parseNcslRaces>} ncsl
+ * @returns {string[]} state names
+ */
+export function oddYearStates(ncsl) {
+  return [...ncsl].filter(([, r]) => {
+    const chambers = [r.upper, r.lower].filter(Boolean);
+    return chambers.length > 0 && chambers.every((c) => c.total > 0 && c.up === 0);
+  }).map(([name]) => name);
+}
+
+/** "All 40 seats in the Senate of Virginia": the seat count an election article states, or null. */
+export function parseAllSeats(html) {
+  const text = String(html ?? "").replace(/<[^>]+>/g, " ").replace(/&#160;|&nbsp;/g, " ").replace(/\s+/g, " ");
+  const m = /\bAll\s+(\d{1,3})\s+seats\b/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** Every "Month D, YYYY" in a text, as ISO days in order of appearance (duplicates dropped). */
+export function longDates(text) {
+  const out = [];
+  const plainText = String(text ?? "").replace(/<[^>]+>/g, " ").replace(/&#160;|&nbsp;/g, " ");
+  for (const m of plainText.matchAll(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s+(\d{4})\b/gi)) {
+    const iso = `${m[3]}-${String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, "0")}-${String(Number(m[2])).padStart(2, "0")}`;
+    if (!Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && !out.includes(iso)) out.push(iso);
+  }
+  return out;
+}
+
+/** The Saturdays of October of a year: the days Louisiana's fall primary can fall on. */
+export function octoberSaturdays(year) {
+  const out = [];
+  for (let day = 1; day <= 31; day++) {
+    const dt = new Date(Date.UTC(year, 9, day));
+    if (dt.getUTCDay() === 6) out.push(iso(dt));
+  }
+  return out;
+}
+
+/**
+ * Louisiana's Board of Ethics publishes a reporting schedule for each election,
+ * named by its date (ethics.la.gov/Pub/CampFinan/Sched/20271009.pdf), whose
+ * first line names the election and its runoff: "PRIMARY ELECTION – October 9,
+ * 2027 GENERAL ELECTION – November 20, 2027". An official, keyless source for a
+ * state that does not vote on the federal election day.
+ * @returns {{primary:string, general:string|null} | null}
+ */
+export function parseEthicsSchedule(text) {
+  const t = String(text ?? "").replace(/\s+/g, " ");
+  const primary = /PRIMARY ELECTION\s*[–—-]\s*([A-Z][a-z]+ \d{1,2}, \d{4})/i.exec(t)?.[1];
+  if (!primary) return null;
+  const general = /GENERAL ELECTION\s*[–—-]\s*([A-Z][a-z]+ \d{1,2}, \d{4})/i.exec(t)?.[1];
+  return { primary: longDates(primary)[0], general: general ? longDates(general)[0] : null };
+}
+
+export const LA_ETHICS_SCHEDULE = (day) => `https://www.ethics.la.gov/Pub/CampFinan/Sched/${day.replaceAll("-", "")}.pdf`;
+
+/**
+ * Is every seat of an odd-year chamber on this ballot? NCSL's count is the
+ * official one; the chamber's Wikipedia election article must say "All N
+ * seats" with the same N, and a district table on it, if there is one, must
+ * list the same number of seats (per = members per district: New Jersey's
+ * Assembly elects two in each of 40 districts).
+ * @param {{total:number|null|undefined, allSeats:number|null, tableDistricts?:number|null, per?:number}} counts
+ * @returns {{status:"all"|"unverified", reason:string}}
+ */
+export function oddCycleSeats({ total, allSeats, tableDistricts, per = 1 }) {
+  if (!total) return { status: "unverified", reason: "no NCSL seat count" };
+  if (allSeats == null) return { status: "unverified", reason: "the election article states no seat count" };
+  if (allSeats !== total) return { status: "unverified", reason: `the article says all ${allSeats} seats, NCSL counts ${total}` };
+  if (tableDistricts && tableDistricts * per !== total) return { status: "unverified", reason: `the article's district table lists ${tableDistricts * per} seats, NCSL counts ${total}` };
+  return { status: "all", reason: `all ${total} seats (NCSL count; the article says all ${allSeats}${tableDistricts ? `, its table lists ${tableDistricts * per}` : ""})` };
+}
+
+/**
+ * The day a chamber's odd-year election falls on. The federal election day
+ * holds when the article names it. A state that votes on another day
+ * (Louisiana: an October primary, a November runoff) needs an official
+ * schedule, and the article must name the same days: two sources, never a
+ * guessed date.
+ * @param {string[]} articleDays  longDates() of the chamber's election article
+ * @param {{primary:string, general:string|null}|null} official
+ * @returns {{date:string|null, runoff:string|null, reason:string}}
+ */
+export function chamberElectionDate(cycle, articleDays, official) {
+  const day = electionDay(cycle);
+  if (official?.primary) {
+    const named = [official.primary, official.general].filter(Boolean);
+    if (named.every((d) => articleDays.includes(d))) {
+      return { date: official.primary, runoff: official.general, reason: `official schedule and the article: ${named.join(", ")}` };
+    }
+    return { date: null, runoff: null, reason: `official schedule says ${named.join(", ")}; the article names ${articleDays.join(", ") || "no date"}` };
+  }
+  if (articleDays.includes(day)) return { date: day, runoff: null, reason: `the general election day, ${day}, as the article states` };
+  return { date: null, runoff: null, reason: `the article does not name ${day}${articleDays.length ? ` (it names ${articleDays.slice(0, 3).join(", ")})` : ""}` };
+}
+
 // ── NCSL "2026 legislative races by state and chamber" ─────────────────────
 
-export const NCSL_RACES_URL = "https://www.ncsl.org/elections-and-campaigns/2026-legislative-races-by-state-and-chamber";
+/** NCSL's per-chamber table for an even cycle. It publishes none for odd years. */
+export const ncslRacesUrl = (cycle) => `https://www.ncsl.org/elections-and-campaigns/${cycle}-legislative-races-by-state-and-chamber`;
+export const NCSL_RACES_URL = ncslRacesUrl(2026);
 
 function num(s) { const n = Number(String(s).replace(/[^\d]/g, "")); return String(s).trim() && Number.isFinite(n) && /\d/.test(s) ? n : null; }
 function years(s) { const m = /(\d)\s*year/i.exec(String(s)); return m ? Number(m[1]) : null; }
@@ -283,7 +404,8 @@ export function wikiTitles(year, stateName, office) {
     return [`${year} ${s} Senate election`, `${year} ${s} State Senate election`, `${year} ${s} Senate elections`, `${year} ${s} State Senate elections`];
   }
   return [`${year} ${s} House of Representatives election`, `${year} ${s} State House of Representatives election`,
-    `${year} ${s} House of Delegates election`, `${year} ${s} State Assembly election`, `${year} ${s} Assembly election`, `${year} ${s} House of Representatives elections`];
+    `${year} ${s} House of Delegates election`, `${year} ${s} General Assembly election`, `${year} ${s} State Assembly election`,
+    `${year} ${s} Assembly election`, `${year} ${s} House of Representatives elections`];
 }
 
 /** "J. D. Mesnard" and "A.J. McCampbell" read as "JD Mesnard": paired initials are a first name. */
