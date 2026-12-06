@@ -16,8 +16,12 @@
  *   node --env-file=.env.local scripts/db-reindex.mjs            # report only
  *   node --env-file=.env.local scripts/db-reindex.mjs --apply [--min-kb 512] [--table news_items] [--max-minutes 15]
  */
-const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
-const REF = process.env.SUPABASE_PROJECT_REF;
+import { cleanSecret } from "./lib/clean-secret.mjs";
+
+// cleanSecret: the GitHub secret's byte-order mark crashed fetch here on every
+// weekly run from 2026-11-08 to 12-04 ("character at index 7 ... 65279").
+const TOKEN = cleanSecret(process.env.SUPABASE_ACCESS_TOKEN);
+const REF = cleanSecret(process.env.SUPABASE_PROJECT_REF);
 if (!TOKEN || !REF) { console.error("Missing SUPABASE_ACCESS_TOKEN or SUPABASE_PROJECT_REF"); process.exit(2); }
 
 const arg = (name, fallback) => {
