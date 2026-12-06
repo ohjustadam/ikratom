@@ -18,7 +18,17 @@
  * Register, and it is free to check:
  *
  *   type "Rule"          + effective_on in the past  -> ACTUALLY scheduled
+ *   type "Rule", filed or published, effective later -> FILED (issued; takes
+ *                                                       effect on that date)
  *   type "Proposed Rule" / "Notice"                  -> merely PROPOSED
+ *
+ * FILED exists because of 2026-12-06: DEA filed temporary orders placing 7-OH
+ * and mitragynine pseudoindoxyl above a threshold in Schedule I for public
+ * inspection on Dec 4 (publishing Dec 9). The checker read only PUBLISHED
+ * documents, so every writer stamped the real news "7-OH is not federally
+ * scheduled; only a proposed rule exists", including an alert pushed to 75
+ * members. Orders on public inspection are now read too, and a filed order is
+ * never called a proposal.
  *
  * So we fetch the real documents and ground the AI prompts in them, instead of
  * trusting whatever a newsroom wrote. Keyless, free, no API key, no quota —
@@ -34,6 +44,9 @@
  */
 
 const FR_API = "https://www.federalregister.gov/api/v1/documents.json";
+// Documents filed with the Federal Register but not yet published. A temporary
+// scheduling order sits here for a few days before it takes effect.
+const FR_PI_API = "https://www.federalregister.gov/api/v1/public-inspection-documents/current.json";
 const UA = "ikratom-federal-scheduling/1.0 (contact@ikratom.org)";
 
 // Only look back far enough to cover the modern kratom scheduling docket. The
@@ -110,6 +123,27 @@ async function frSearch(term, { fetchImpl = fetch } = {}) {
 }
 
 /**
+ * Everything on public inspection now, shaped like a documents.json row. A
+ * filed document has no effective date yet: a temporary order takes effect on
+ * publication, so its publication date stands in for it.
+ */
+async function frPublicInspection({ fetchImpl = fetch } = {}) {
+  const res = await fetchImpl(FR_PI_API, { headers: { "User-Agent": UA, Accept: "application/json" } });
+  if (!res.ok) throw new Error(`Federal Register public inspection ${res.status}`);
+  const json = await res.json();
+  return (Array.isArray(json.results) ? json.results : []).map((d) => ({
+    document_number: d.document_number,
+    title: d.title || [d.toc_subject, d.toc_doc].filter(Boolean).join(": "),
+    type: d.type,
+    publication_date: d.publication_date ?? null,
+    effective_on: null,
+    filed_at: d.filed_at ?? null,
+    html_url: d.html_url ?? d.pdf_url ?? `https://www.federalregister.gov/d/${d.document_number}`,
+    onPublicInspection: true,
+  }));
+}
+
+/**
  * A document only proves a substance is SCHEDULED if it is a final/temporary
  * Rule whose effective date has arrived. Proposed rules and notices — however
  * confidently the press writes them up — prove only that something was
@@ -121,16 +155,35 @@ function isEffectiveRule(doc, now) {
   return new Date(`${doc.effective_on}T00:00:00Z`).getTime() <= now.getTime();
 }
 
+/**
+ * Issued but not yet in force: a Rule on public inspection, or a published Rule
+ * whose effective date is still ahead. Not a proposal: the order exists.
+ */
+function isFiledRule(doc, now) {
+  if (doc.type !== "Rule" || isEffectiveRule(doc, now)) return false;
+  return doc.onPublicInspection === true || !!doc.effective_on;
+}
+
 /** Scheduling actions only; skip unrelated FR chatter that merely says "kratom". */
 function isSchedulingAction(doc) {
   return /schedul|controlled substance/i.test(doc.title || "");
 }
 
 /**
+ * A withdrawal names the substance it withdraws an action for ("Withdrawal of
+ * Temporary Placement of Mitragynine Pseudoindoxyl"); it is never evidence that
+ * the substance is being placed.
+ */
+const isWithdrawal = (doc) => /^\s*withdrawal\b/i.test(doc.title || "");
+
+/** "Above a Specified Threshold": the order covers products over a set strength only. */
+const THRESHOLD = /above\s+a\s+specified\s+threshold/i;
+
+/**
  * Fetch the current federal scheduling picture.
  *
  * Returns { checkedAt, substances: [{ key, label, status, effectiveOn, citations[] }], documents[] }
- * where status is "scheduled" | "proposed" | "none".
+ * where status is "scheduled" | "filed" | "proposed" | "none".
  *
  * Never throws on network failure — returns { ok:false } so a batch job degrades
  * to its previous (ungrounded) behaviour instead of dying. Callers should treat
@@ -139,7 +192,13 @@ function isSchedulingAction(doc) {
 export async function getFederalSchedulingFacts({ fetchImpl = fetch, now = new Date() } = {}) {
   let docs = [];
   try {
-    const batches = await Promise.all(SEARCH_TERMS.map((t) => frSearch(t, { fetchImpl })));
+    // Public inspection is not optional: without it a filed order reads as a
+    // proposal, which is the exact error this module exists to prevent. If it
+    // can't be read, there is no grounding at all (ok:false).
+    const batches = await Promise.all([
+      ...SEARCH_TERMS.map((t) => frSearch(t, { fetchImpl })),
+      frPublicInspection({ fetchImpl }),
+    ]);
     const seen = new Set();
     for (const batch of batches) {
       for (const d of batch) {
@@ -152,27 +211,35 @@ export async function getFederalSchedulingFacts({ fetchImpl = fetch, now = new D
     return { ok: false, error: String(err?.message ?? err), checkedAt: now.toISOString(), substances: [], documents: [] };
   }
 
-  const scheduling = docs.filter(isSchedulingAction);
+  const scheduling = docs.filter((d) => isSchedulingAction(d) && !isWithdrawal(d));
 
   const substances = SUBSTANCES.map((s) => {
     const named = scheduling.filter((d) => s.match.test(d.title || ""));
     const effective = named.filter((d) => isEffectiveRule(d, now));
-    const proposed = named.filter((d) => !isEffectiveRule(d, now));
-    const status = effective.length ? "scheduled" : proposed.length ? "proposed" : "none";
+    const filed = named.filter((d) => isFiledRule(d, now));
+    const proposed = named.filter((d) => !isEffectiveRule(d, now) && !isFiledRule(d, now));
+    const status = effective.length ? "scheduled" : filed.length ? "filed" : proposed.length ? "proposed" : "none";
     const cite = (d) => ({
       documentNumber: d.document_number,
       title: d.title,
       type: d.type,
       publicationDate: d.publication_date,
       effectiveOn: d.effective_on ?? null,
+      filedAt: d.filed_at ?? null,
+      onPublicInspection: d.onPublicInspection === true,
       url: d.html_url,
     });
+    const lead = effective.length ? effective : filed.length ? filed : proposed;
+    // A filed order takes effect on its effective date, or on publication.
+    const takesEffect = filed[0] ? filed[0].effective_on ?? filed[0].publication_date ?? null : null;
     return {
       key: s.key,
       label: s.label,
       status,
       effectiveOn: effective[0]?.effective_on ?? null,
-      citations: (effective.length ? effective : proposed).map(cite),
+      takesEffectOn: status === "filed" ? takesEffect : null,
+      aboveThreshold: THRESHOLD.test(lead[0]?.title || ""),
+      citations: lead.map(cite),
     };
   });
 
@@ -192,9 +259,14 @@ export function groundingBlock(facts) {
   if (!facts?.ok || !facts.substances.length) return "";
   const asOf = facts.checkedAt.slice(0, 10);
   const lines = facts.substances.map((s) => {
+    const scope = s.aboveThreshold ? " ABOVE A SPECIFIED THRESHOLD (products over the strength the order sets; it is not a ban on every product containing it)" : "";
     if (s.status === "scheduled") {
       const c = s.citations[0];
-      return `- ${s.label}: IS in Schedule I federally, effective ${s.effectiveOn} (Federal Register ${c?.documentNumber}).`;
+      return `- ${s.label}: IS in Schedule I federally${scope}, effective ${s.effectiveOn} (Federal Register ${c?.documentNumber}).`;
+    }
+    if (s.status === "filed") {
+      const c = s.citations[0];
+      return `- ${s.label}: a DEA order placing it in Schedule I${scope} has been ISSUED (Federal Register ${c?.documentNumber}) and takes effect ${s.takesEffectOn ?? "on publication"}. It is NOT merely a proposal; report it as issued and taking effect on that date.`;
     }
     if (s.status === "proposed") {
       const c = s.citations[0];
@@ -209,8 +281,8 @@ export function groundingBlock(facts) {
     "A proposed rule is NOT a ban. News outlets frequently conflate the two, and they",
     "sometimes attribute a scheduling action to the wrong substance. If the article",
     "contradicts the verified list above, still summarize what the article SAYS, but add",
-    "one final sentence naming the discrepancy (for example: \"The article describes 7-OH",
-    "as federally scheduled; per the Federal Register it is not.\"). Do not silently",
+    "one final sentence naming the discrepancy (for example: \"The article describes kratom",
+    "leaf as federally scheduled; per the Federal Register it is not.\"). Do not silently",
     "correct, and do not repeat an incorrect claim as if it were established fact.",
   ].join("\n");
 }
@@ -281,7 +353,8 @@ const stripFamilyPhrases = (sentence) => sentence.replace(FAMILY_MODIFIER, "thos
  */
 export function findFalseClaims(text, facts) {
   if (!text || !facts?.ok || ALREADY_CORRECTED.test(text)) return [];
-  const suspect = facts.substances.filter((s) => s.status !== "scheduled");
+  // A filed order makes "DEA placed X in Schedule I" accurate reporting.
+  const suspect = facts.substances.filter((s) => s.status !== "scheduled" && s.status !== "filed");
   const matchers = SUBSTANCES.filter((s) => s.auditable !== false);
   const hits = [];
   for (const raw of splitSentences(text)) {
@@ -308,12 +381,19 @@ export function findFalseClaims(text, facts) {
 export function correctionSentence(facts) {
   if (!facts?.ok) return "";
   const sched = facts.substances.filter((s) => s.status === "scheduled");
+  const filed = facts.substances.filter((s) => s.status === "filed");
   const prop = facts.substances.filter((s) => s.status === "proposed");
   const parts = [];
   if (sched.length) {
     parts.push(
       `Per the Federal Register, the only kratom-related substances currently in Schedule I federally are ` +
       `${sched.map((s) => s.label).join(", ")} (effective ${sched[0].effectiveOn}).`,
+    );
+  }
+  if (filed.length) {
+    parts.push(
+      `A DEA order placing ${filed.map((s) => s.label).join(" and ")} in Schedule I` +
+      `${filed.some((s) => s.aboveThreshold) ? " above a specified threshold" : ""} takes effect ${filed[0].takesEffectOn ?? "on publication"}.`,
     );
   }
   if (prop.length) {
@@ -349,7 +429,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}` || proc
   }
   console.log(`Federal scheduling status as of ${facts.checkedAt}\n`);
   for (const s of facts.substances) {
-    const flag = s.status === "scheduled" ? "SCHEDULED" : s.status === "proposed" ? "proposed " : "none     ";
+    const flag = s.status === "scheduled" ? "SCHEDULED" : s.status === "filed" ? "FILED    " : s.status === "proposed" ? "proposed " : "none     ";
     console.log(`  [${flag}] ${s.label}`);
     for (const c of s.citations) console.log(`             ${c.type} ${c.documentNumber} (${c.publicationDate}${c.effectiveOn ? `, eff ${c.effectiveOn}` : ""})`);
   }
