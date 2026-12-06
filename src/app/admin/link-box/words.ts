@@ -19,6 +19,10 @@ const WORDS: Record<string, string> = {
   error_save: "Could not save",
   error_read_only: "Site in read-only mode",
   error_unexpected: "Unexpected error",
+  video_existing: "We had the video",
+  video_added: "New video sent in",
+  podcast_existing: "We follow the podcast",
+  podcast_added: "New podcast suggested",
 };
 
 /** "share_existing_story" -> "We had the story (Share it button)". */

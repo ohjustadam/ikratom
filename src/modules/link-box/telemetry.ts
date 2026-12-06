@@ -12,7 +12,8 @@ export type Outcome =
   | "invalid" | "signin" | "busy" | "ours"
   | "existing_story" | "existing_alert" | "existing_pending" | "existing_seen" | "existing_bill"
   | "looked_new" | "not_kratom" | "added" | "added_draft" | "shared_again" | "campaign_request"
-  | "ai_fallback" | "error_save" | "error_read_only" | "error_unexpected";
+  | "ai_fallback" | "error_save" | "error_read_only" | "error_unexpected"
+  | "video_existing" | "video_added" | "podcast_existing" | "podcast_added";
 
 export function hostOf(u: string | null | undefined): string | null {
   try { return u ? new URL(u).hostname.replace(/^www\./, "").slice(0, 120) : null; } catch { return null; }
