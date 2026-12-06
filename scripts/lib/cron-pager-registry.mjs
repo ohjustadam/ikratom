@@ -217,6 +217,8 @@ export const REGISTRY = [
   { source: "election_results", interval_hours: 36, system: "github-actions", cadence: "daily" },
   { source: "official_rosters", interval_hours: 36, system: "github-actions", cadence: "daily" },
   { source: "turnover_swap", interval_hours: 36, system: "github-actions", cadence: "daily" },
+  // Addresses for members the swap added without one (official pages only).
+  { source: "newcomer_emails", interval_hours: 36, system: "github-actions", cadence: "daily" },
   // Nightly cloud chassis (cron-nightly-cloud.yml @ 08:30 UTC).
   { source: "state_executives_sync", interval_hours: 216, system: "github-actions", cadence: "weekly" },
   { source: "fetch_bill_texts", interval_hours: 72, system: "github-actions", cadence: "daily" },
@@ -313,6 +315,11 @@ export const REGISTRY = [
   // sits in pending_review; without this nothing says so and the hearing passes.
   // Silence here is the failure mode, which is exactly what makes it worth paging on.
   { source: "alert_pending_meetings", interval_hours: 48, system: "github-actions", cadence: "daily" },
+
+  // check_link_box — Share it v2 (0345). The box added 0 links in its first
+  // three days and nothing could say why; this job is how that never happens
+  // quietly again. Same job as alert_pending_meetings.
+  { source: "check_link_box", interval_hours: 48, system: "github-actions", cadence: "daily" },
 
   // resolve_pending_meetings — clears the review queue by rule (superseded by a
   // verified row, a law's effective date, not kratom-related) so the owner is

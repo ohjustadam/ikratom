@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import ShareFromPhone from "@/components/install/ShareFromPhone";
 
 export const metadata = {
   alternates: { canonical: "/install/android" },
@@ -110,6 +111,8 @@ export default function InstallAndroidPage() {
           </div>
         )}
       </section>
+
+      <ShareFromPhone platform="android" />
 
       <section className="mt-8 rounded-md border border-zinc-800 bg-zinc-950/40 p-4 text-xs text-zinc-400">
         <p className="font-semibold text-zinc-300">Both methods deliver:</p>

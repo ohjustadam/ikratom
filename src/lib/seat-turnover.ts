@@ -10,8 +10,8 @@
 
 export type SeatElection = {
   election_date: string;
-  kind: "regular" | "special";
-  status: "on_ballot" | "needs_review" | "incumbent_reelected" | "successor_elected" | "swapped" | "cancelled";
+  kind: "regular" | "special" | "runoff" | "vacancy";
+  status: "on_ballot" | "needs_review" | "incumbent_reelected" | "successor_elected" | "swapped" | "cancelled" | "vacancy_review";
   handover_date: string | null;
   winner_name: string | null;
 };
@@ -32,7 +32,8 @@ const REELECTED_SHOWN_DAYS = 60;
 const plusDays = (isoDay: string, n: number) => new Date(Date.parse(`${isoDay}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export function seatBanner(seat: SeatElection | null | undefined, officialName: string, today: string): SeatBanner | null {
-  if (!seat) return null;
+  // A vacancy row is an admin's question (missing from the chamber's own list), never a public claim.
+  if (!seat || seat.kind === "vacancy") return null;
   const election = longDate(seat.election_date);
   const handover = seat.handover_date ? longDate(seat.handover_date) : null;
   const shownUntil = plusDays(seat.election_date, REELECTED_SHOWN_DAYS);
@@ -57,6 +58,9 @@ export function seatBanner(seat: SeatElection | null | undefined, officialName: 
     // then the daily roster diffs say who holds the seat.
     if (today > (seat.handover_date ?? shownUntil)) return null;
     return { tone: "ballot", title: `Results pending for the ${election} election`, detail: `${officialName} remains in office until the winner takes office.` };
+  }
+  if (seat.kind === "runoff") {
+    return { tone: "ballot", title: `A runoff for this seat is on the ${election} ballot`, detail: "The winner takes office once the result is certified." };
   }
   if (seat.kind === "special") {
     return { tone: "ballot", title: `A special election for this seat is on the ${election} ballot`, detail: "The winner takes office once the result is certified." };

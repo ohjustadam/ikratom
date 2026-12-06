@@ -10,6 +10,7 @@ import { dedupNews, type NewsItem } from "@/lib/news-dedup";
 import { StatusHeader, type StateStatusData } from "./StatusHeader";
 import { StateOfficials } from "./StateOfficials";
 import { StateHQLocalReps } from "./StateHQLocalReps";
+import { VotesComing, type VoteWatchRow } from "./VotesComing";
 import { AudioReader } from "@/components/AudioReader";
 import { renderMarkdown, mdToPlainText } from "@/lib/markdown";
 import { STATE_NAMES } from "@/lib/state-names";
@@ -122,6 +123,8 @@ type HubFast = {
   allBills: BillRow[];
   meetings: MeetingRow[];
   pastMeetings: PastMeetingRow[];
+  /** Before the Vote: pending local votes whose state the story proves (0341/0343). */
+  votes: VoteWatchRow[];
   alerts: AlertRow[];
   campaigns: CampaignRow[];
   briefing: BriefingRow | null;
@@ -165,7 +168,7 @@ async function loadStateHubFast(codeUpper: string): Promise<SnapshotLoad<HubFast
 
   // Round one fires every independent read at once (Supabase builders only
   // start on await, so they must sit in the same Promise.all).
-  const [bills, meetings, pastMeetings, alerts, campaigns, briefing, newsRaw, takebackBill, statusRes] = await Promise.all([
+  const [bills, meetings, pastMeetings, alerts, campaigns, briefing, newsRaw, takebackBill, statusRes, votes] = await Promise.all([
     supabase
       .from("bills")
       .select("id, bill_number, title, status, session_sine_die, kratom_relevance, last_action, last_action_at, scope, locality")
@@ -253,6 +256,15 @@ async function loadStateHubFast(codeUpper: string): Promise<SnapshotLoad<HubFast
       )
       .eq("state", codeUpper)
       .maybeSingle(),
+    supabase
+      .from("local_vote_watches")
+      .select("id, place, stage, next_vote_date, first_alert_id, last_alert_id, meeting_id, last_seen_at")
+      .eq("state", codeUpper)
+      .eq("status", "pending")
+      // A likely-but-unproven state never goes on a public page (0343).
+      .eq("state_pinned", true)
+      .order("last_seen_at", { ascending: false })
+      .limit(10),
   ]);
   if (bills.error) throw new Error(`state hub ${codeUpper}: ${bills.error.message}`);
 
@@ -305,7 +317,7 @@ async function loadStateHubFast(codeUpper: string): Promise<SnapshotLoad<HubFast
     return { ...a, event_at: new Date(at).toISOString() };
   });
 
-  const parts = [bills, meetings, pastMeetings, alerts, campaigns, briefing, newsRaw, takebackBill, statusRes, hrefRes, newsLinksRes, alertBillsRes];
+  const parts = [bills, meetings, pastMeetings, alerts, campaigns, briefing, newsRaw, takebackBill, statusRes, hrefRes, newsLinksRes, alertBillsRes, votes];
   return {
     data: {
       stateStatus,
@@ -313,6 +325,7 @@ async function loadStateHubFast(codeUpper: string): Promise<SnapshotLoad<HubFast
       allBills: (bills.data ?? []) as BillRow[],
       meetings: (meetings.data ?? []) as MeetingRow[],
       pastMeetings: (pastMeetings.data ?? []) as PastMeetingRow[],
+      votes: (votes.data ?? []) as VoteWatchRow[],
       alerts: alertsWithEvent,
       campaigns: (campaigns.data ?? []) as CampaignRow[],
       briefing: (briefing.data as BriefingRow | null) ?? null,
@@ -526,6 +539,7 @@ export default async function StatePage({ params }: Props) {
     allBills,
     meetings,
     pastMeetings,
+    votes = [],
     alerts,
     campaigns,
     briefing,
@@ -1011,6 +1025,10 @@ export default async function StatePage({ params }: Props) {
           </details>
         </section>
       )}
+
+      {/* Before the Vote: local votes still pending here. A snapshot stored
+          before this field existed has no `votes`, hence the default above. */}
+      <VotesComing votes={votes} meetings={meetings} stateName={stateName} />
 
       {/* Recent past meetings (last 14 days, kratom-confirmed). Critical
           for the Suffolk County case: vote happened 2 days ago. The page
