@@ -44,8 +44,8 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { STATE_NAMES } from "./lib/us-states.mjs";
-import { electionDay, normalizeDistrict, wikiTitles, sameSurname, samePerson, nearlySamePerson } from "./lib/term-calendar.mjs";
-import { parseWikiResults, parseInfoboxResult, parseFloridaResults, parseMinnesotaResults, districtKey, decideSeat } from "./lib/election-results.mjs";
+import { electionDay, normalizeDistrict, wikiTitles, sameSurname, nearlySamePerson } from "./lib/term-calendar.mjs";
+import { parseWikiResults, parseInfoboxResult, parseFloridaResults, parseMinnesotaResults, parseIdahoResults, parseClarityResults, parseNorthDakotaResults, districtKey, decideSeat, sameWinners } from "./lib/election-results.mjs";
 
 const args = process.argv.slice(2);
 const AUDIT = args.includes("--audit");
@@ -85,15 +85,51 @@ const STATE_RACE_PAGE = {
 // States that publish a results file anyone can read. Others sit behind apps or
 // bot walls, so they wait for Wikipedia. U.S. House seats stay on Wikipedia: it
 // lists the incumbent, and our roster shortens some names.
+// `load` fetches the files when their addresses depend on a first answer;
+// `specials` means the file tells unexpired-term races apart ("-special" keys).
 const DAY = ELECTION.replaceAll("-", "");
+const LEGISLATURE = ["state_house", "state_senate"];
+// West Virginia's Clarity id for each general election, from the results link on
+// sos.wv.gov/elections (Clarity's own elections.json lists none). Add the next one there.
+const WV_CLARITY = { 2026: 127496 };
+const ND_API = "https://api.resultsnd.sos.nd.gov";
 const OFFICIAL = {
   FL: {
-    source: "fl-doe", parse: parseFloridaResults, offices: ["state_house", "state_senate", "us_senate"],
+    source: "fl-doe", parse: (files) => parseFloridaResults(files.join("\n")), offices: [...LEGISLATURE, "us_senate"],
     urls: [`https://flelectionfiles.floridados.gov/enightfilespublic/${DAY}_ElecResultsFL.txt`],
   },
   MN: {
-    source: "mn-sos", parse: parseMinnesotaResults, offices: ["state_house", "state_senate"],
+    source: "mn-sos", parse: (files) => parseMinnesotaResults(files.join("\n")), offices: LEGISLATURE,
     urls: [`https://electionresultsfiles.sos.mn.gov/${DAY}/stsenate.txt`, `https://electionresultsfiles.sos.mn.gov/${DAY}/LegislativeByDistrict.txt`],
+  },
+  ID: {
+    source: "id-sos", parse: parseIdahoResults, offices: LEGISLATURE,
+    load: async (get) => {
+      const base = `https://results.voteidaho.gov/results/public/api/elections/id/nov${CYCLE}`;
+      const election = await get(base);
+      if (JSON.parse(election)?.electionDate !== ELECTION) throw new Error("not this general election");
+      return [election, await get(`${base}/ballot-items`)];
+    },
+  },
+  WV: {
+    source: "wv-sos", parse: ([sum]) => parseClarityResults(sum), offices: LEGISLATURE, specials: true,
+    load: async (get) => {
+      if (!WV_CLARITY[CYCLE]) throw new Error(`no Clarity id for ${CYCLE}`);
+      const base = `https://results.enr.clarityelections.com/WV/${WV_CLARITY[CYCLE]}`;
+      const version = (await get(`${base}/current_ver.txt`)).trim();
+      if (!/^\d+$/.test(version)) throw new Error("no version");
+      return [await get(`${base}/${version}/json/sum.json`)];
+    },
+  },
+  ND: {
+    source: "nd-sos", parse: parseNorthDakotaResults, offices: LEGISLATURE, specials: true,
+    load: async (get) => {
+      const list = JSON.parse(await get(`${ND_API}/Election/GetElectionList?cid=north-dakota`));
+      const id = list.find((e) => String(e.electionDate).startsWith(ELECTION) && /general/i.test(e.electionName))?.electionID;
+      if (!/^\d+$/.test(String(id))) throw new Error("not listed");
+      return Promise.all([`Contest/GetContestSearchList?cid=north-dakota&electionID=${id}`, `Contest/GetContestResults?cId=north-dakota&electionID=${id}&contestType=LEG`]
+        .map((p) => get(`${ND_API}/${p}`)));
+    },
   },
 };
 const READING = new RegExp(`^(?:wikipedia|${Object.values(OFFICIAL).map((o) => o.source).join("|")}):`);
@@ -128,7 +164,7 @@ function calledAs(s) {
   return s.status === "needs_review" && s.winner_name && wikiDays(s.result_sources).size >= 2 ? "successor_elected" : null;
 }
 
-const seats = [];
+const seats = [], everyone = [];
 for (let from = 0; ; from += 1000) {
   let q = sb.from("seat_elections").select("id, state, office, district, seat, kind, incumbent_name, winner_name, result_sources, status, review_reason")
     .eq("election_date", ELECTION).in("status", [...OPEN, ...DECIDED]).order("id").range(from, from + 999);
@@ -142,8 +178,13 @@ for (let from = 0; ; from += 1000) {
   // Open seats, plus called ones to re-check. A needs_review row held for the
   // swap counts as called, so the open path never flips it back each morning.
   seats.push(...data.filter((s) => AUDIT ? calledAs(s) : calledAs(s) ? !byHand(s) : OPEN.includes(s.status)));
+  everyone.push(...data);
   if (data.length < 1000) break;
 }
+// A state's file names winners, not incumbents. In a two-member district both
+// of our incumbents are listed, so the one who stayed is told from the one who left.
+const districtIncumbents = (seat) => everyone.filter((s) => s.state === seat.state && s.office === seat.office
+  && s.district === seat.district && s.kind === seat.kind).map((s) => s.incumbent_name).filter(Boolean);
 if (seats.length === 0) { console.log("no open seats"); await telemetry("empty", "no open seats"); process.exit(0); }
 
 const pages = new Map(); // title list key -> Map | null
@@ -152,15 +193,16 @@ async function results(titles, mode, key) {
   if (pages.has(k)) return pages.get(k);
   let found = null;
   if (mode === "official") {
-    const { urls, parse } = OFFICIAL[titles[0]];
+    const { urls, load, parse, source } = OFFICIAL[titles[0]];
+    // A refusal (403, a challenge page) is reported, never worked around.
+    const get = async (u) => {
+      const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(45_000) });
+      if (!r.ok) throw new Error(`${r.status} ${u}`);
+      return r.text();
+    };
     try {
-      const files = await Promise.all(urls.map(async (u) => {
-        const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(45_000) });
-        if (!r.ok) throw new Error(String(r.status));
-        return r.text();
-      }));
-      found = parse(files.join("\n"));
-    } catch { /* Wikipedia still reads the seat */ }
+      found = parse(load ? await load(get) : await Promise.all(urls.map(get)));
+    } catch (e) { console.log(`  ✗ ${source}: ${String(e?.message ?? e).slice(0, 160)}; Wikipedia reads its seats`); }
     pages.set(k, found);
     return found;
   }
@@ -184,8 +226,9 @@ async function results(titles, mode, key) {
 /** Where a seat's result is read, best source first. */
 function lookups(seat) {
   const file = OFFICIAL[seat.state];
+  const special = file?.specials && seat.kind === "special" ? "-special" : "";
   const official = file?.offices.includes(seat.office)
-    ? [{ titles: [seat.state], mode: "official", key: `${seat.office}-${(seat.district ?? "").toLowerCase()}`, source: file.source }] : [];
+    ? [{ titles: [seat.state], mode: "official", key: `${seat.office}-${(seat.district ?? "").toLowerCase()}${special}`, source: file.source }] : [];
   if (seat.office === "state_senate" || seat.office === "state_house") {
     return [...official, { titles: wikiTitles(CYCLE, STATE_NAMES[seat.state], seat.office), mode: "district", key: normalizeDistrict(seat.district) ?? districtKey(seat.district) }];
   }
@@ -217,6 +260,7 @@ for (const seat of seats) {
     anyPage = true;
     elsewhere = otherWinners(map, w, seat);
     rows = (map.get(w.key) ?? []).filter((r) => r.incumbent || r.box);
+    if (w.mode === "official" && seat.seat) rows = rows.map((r) => ({ ...r, incumbents: districtIncumbents(seat) }));
     // A national page lists the governor on the lieutenant governor's row, and
     // a running mate's page redirects to the governor's race, so a row in
     // either counts only when it names our incumbent.
@@ -234,7 +278,7 @@ for (const seat of seats) {
   }
   if (AUDIT) {
     const was = calledAs(seat);
-    if (decision === was && samePerson(seat.winner_name ?? "", winner)) { agree++; continue; }
+    if (decision === was && sameWinners(seat.winner_name, winner)) { agree++; continue; }
     disagree++;
     const reviewed = (seat.result_sources ?? []).some((s) => s.startsWith("reviewed:")) ? " [hand-reviewed]" : "";
     console.log(`  ! ${seat.id.slice(0, 8)} ${seat.state} ${seat.office} ${seat.district}: stored ${was} ${seat.winner_name}; reads ${decision} ${winner ?? ""} (${source})${reviewed}${reason ? ` — ${reason}` : ""}`);
@@ -243,7 +287,7 @@ for (const seat of seats) {
   const was = calledAs(seat);
   if (was) {
     rechecked++;
-    if (decision === was && samePerson(seat.winner_name ?? "", winner)) continue;
+    if (decision === was && sameWinners(seat.winner_name, winner)) continue;
     if (decision === was && nearlySamePerson(seat.winner_name ?? "", winner)) respell.push({ seat, winner });
     else refile.push({ seat, was, decision, winner, source, reason });
     continue;
@@ -262,15 +306,15 @@ for (const seat of seats) {
   const priorDays = prior.map((s) => s.split(":")[1]);
   const tag = `${source}:${today}`;
   let patch;
-  if (seat.winner_name && samePerson(seat.winner_name, winner) && priorDays.some((d) => d < today)) {
+  if (seat.winner_name && sameWinners(seat.winner_name, winner) && priorDays.some((d) => d < today)) {
     patch = { status: decision, winner_name: winner, result_sources: [...new Set([...prior, tag])], review_reason: null };
     finalized++;
     console.log(`  ✓ ${seat.state} ${seat.office} ${seat.district}: ${decision === "incumbent_reelected" ? `${seat.incumbent_name} re-elected` : `${winner} succeeds ${seat.incumbent_name}`}`);
-  } else if (seat.winner_name && !samePerson(seat.winner_name, winner) && source !== "wikipedia" && !prior.some((s) => s.startsWith(`${source}:`))) {
+  } else if (seat.winner_name && !sameWinners(seat.winner_name, winner) && source !== "wikipedia" && !prior.some((s) => s.startsWith(`${source}:`))) {
     // The state's own file outranks a Wikipedia table, typos included: start over from it.
     patch = { winner_name: winner, result_sources: [tag] };
     sightings++;
-  } else if (seat.winner_name && !samePerson(seat.winner_name, winner)) {
+  } else if (seat.winner_name && !sameWinners(seat.winner_name, winner)) {
     patch = { status: "needs_review", winner_name: winner, result_sources: [tag], review_reason: `result changed between readings: ${seat.winner_name}, then ${winner}` };
     changed++;
   } else if (!priorDays.includes(today)) {

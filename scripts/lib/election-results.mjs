@@ -210,6 +210,14 @@ const SUBSECTION = /^(general|results?|candidates?|declared|withdr|disqualified|
 
 const NOT_A_DISTRICT = /primary|runoff|withdr|eliminat|endors|nominat|convention|independents|declined|party/i;
 
+/** A vote box's "Total votes" row holds a number: the count is in. */
+function countedTotal(table) {
+  return [...table.querySelectorAll("tr")].some((tr) => {
+    const cells = [...tr.children].map((c) => clean(c.textContent));
+    return /^total/i.test(cells[0] ?? "") && cells.slice(1).some((c) => /^\d{1,3}(,\d{3})*$|^\d+$/.test(c) && Number(c.replace(/,/g, "")) > 0);
+  });
+}
+
 function electionBoxes(document) {
   const out = new Map();
   // top: the heading level districts sit at. Anything deeper ("Withdrawn",
@@ -222,7 +230,14 @@ function electionBoxes(document) {
       const m = /^(?:District\s+(\d{1,3}[A-Z]?)|(\d{1,3})(?:st|nd|rd|th)\s+district)\b/i.exec(text);
       if (el.tagName === "H2") { special = /special/i.test(text); top = 9; }
       if (m) { district = (m[1] ?? m[2]).replace(/^0+/, "").toLowerCase(); section = ""; top = level; }
-      else if (el.tagName === "H2" || /special/i.test(text)) { district = null; section = ""; }
+      else if (/special/i.test(text)) { district = null; section = ""; }
+      // A named district at the top level (Vermont Senate 2026: "Addison"). An
+      // H2 that is not a district ("Retirements") keys boxes no seat matches.
+      else if (el.tagName === "H2") {
+        district = SUBSECTION.test(text) || NOT_A_DISTRICT.test(text) ? null : rowKey(text, "district");
+        section = "";
+        if (district) top = 2;
+      }
       else if (level > top || SUBSECTION.test(text) || NOT_A_DISTRICT.test(text)) section = text;
       else { district = rowKey(text, "district"); section = ""; top = level; } // a named district: "Addison", "1st Essex"
       continue;
@@ -230,9 +245,14 @@ function electionBoxes(document) {
     if (!district || special) continue;
     const all = clean(el.textContent);
     const head = [...el.querySelectorAll("tr")].map((tr) => [...tr.children]).find((c) => c.some((x) => /^candidate$/i.test(clean(x.textContent))));
-    if (!head || !/\b(hold|gain)\b/i.test(all)) continue;
+    if (!head) continue;
+    const label = `${clean(el.querySelector("caption")?.textContent)} ${section}`;
+    if (/primary|runoff/i.test(label)) continue;
+    // Closed: a "hold"/"gain" line, or, on pages that never add one (South
+    // Dakota, the Rhode Island Senate, 2026), a general-election box whose
+    // Total row carries a count.
+    if (!/\b(hold|gain)\b/i.test(all) && !(/\bgeneral\b/i.test(label) && countedTotal(el))) continue;
     const fromEnd = head.length - head.findIndex((x) => /^candidate$/i.test(clean(x.textContent))); // columns after it vary (Votes, %, ±%)
-    if (/primary|runoff/i.test(`${clean(el.querySelector("caption")?.textContent)} ${section}`)) continue;
     const winners = [], incumbents = [];
     for (const tr of el.querySelectorAll("tr")) {
       const cells = [...tr.children];
@@ -246,6 +266,19 @@ function electionBoxes(document) {
     if (winners.length) out.set(district, [{ incumbent: incumbents[0] ?? "", incumbents, winners, box: true }]);
   }
   return out;
+}
+
+/**
+ * Two readings name the same winners: one person, or a two-member district's
+ * pair in either order ("Steve Sauter, Greg Vetter" on Wikipedia is North
+ * Dakota's "Greg Vetter, Steve Sauter").
+ */
+export function sameWinners(a, b) {
+  // A list is two or more full names; "John Smith, Jr." is one person.
+  const list = (s) => { const p = String(s ?? "").split(/,\s*/); return p.length > 1 && p.every((n) => /\S+\s+\S+/.test(n)) ? p : null; };
+  const x = list(a), y = list(b);
+  if (!x || !y) return !x && !y && samePerson(a ?? "", b ?? "");
+  return x.length === y.length && x.every((n) => y.some((m) => samePerson(n, m))) && y.every((m) => x.some((n) => samePerson(n, m)));
 }
 
 /**
@@ -311,18 +344,29 @@ function readRows(seat, rows) {
 
 /**
  * Each race's result, from running vote totals. Read only once every precinct
- * has reported, and a margin under half a point is left alone because that is
- * recount territory. An unopposed candidate has no one to beat on these files,
- * so a one-name race names nobody and the seat stays with Wikipedia.
- * @param {Map<string, {done:boolean, votes:Map<string, number>}>} races
+ * has reported, and a margin under half a point between the last seat won and
+ * the next name is left alone, because that is recount territory.
+ *
+ * A race fills `seats` seats (North Dakota's House districts elect two). The
+ * write-in line, where a file has one, is not a candidate but is still someone
+ * to beat. With no one to beat, a one-name race names nobody and the seat stays
+ * with Wikipedia, unless the file is the certified canvass: then an unopposed
+ * candidate was elected. Where the state marks its own winners, they must be
+ * the ones the counts give.
+ * @param {Map<string, {done:boolean, seats?:number, votes:Map<string, number>, writeIn?:number, certified?:boolean, called?:string[]}>} races
  */
 function finishedRaces(races) {
   const out = new Map();
   for (const [key, race] of races) {
+    const n = race.seats ?? 1, writeIn = race.writeIn ?? 0;
     const ranked = [...race.votes].sort((a, b) => b[1] - a[1]);
-    const total = ranked.reduce((n, [, v]) => n + v, 0);
-    const clear = ranked.length > 1 && total > 0 && (ranked[0][1] - ranked[1][1]) / total >= 0.005;
-    out.set(key, [{ incumbent: "", winners: race.done && clear ? [ranked[0][0]] : [], box: true }]);
+    const total = ranked.reduce((s, [, v]) => s + v, writeIn);
+    const last = ranked[n - 1]?.[1] ?? 0, next = Math.max(ranked[n]?.[1] ?? 0, writeIn);
+    const contested = ranked.length > n || writeIn > 0 || race.certified;
+    const clear = ranked.length >= n && contested && last > 0 && (last - next) / total >= 0.005;
+    let winners = race.done && clear ? ranked.slice(0, n).map(([name]) => name) : [];
+    if (winners.length && race.called?.length && (race.called.length !== n || winners.some((w) => !race.called.includes(w)))) winners = [];
+    out.set(key, [{ incumbent: "", winners, box: true }]);
   }
   return out;
 }
@@ -370,6 +414,106 @@ export function parseMinnesotaResults(text) {
     const office = /^State Senator\b/.test(c[4] ?? "") ? "state_senate" : /^State Representative\b/.test(c[4] ?? "") ? "state_house" : null;
     if (!office || !c[7] || /^write-?in/i.test(c[7])) continue;
     addVotes(races, `${office}-${c[5].trim().toLowerCase()}`, clean(c[7]), Number(c[13]), Number(c[11]) >= Number(c[12]));
+  }
+  return finishedRaces(races);
+}
+
+/** A legislative contest's key: "state_house-10a"; "-special" for a race to fill an unexpired term. */
+const chamberKey = (senate, district, special) => `${senate ? "state_senate" : "state_house"}-${district}${special ? "-special" : ""}`;
+const isWriteInLine = (name) => /^write-?ins?$/i.test(name);
+
+/**
+ * Idaho's results API (results.voteidaho.gov): the election, which says whether
+ * these are the official results, then its ballot items. House seats are
+ * "State Representative District 10 Seat A", keyed "state_house-10a".
+ * @param {string[]} files  [election JSON, ballot-items JSON]
+ * @returns {Map<string, {incumbent:string, winners:string[], box:true}[]>}
+ */
+export function parseIdahoResults([electionText, itemsText]) {
+  const certified = JSON.parse(electionText)?.isOfficialResults === true;
+  const en = (texts) => clean((texts ?? []).find((t) => t.languageId === "en")?.text);
+  const races = new Map();
+  for (const item of JSON.parse(itemsText)?.data ?? []) {
+    const m = /^State (Senator|Representative) District (\d{1,2})(?: Seat ([AB]))?$/i.exec(en(item.name));
+    if (!m || /senator/i.test(m[1]) === Boolean(m[3])) continue;
+    const votes = new Map(), called = [];
+    let writeIn = 0;
+    for (const o of item.summaryResults?.ballotOptions ?? []) {
+      const name = en(o.name), count = Number(o.voteCount) || 0;
+      if ((o.isWriteIn && !o.isQualifiedWriteIn) || isWriteInLine(name)) { writeIn += count; continue; }
+      votes.set(name, (votes.get(name) ?? 0) + count);
+      if (o.isWinner) called.push(name);
+    }
+    const { reportingUnits, totalUnits } = item.reportingStatus ?? {};
+    races.set(chamberKey(/senator/i.test(m[1]), `${Number(m[2])}${(m[3] ?? "").toLowerCase()}`), {
+      done: totalUnits > 0 && reportingUnits >= totalUnits, seats: Number(/\d+/.exec(en(item.voteFor))?.[0]) || 1,
+      votes, writeIn, certified, called,
+    });
+  }
+  return finishedRaces(races);
+}
+
+/** "JOHN K JORDAN" as "John K Jordan": the Clarity files print names in capitals. */
+const nameCase = (s) => (/[a-z]/.test(s) ? clean(s) : clean(s).toLowerCase()
+  .replace(/(^|[\s'-])([a-z])/g, (_, p, c) => p + c.toUpperCase()).replace(/\bMc([a-z])/g, (_, c) => `Mc${c.toUpperCase()}`));
+
+/**
+ * A Clarity results summary (West Virginia's results.enr.clarityelections.com):
+ * the sum.json that sits beside summary.json, one entry per contest, names in
+ * CH, votes in V, and units (counties) reporting, PR of TP. Clarity's other
+ * summary, summary.json, showed some finished counties as still out on
+ * 2026-11-28, while sum.json and the published CSV agreed.
+ * @param {string} text  sum.json
+ * @returns {Map<string, {incumbent:string, winners:string[], box:true}[]>}  keyed "state_house-42", "state_senate-3-special"
+ */
+export function parseClarityResults(text) {
+  const j = JSON.parse(text);
+  const races = new Map();
+  for (const c of (Array.isArray(j) ? j : j?.Contests) ?? []) {
+    const m = /^(STATE SENATOR|HOUSE OF DELEGATES), (\d{1,3})(?:st|nd|rd|th) (?:Senatorial )?District( - UNEXPIRED TERM)?$/i.exec(clean(c.C));
+    if (!m) continue;
+    const votes = new Map();
+    let writeIn = 0;
+    (c.CH ?? []).forEach((name, i) => {
+      const count = Number(c.V?.[i]) || 0;
+      if (isWriteInLine(clean(name))) writeIn += count;
+      else votes.set(nameCase(name), count);
+    });
+    races.set(chamberKey(/senator/i.test(m[1]), Number(m[2]), Boolean(m[3])), {
+      done: c.TP > 0 && c.PR >= c.TP, seats: Number(c.VF) || 1, votes, writeIn,
+    });
+  }
+  return finishedRaces(races);
+}
+
+/**
+ * North Dakota's results API (resultsnd.sos.nd.gov): the contest list names the
+ * candidates and how many each district elects (two, for the House), and the
+ * legislative results carry the counts, the state's own winner marks and
+ * whether the results are official. "write-in" is the lumped write-in line.
+ * @param {string[]} files  [contest list JSON, legislative results JSON]
+ * @returns {Map<string, {incumbent:string, winners:string[], box:true}[]>}  keyed "state_house-1", "state_house-20-special"
+ */
+export function parseNorthDakotaResults([listText, resultsText]) {
+  const list = JSON.parse(listText)?.response?.contests ?? {};
+  const results = JSON.parse(resultsText);
+  const races = new Map();
+  for (const c of Object.values(results?.response?.contests ?? {})) {
+    const meta = list[c.contestID];
+    const m = /^State (Senator|Representative)( Unexpired\b.*)? District 0*(\d{1,2})$/i.exec(clean(meta?.contestName));
+    if (!m) continue;
+    const votes = new Map(), called = [];
+    let writeIn = 0;
+    for (const choice of c.choices ?? []) {
+      const name = clean(meta.choices?.[choice.choiceID]?.name), count = Number(choice.totalVotes) || 0;
+      if (!name || isWriteInLine(name)) { writeIn += count; continue; }
+      votes.set(name, (votes.get(name) ?? 0) + count);
+      if (choice.isWinner) called.push(name);
+    }
+    races.set(chamberKey(/senator/i.test(m[1]), m[3], Boolean(m[2])), {
+      done: c.totalPrecincts > 0 && c.precinctsReporting >= c.totalPrecincts && !c.precinctsPartiallyReporting && !c.hasRecount,
+      seats: Number(meta.voteFor) || 1, votes, writeIn, certified: results.isOfficial === true, called,
+    });
   }
   return finishedRaces(races);
 }

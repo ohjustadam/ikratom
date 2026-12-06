@@ -12,6 +12,15 @@
  * is inserted/updated; any other active row for that seat is deactivated —
  * self-healing across elections.
  *
+ * The office's own website breaks ties (scripts/lib/office-site.mjs). The
+ * roster lags on changes between elections: Ohio's attorney general resigned
+ * on 2026-06-07 and openstates still listed him in November, so every weekly
+ * run put him back. Each seat's homepage is read; when it names someone else
+ * after the title and never mentions the roster's holder, that person holds
+ * the seat, the roster's holder is retired, and the seat's pending election
+ * row points at the person actually leaving. More than MAX_SITE_SWAPS such
+ * seats in one run means a page format broke, not the offices: none applied.
+ *
  * Self-gates to WEEKLY (executives change rarely; the tarball is ~50MB):
  * skips when the last successful run is younger than 6 days, so it can sit
  * in the nightly chassis. Telemetry: scraper_runs source
@@ -26,6 +35,8 @@ import { createRequire } from "node:module";
 // lib/openstates-people.mjs, shared with backfill-state-term-dates.mjs. One
 // copy, so a fix to the tar walk reaches both consumers.
 import { PEOPLE_TARBALL, collectFromTarball, toIsoDay as toIso } from "./lib/openstates-people.mjs";
+import { officeCheck, givenNameSet } from "./lib/office-site.mjs";
+import { samePerson } from "./lib/term-calendar.mjs";
 
 const require = createRequire(import.meta.url);
 // js-yaml ships as gray-matter's engine — pinned via package-lock.
@@ -47,6 +58,9 @@ const ROLE_MAP = new Map([
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
 const FORCE = args.includes("--force");
+const UA = "iKratom-RosterCensus/1.0 (+https://www.ikratom.org; support@ikratom.org)";
+const OFF_LIMITS = /(^|\.)(state\.nv\.us|nv\.gov|ballotpedia\.org)$/i; // owner rule
+const MAX_SITE_SWAPS = 5;
 
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -149,12 +163,46 @@ for (const ex of current) {
 const seats = [...bySeat.values()];
 console.log(`  ${current.length} parsed → ${seats.length} unique seat(s) after dedup`);
 
-let inserted = 0, updated = 0, deactivated = 0;
+// ── The office's own website: who does it name? ────────────────────────────
+const givenNames = await (async () => {
+  const names = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("legislators").select("full_name").range(from, from + 999);
+    if (error || !data?.length) break;
+    names.push(...data.map((r) => r.full_name));
+    if (data.length < 1000) break;
+  }
+  return givenNameSet(names);
+})();
+let siteRead = 0, siteUnread = 0;
+async function readOffice(ex) {
+  let host = "";
+  try { host = new URL(ex.website).hostname; } catch { return; }
+  if (!/^https?:/i.test(ex.website) || OFF_LIMITS.test(host)) return;
+  try {
+    const res = await fetch(ex.website, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(15000) });
+    if (!res.ok) { siteUnread++; return; }
+    const html = (await res.text()).slice(0, 2_000_000);
+    siteRead++;
+    ex.office = { ...officeCheck({ rosterName: ex.full_name, html, role: ex.role, givenNames }), url: res.url || ex.website };
+  } catch { siteUnread++; }
+}
+for (let i = 0; i < seats.length; i += 6) await Promise.all(seats.slice(i, i + 6).map(readOffice));
+const others = seats.filter((ex) => ex.office?.verdict === "names-other");
+const siteBroke = others.length > MAX_SITE_SWAPS;
+console.log(`  office sites read ${siteRead}, unread ${siteUnread}; naming someone else: ${others.length}${siteBroke ? ` (over ${MAX_SITE_SWAPS}: a format break, none applied)` : ""}`);
+for (const ex of others) console.log(`    [${ex.state}] ${ex.role}: roster ${ex.full_name} · office site names ${ex.office.name} (${ex.office.url})`);
+
+let inserted = 0, updated = 0, deactivated = 0, siteSwapped = 0;
 for (const ex of seats) {
   const title = { governor: "Governor", lt_governor: "Lieutenant Governor", attorney_general: "Attorney General", secretary_of_state: "Secretary of State" }[ex.role];
   const { data: rows } = await sb.from("legislators")
     .select("id, full_name, active")
     .eq("state", ex.state).eq("role", ex.role).eq("level", "state");
+  if (ex.office?.verdict === "names-other" && !siteBroke) {
+    await officeHolder(ex, title, rows ?? []);
+    continue;
+  }
   const matching = (rows ?? []).find((r) => r.full_name.toLowerCase() === ex.full_name.toLowerCase());
   const stale = (rows ?? []).filter((r) => r.active && r.full_name.toLowerCase() !== ex.full_name.toLowerCase());
 
@@ -192,7 +240,56 @@ for (const ex of seats) {
   }
 }
 
-console.log(`\nDone. inserted=${inserted} updated=${updated} deactivated=${deactivated}${DRY ? " [dry-run]" : ""}`);
+/**
+ * The office's site names someone the roster doesn't. That person holds the
+ * seat: activate their row (or add one), retire every other active row for the
+ * seat, and point the seat's pending election at the person really leaving.
+ */
+async function officeHolder(ex, title, rows) {
+  const name = ex.office.name;
+  const line = `- The office's own website names ${name} (${ex.office.url}, read ${today}); openstates/people still lists ${ex.full_name}`;
+  const holder = rows.find((r) => samePerson(r.full_name, name));
+  const leaving = rows.filter((r) => r.active && r.id !== holder?.id);
+  if (DRY) {
+    console.log(`  · [${ex.state}] ${title}: ${name}${holder ? (holder.active ? " (keep)" : " (re-activate)") : " (insert)"} + retire ${leaving.map((r) => r.full_name).join(", ") || "nobody"} (office site)`);
+    return;
+  }
+  let holderId = holder?.id;
+  if (holder && !holder.active) {
+    const { data: cur } = await sb.from("legislators").select("verified_sources_md").eq("id", holder.id).maybeSingle();
+    const { error } = await sb.from("legislators").update({
+      active: true, last_synced_at: NOW(),
+      verified_sources_md: [cur?.verified_sources_md, line].filter(Boolean).join("\n"),
+    }).eq("id", holder.id);
+    if (error) { console.log(`  ✗ [${ex.state}] ${title} re-activate: ${error.message.slice(0, 80)}`); return; }
+    updated++;
+  } else if (!holder) {
+    const { data, error } = await sb.from("legislators").insert({
+      full_name: name, state: ex.state, role: ex.role, level: "state", title,
+      website: ex.website, term_end_date: ex.term_end_date, active: true,
+      verified_sources_md: line, last_synced_at: NOW(),
+    }).select("id").single();
+    if (error) { console.log(`  ✗ [${ex.state}] ${title} insert: ${error.message.slice(0, 80)}`); return; }
+    holderId = data.id;
+    inserted++;
+  }
+  for (const r of leaving) {
+    const { data: cur } = await sb.from("legislators").select("verified_sources_md").eq("id", r.id).maybeSingle();
+    await sb.from("legislators").update({
+      active: false, last_synced_at: NOW(),
+      verified_sources_md: [cur?.verified_sources_md, `- Left office: the office's own website names ${name} (${ex.office.url}, read ${today})`].filter(Boolean).join("\n"),
+    }).eq("id", r.id).eq("active", true);
+    deactivated++;
+  }
+  if (holderId && leaving.length) {
+    await sb.from("seat_elections").update({ incumbent_id: holderId, incumbent_name: name, updated_at: NOW() })
+      .eq("state", ex.state).eq("office", ex.role).in("incumbent_id", leaving.map((r) => r.id))
+      .in("status", ["on_ballot", "needs_review", "successor_elected"]).gte("handover_date", today);
+  }
+  siteSwapped++;
+}
+
+console.log(`\nDone. inserted=${inserted} updated=${updated} deactivated=${deactivated} office-site=${siteSwapped}${DRY ? " [dry-run]" : ""}`);
 // A dry-run writes NO telemetry — otherwise it poisons the weekly gate above
 // (a [dry-run] success row would defer the next real sync). Belt + braces:
 // the gate also excludes [dry-run] notes.
@@ -204,7 +301,7 @@ if (!DRY) {
       finished_at: NOW(),
       status: seats.length === 0 ? "fail" : "success",
       rows_updated: inserted + updated,
-      notes: `seats=${seats.length} inserted=${inserted} updated=${updated} deactivated=${deactivated}`,
+      notes: `seats=${seats.length} inserted=${inserted} updated=${updated} deactivated=${deactivated} · office sites read ${siteRead}/${seats.length}, naming someone else ${others.length}${siteBroke ? " (format break, none applied)" : `, applied ${siteSwapped}`}`,
     });
   } catch { /* best-effort */ }
 }
