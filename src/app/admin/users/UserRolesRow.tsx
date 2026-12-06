@@ -183,6 +183,9 @@ export function UserRolesRow({
           </span>
           <RoleBadge isOwner={isOwner} isAdmin={isAdmin} isLeader={isLeader} />
         </div>
+        {/* With a name on file the @username was nowhere on the row, so a
+            member known only by their handle couldn't be found (owner, 2026-12-04). */}
+        {user.full_name && user.username && <div className="text-xs text-zinc-400">@{user.username}</div>}
         {user.email && <div className="text-xs text-zinc-500">{user.email}</div>}
       </td>
       <td className="p-3 text-xs text-zinc-400">
