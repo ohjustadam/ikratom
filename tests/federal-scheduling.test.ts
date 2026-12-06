@@ -4,6 +4,7 @@ import {
   groundingBlock,
   findFalseClaims,
   enforceFederalTruth,
+  correctionSentence,
 } from "../scripts/lib/federal-scheduling.mjs";
 
 /**
@@ -41,9 +42,25 @@ const DOCS = [
   },
 ];
 
-function fakeFetch(docs = DOCS) {
-  return async () => ({ ok: true, json: async () => ({ results: docs }) });
+// Documents on Federal Register public inspection (filed, not yet published).
+function fakeFetch(docs: object[] = DOCS, onInspection: object[] = []) {
+  return async (url: string) => ({
+    ok: true,
+    json: async () => ({ results: String(url).includes("public-inspection") ? onInspection : docs }),
+  });
 }
+
+// The 2026-12-04 filings, shaped like public-inspection-documents/current.json.
+const FILED_DEC_4 = [
+  { document_number: "2026-24914", type: "Rule", filed_at: "2026-12-04T18:20:00.000-05:00", publication_date: "2026-12-09",
+    title: "Schedules of Controlled Substances: Temporary Placement of 7-Hydroxymitragynine and Mitragynine Pseudoindoxyl Above a Specified Threshold in Schedule I",
+    pdf_url: "https://public-inspection.federalregister.gov/2026-24914.pdf" },
+  { document_number: "2026-24913", type: "Proposed Rule", filed_at: "2026-12-04T18:20:00.000-05:00", publication_date: "2026-12-09",
+    title: "Withdrawal of Notice of Intent to Temporarily Place 7-Hydroxymitragynine Above a Specified Threshold in Schedule I" },
+  { document_number: "2026-24916", type: "Rule", filed_at: "2026-12-04T18:20:00.000-05:00", publication_date: "2026-12-09",
+    title: "Withdrawal of Temporary Placement of Mitragynine Pseudoindoxyl in Schedule I" },
+];
+const DEC_6 = new Date("2026-12-06T15:00:00Z");
 
 const NOW = new Date("2026-08-28T00:00:00Z");
 type Substance = { key: string; status: string; effectiveOn: string | null };
@@ -74,10 +91,10 @@ describe("getFederalSchedulingFacts", () => {
     expect(bySubstance(facts, "kratom").status).toBe("none");
   });
 
-  it("does not count a Rule whose effective date has not arrived yet", async () => {
+  it("a Rule whose effective date has not arrived is FILED, never scheduled and never a proposal", async () => {
     const future = [{ ...DOCS[0], effective_on: "2026-12-01" }];
     const facts = await getFederalSchedulingFacts({ fetchImpl: fakeFetch(future) as unknown as typeof fetch, now: NOW });
-    expect(bySubstance(facts, "mgm-15").status).toBe("proposed");
+    expect(bySubstance(facts, "mgm-15").status).toBe("filed");
   });
 
   it("ignores documents that are not scheduling actions", async () => {
@@ -100,6 +117,55 @@ describe("getFederalSchedulingFacts", () => {
     // An unreachable API must never be read as "nothing is scheduled".
     expect(facts.substances).toEqual([]);
     expect(groundingBlock(facts)).toBe("");
+  });
+});
+
+describe("orders on public inspection (2026-12-06)", () => {
+  const facts = () => getFederalSchedulingFacts({ fetchImpl: fakeFetch(DOCS, FILED_DEC_4) as unknown as typeof fetch, now: DEC_6 });
+
+  it("a filed temporary order makes 7-OH FILED, taking effect on publication, above a threshold", async () => {
+    const f = await facts();
+    const oh = bySubstance(f, "7-oh") as Substance & { takesEffectOn: string; aboveThreshold: boolean };
+    expect(oh.status).toBe("filed");
+    expect(oh.takesEffectOn).toBe("2026-12-09");
+    expect(oh.aboveThreshold).toBe(true);
+    // Already scheduled outright since August; the new order does not demote it.
+    expect(bySubstance(f, "mitragynine-pseudoindoxyl").status).toBe("scheduled");
+    expect(bySubstance(f, "mitragynine").status).toBe("none");
+  });
+
+  it("withdrawals are never evidence of a placement", async () => {
+    const onlyWithdrawals = FILED_DEC_4.filter((d) => d.title.startsWith("Withdrawal"));
+    const f = await getFederalSchedulingFacts({ fetchImpl: fakeFetch([], onlyWithdrawals) as unknown as typeof fetch, now: DEC_6 });
+    expect(bySubstance(f, "7-oh").status).toBe("none");
+    expect(bySubstance(f, "mitragynine-pseudoindoxyl").status).toBe("none");
+  });
+
+  it("the record never calls the filed order a proposal", async () => {
+    const f = await facts();
+    const block = groundingBlock(f);
+    expect(block).toMatch(/7-hydroxymitragynine \(7-OH\): a DEA order placing it in Schedule I ABOVE A SPECIFIED THRESHOLD/);
+    expect(block).toMatch(/takes effect 2026-12-09/);
+    expect(block).not.toMatch(/7-OH\): NOT federally scheduled/);
+    // The prompt's own example must not prime the model with a 7-OH denial.
+    expect(block).not.toMatch(/describes 7-OH/);
+    expect(correctionSentence(f)).toMatch(/A DEA order placing 7-hydroxymitragynine \(7-OH\) in Schedule I above a specified threshold takes effect 2026-12-09/);
+    expect(correctionSentence(f)).not.toMatch(/proposal only/);
+  });
+
+  it("reporting the filed order is not a false claim", async () => {
+    const f = await facts();
+    expect(findFalseClaims("The DEA placed 7-OH in Schedule I under a temporary scheduling order.", f)).toEqual([]);
+    // Natural leaf is still never scheduled.
+    expect(findFalseClaims("The DEA placed mitragynine in Schedule I.", f)).toHaveLength(1);
+  });
+
+  it("no grounding at all when public inspection can't be read", async () => {
+    const pi503 = async (url: string) =>
+      String(url).includes("public-inspection") ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, json: async () => ({ results: DOCS }) };
+    const f = await getFederalSchedulingFacts({ fetchImpl: pi503 as unknown as typeof fetch, now: DEC_6 });
+    expect(f.ok).toBe(false);
+    expect(groundingBlock(f)).toBe("");
   });
 });
 

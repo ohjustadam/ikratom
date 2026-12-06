@@ -24,12 +24,17 @@
  *   node --env-file=.env.local scripts/extract-news-content.mjs --limit 40 --days 14
  *   node --env-file=.env.local scripts/extract-news-content.mjs --dry-run
  *   node --env-file=.env.local scripts/extract-news-content.mjs --refresh
+ *   node --env-file=.env.local scripts/extract-news-content.mjs --id <news uuid>   # one story, any state
+ *
+ * A publisher whose bot wall refuses us (hhs.gov's Akamai page) is read from
+ * the Internet Archive's existing copy instead (lib/wayback.mjs).
  */
 import { createClient } from "@supabase/supabase-js";
 import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure } from "./lib/article-content.mjs";
 import { renderPage, closeHeadless } from "./lib/headless-render.mjs";
 import { fetchMsnArticleHtml } from "./lib/msn-content.mjs";
 import { newsStateFromBody, newsStatesMentioned } from "./lib/news-state.mjs";
+import { fetchSnapshotHtml } from "./lib/wayback.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -37,6 +42,10 @@ const DRY = args.includes("--dry-run");
 const REFRESH = args.includes("--refresh");
 const LIMIT = parseInt(arg("--limit") ?? "40", 10);
 const DAYS = parseInt(arg("--days") ?? "21", 10);
+// --id re-reads ONE story whatever its state (owner "fix this now" cases):
+// outside the window, past the retry cap, already stamped.
+const ONE_ID = arg("--id");
+if (args.includes("--id") && !/^[0-9a-f-]{36}$/i.test(ONE_ID ?? "")) { console.error("--id needs a full news uuid"); process.exit(1); }
 // Bounded retry for pages that fetch OK but yield zero paragraphs (JS shells,
 // robots walls). Below the cap we leave body_extracted_at unstamped so a later
 // run — when headless render or the source itself recovers — can try again; at
@@ -84,7 +93,11 @@ let q = sb
 // Re-pick not just unprocessed items (body_extracted_at IS NULL) but also ones
 // we fetched before yet got zero paragraphs from — bounded by RETRY_CAP so a
 // permanently-unextractable source eventually stops retrying.
-if (!REFRESH) {
+if (ONE_ID) {
+  q = sb.from("news_items")
+    .select("id, title, state, resolved_url, url, source_name, scraped_at, body_extract_attempts")
+    .eq("id", ONE_ID);
+} else if (!REFRESH) {
   q = q.or(`body_extracted_at.is.null,and(body_paragraphs.is.null,body_extract_attempts.lt.${RETRY_CAP})`);
 }
 const { data: items, error } = await q;
@@ -127,11 +140,27 @@ for (const item of items) {
     }
   }
 
+  // The publisher refused us or gave nothing readable: read the Internet
+  // Archive's existing copy, if it has one. Never a disguised reader.
+  let archived = false;
+  if (paragraphs.length === 0 && (blocked || !html || fetchErr)) {
+    const snap = await fetchSnapshotHtml(target);
+    if (snap?.html && !isAkamaiBlockPage(snap.html)) {
+      const got = extractArticleContent(snap.html, target);
+      if (got.paragraphs.length > 0) {
+        ({ paragraphs, media } = got);
+        archived = true;
+        blocked = false;
+        html = html ?? snap.html;
+      }
+    }
+  }
+
   // Every feed lists only stamped rows, so a story that never fetches must
   // still reach RETRY_CAP or it stays hidden for good (until 2026-11-05 a 403
   // or timeout never counted: Reuters and NYT stories sat at 0 attempts until
   // they aged out of the query window).
-  const fetchFailed = !html && !rendered && !blocked;
+  const fetchFailed = !html && !rendered && !blocked && !archived;
   if (fetchFailed && !isLastingFetchFailure(item.scraped_at)) {
     console.log(`  ✗ ${item.id.slice(0, 8)} fetch failed (${fetchErr?.message?.slice(0, 50)}) — retry next run`);
     failed++;
@@ -141,7 +170,7 @@ for (const item of items) {
   const nImages = media.filter((m) => m.type === "image").length;
   if (paragraphs.length > 0) withBody++;
   if (media.length > 0) withMedia++;
-  console.log(`  ${item.id.slice(0, 8)} "${(item.title ?? "").slice(0, 48)}" → ${paragraphs.length}¶ · ${nVideos} video · ${nImages} img${rendered ? " · ⚙ rendered" : ""}${blocked ? " · ⛔ access denied" : ""}${fetchFailed ? ` · ✗ ${fetchErr?.message?.slice(0, 40)}` : ""}`);
+  console.log(`  ${item.id.slice(0, 8)} "${(item.title ?? "").slice(0, 48)}" → ${paragraphs.length}¶ · ${nVideos} video · ${nImages} img${rendered ? " · ⚙ rendered" : ""}${archived ? " · 🏛 archive copy" : ""}${blocked ? " · ⛔ access denied" : ""}${fetchFailed ? ` · ✗ ${fetchErr?.message?.slice(0, 40)}` : ""}`);
 
   // A headline that names no state was filed under whichever state's news
   // query found it; the body can say it belongs elsewhere. This runs before
