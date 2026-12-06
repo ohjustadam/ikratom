@@ -217,6 +217,8 @@ export const REGISTRY = [
   { source: "election_results", interval_hours: 36, system: "github-actions", cadence: "daily" },
   { source: "official_rosters", interval_hours: 36, system: "github-actions", cadence: "daily" },
   { source: "turnover_swap", interval_hours: 36, system: "github-actions", cadence: "daily" },
+  // Addresses for members the swap added without one (official pages only).
+  { source: "newcomer_emails", interval_hours: 36, system: "github-actions", cadence: "daily" },
   // Nightly cloud chassis (cron-nightly-cloud.yml @ 08:30 UTC).
   { source: "state_executives_sync", interval_hours: 216, system: "github-actions", cadence: "weekly" },
   { source: "fetch_bill_texts", interval_hours: 72, system: "github-actions", cadence: "daily" },
