@@ -2,14 +2,19 @@
  * ingest-election-results.mjs — who won each seat on the ballot. The
  * officials-turnover engine, part (c) (private/plans/OFFICIALS_TURNOVER_ELECTIONS_GROUPS.md §1).
  *
- * For every open seat_elections row (on_ballot / needs_review) of the cycle's
- * general election, reads the winner from the Wikipedia election article for
- * that chamber (state legislatures), the U.S. House page, or the single-race
- * articles for U.S. Senate and statewide offices
- * (scripts/lib/election-results.mjs), matched on the district AND the
- * incumbent's surname, so a row about an earlier special election for the same
- * district never stands in for this one. Florida and Minnesota seats read the
- * state's own results files first.
+ * For every open seat_elections row (on_ballot / needs_review) of ANY election
+ * held in the last WINDOW_DAYS days (the even-year general, an odd-year
+ * general such as Virginia's or Louisiana's, a special election or a runoff),
+ * reads the winner from the Wikipedia election article for that chamber
+ * (state legislatures), the U.S. House page, or the single-race articles for
+ * U.S. Senate and statewide offices (scripts/lib/election-results.mjs),
+ * matched on the district AND the incumbent's surname, so a row about an
+ * earlier special election for the same district never stands in for this
+ * one. Florida and Minnesota seats read the state's own results files first.
+ * A state legislative special or runoff on any other day is read from
+ * Wikipedia's "<year> United States state legislative elections" list
+ * (scripts/lib/special-elections.mjs), keyed by the day that decided it, so a
+ * first round never takes its runoff's winner.
  *
  * A reading changes nothing on the day it is first seen. It is stored as a
  * sighting (winner_name + "<source>:<day>") and the seat's status moves only
@@ -30,11 +35,12 @@
  * which turnover-swap matches on. Seats reviewed by hand are left alone. More
  * than MAX_REFILE changes in one run is a parser fault, so none are filed.
  *
- * Runs daily (cron-daily roster-diff job); does nothing before election day
- * and stops 60 days after it. Telemetry: scraper_runs source "election_results".
+ * Runs daily (cron-daily roster-diff job), all year: it reads whichever
+ * elections are inside their window, and does nothing when none is.
+ * Telemetry: scraper_runs source "election_results".
  *
  *   node --env-file=.env.local scripts/ingest-election-results.mjs --dry-run
- *   node --env-file=.env.local scripts/ingest-election-results.mjs --force --state OK   # skip the date gate
+ *   node --env-file=.env.local scripts/ingest-election-results.mjs --state OK --cycle 2026   # one general only
  *   node --env-file=.env.local scripts/ingest-election-results.mjs --audit   # re-read DECIDED seats, list disagreements
  *
  * --audit never writes. It re-reads every seat already called (re-elected,
@@ -46,16 +52,16 @@ import { createClient } from "@supabase/supabase-js";
 import { STATE_NAMES } from "./lib/us-states.mjs";
 import { electionDay, normalizeDistrict, wikiTitles, sameSurname, nearlySamePerson } from "./lib/term-calendar.mjs";
 import { parseWikiResults, parseInfoboxResult, parseFloridaResults, parseMinnesotaResults, parseIdahoResults, parseClarityResults, parseNorthDakotaResults, districtKey, decideSeat, sameWinners } from "./lib/election-results.mjs";
+import { parseSpecialElections, specialReadings, specialKey, specialsPageTitle } from "./lib/special-elections.mjs";
 
 const args = process.argv.slice(2);
 const AUDIT = args.includes("--audit");
 const DRY = args.includes("--dry-run") || AUDIT;
-const FORCE = args.includes("--force");
 const ONLY = args.includes("--state") ? args[args.indexOf("--state") + 1]?.toUpperCase() : null;
 const t0 = Date.now();
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
-const CYCLE = Number(args.includes("--cycle") ? args[args.indexOf("--cycle") + 1] : new Date().getUTCFullYear() - (new Date().getUTCFullYear() % 2));
-const ELECTION = electionDay(CYCLE);
+// --cycle N: only that year's November general (the old behaviour).
+const ONLY_GENERAL = args.includes("--cycle") ? electionDay(Number(args[args.indexOf("--cycle") + 1])) : null;
 // Long enough to outlast the last handover: Illinois and Maryland seat their
 // legislatures on Jan 13 and Maryland's lieutenant governor on Jan 20, and the
 // big chambers' pages fill in slowly (2026: Pennsylvania's 203 House seats were
@@ -76,18 +82,19 @@ const STATEWIDE_PAGE = {
 // national pages above give statewide offices only "Stitt 55.4% R" (0 of 36
 // governors read on the 2022 page), so these come first.
 const STATE_RACE_PAGE = {
-  us_senate: (s) => `${CYCLE} United States Senate election in ${s}`,
-  governor: (s) => `${CYCLE} ${s} gubernatorial election`,
-  lt_governor: (s) => `${CYCLE} ${s} lieutenant gubernatorial election`,
-  attorney_general: (s) => `${CYCLE} ${s} Attorney General election`,
-  secretary_of_state: (s) => `${CYCLE} ${s} Secretary of State election`,
+  us_senate: (y, s) => `${y} United States Senate election in ${s}`,
+  governor: (y, s) => `${y} ${s} gubernatorial election`,
+  lt_governor: (y, s) => `${y} ${s} lieutenant gubernatorial election`,
+  attorney_general: (y, s) => `${y} ${s} Attorney General election`,
+  secretary_of_state: (y, s) => `${y} ${s} Secretary of State election`,
 };
 // States that publish a results file anyone can read. Others sit behind apps or
 // bot walls, so they wait for Wikipedia. U.S. House seats stay on Wikipedia: it
 // lists the incumbent, and our roster shortens some names.
+// Each is read only for a November general, named by its day (ISO, "2026-11-03").
 // `load` fetches the files when their addresses depend on a first answer;
 // `specials` means the file tells unexpired-term races apart ("-special" keys).
-const DAY = ELECTION.replaceAll("-", "");
+const compact = (day) => day.replaceAll("-", "");
 const LEGISLATURE = ["state_house", "state_senate"];
 // West Virginia's Clarity id for each general election, from the results link on
 // sos.wv.gov/elections (Clarity's own elections.json lists none). Add the next one there.
@@ -96,26 +103,27 @@ const ND_API = "https://api.resultsnd.sos.nd.gov";
 const OFFICIAL = {
   FL: {
     source: "fl-doe", parse: (files) => parseFloridaResults(files.join("\n")), offices: [...LEGISLATURE, "us_senate"],
-    urls: [`https://flelectionfiles.floridados.gov/enightfilespublic/${DAY}_ElecResultsFL.txt`],
+    urls: (day) => [`https://flelectionfiles.floridados.gov/enightfilespublic/${compact(day)}_ElecResultsFL.txt`],
   },
   MN: {
     source: "mn-sos", parse: (files) => parseMinnesotaResults(files.join("\n")), offices: LEGISLATURE,
-    urls: [`https://electionresultsfiles.sos.mn.gov/${DAY}/stsenate.txt`, `https://electionresultsfiles.sos.mn.gov/${DAY}/LegislativeByDistrict.txt`],
+    urls: (day) => [`https://electionresultsfiles.sos.mn.gov/${compact(day)}/stsenate.txt`, `https://electionresultsfiles.sos.mn.gov/${compact(day)}/LegislativeByDistrict.txt`],
   },
   ID: {
     source: "id-sos", parse: parseIdahoResults, offices: LEGISLATURE,
-    load: async (get) => {
-      const base = `https://results.voteidaho.gov/results/public/api/elections/id/nov${CYCLE}`;
+    load: async (get, day) => {
+      const base = `https://results.voteidaho.gov/results/public/api/elections/id/nov${day.slice(0, 4)}`;
       const election = await get(base);
-      if (JSON.parse(election)?.electionDate !== ELECTION) throw new Error("not this general election");
+      if (JSON.parse(election)?.electionDate !== day) throw new Error("not this general election");
       return [election, await get(`${base}/ballot-items`)];
     },
   },
   WV: {
     source: "wv-sos", parse: ([sum]) => parseClarityResults(sum), offices: LEGISLATURE, specials: true,
-    load: async (get) => {
-      if (!WV_CLARITY[CYCLE]) throw new Error(`no Clarity id for ${CYCLE}`);
-      const base = `https://results.enr.clarityelections.com/WV/${WV_CLARITY[CYCLE]}`;
+    load: async (get, day) => {
+      const cycle = Number(day.slice(0, 4));
+      if (!WV_CLARITY[cycle]) throw new Error(`no Clarity id for ${cycle}`);
+      const base = `https://results.enr.clarityelections.com/WV/${WV_CLARITY[cycle]}`;
       const version = (await get(`${base}/current_ver.txt`)).trim();
       if (!/^\d+$/.test(version)) throw new Error("no version");
       return [await get(`${base}/${version}/json/sum.json`)];
@@ -123,9 +131,9 @@ const OFFICIAL = {
   },
   ND: {
     source: "nd-sos", parse: parseNorthDakotaResults, offices: LEGISLATURE, specials: true,
-    load: async (get) => {
+    load: async (get, day) => {
       const list = JSON.parse(await get(`${ND_API}/Election/GetElectionList?cid=north-dakota`));
-      const id = list.find((e) => String(e.electionDate).startsWith(ELECTION) && /general/i.test(e.electionName))?.electionID;
+      const id = list.find((e) => String(e.electionDate).startsWith(day) && /general/i.test(e.electionName))?.electionID;
       if (!/^\d+$/.test(String(id))) throw new Error("not listed");
       return Promise.all([`Contest/GetContestSearchList?cid=north-dakota&electionID=${id}`, `Contest/GetContestResults?cId=north-dakota&electionID=${id}&contestType=LEG`]
         .map((p) => get(`${ND_API}/${p}`)));
@@ -148,13 +156,10 @@ async function telemetry(status, notes, rows = 0) {
   } catch { /* best-effort */ }
 }
 
-const closes = new Date(Date.parse(`${ELECTION}T00:00:00Z`) + WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
-if (!FORCE && (today <= ELECTION || today > closes)) {
-  const why = today <= ELECTION ? `before results (${ELECTION})` : `window closed ${closes}`;
-  console.log(`election results ${CYCLE}: ${why}`);
-  await telemetry("empty", why);
-  process.exit(0);
-}
+// Every election day whose window is open: held, and at most WINDOW_DAYS ago.
+const opens = new Date(Date.parse(`${today}T00:00:00Z`) - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+const yearOf = (seat) => Number(String(seat.election_date).slice(0, 4));
+const isGeneral = (seat) => seat.election_date === electionDay(yearOf(seat));
 
 const byHand = (s) => (s.result_sources ?? []).some((x) => x.startsWith("reviewed:"));
 
@@ -166,8 +171,9 @@ function calledAs(s) {
 
 const seats = [], everyone = [];
 for (let from = 0; ; from += 1000) {
-  let q = sb.from("seat_elections").select("id, state, office, district, seat, kind, incumbent_name, winner_name, result_sources, status, review_reason")
-    .eq("election_date", ELECTION).in("status", [...OPEN, ...DECIDED]).order("id").range(from, from + 999);
+  let q = sb.from("seat_elections").select("id, state, office, district, seat, kind, election_date, incumbent_name, winner_name, result_sources, status, review_reason")
+    .in("kind", ["regular", "special", "runoff"]).in("status", [...OPEN, ...DECIDED]).order("id").range(from, from + 999);
+  q = ONLY_GENERAL ? q.eq("election_date", ONLY_GENERAL) : q.gte("election_date", opens).lt("election_date", today);
   if (ONLY) q = q.eq("state", ONLY);
   const { data, error } = await q;
   if (error) { await telemetry("error", `read: ${error.message}`); throw error; }
@@ -184,12 +190,17 @@ for (let from = 0; ; from += 1000) {
 // A state's file names winners, not incumbents. In a two-member district both
 // of our incumbents are listed, so the one who stayed is told from the one who left.
 const districtIncumbents = (seat) => everyone.filter((s) => s.state === seat.state && s.office === seat.office
-  && s.district === seat.district && s.kind === seat.kind).map((s) => s.incumbent_name).filter(Boolean);
-if (seats.length === 0) { console.log("no open seats"); await telemetry("empty", "no open seats"); process.exit(0); }
+  && s.district === seat.district && s.kind === seat.kind && s.election_date === seat.election_date).map((s) => s.incumbent_name).filter(Boolean);
+if (seats.length === 0) {
+  const why = `no election in its results window (${opens} to ${today})`;
+  console.log(why); await telemetry("empty", why); process.exit(0);
+}
+const elections = [...new Set(seats.map((s) => s.election_date))].sort();
+console.log(`election results: ${seats.length} seats from ${elections.length} election day(s): ${elections.join(", ")}`);
 
 const pages = new Map(); // title list key -> Map | null
 async function results(titles, mode, key) {
-  const k = `${mode}:${titles[0]}`;
+  const k = `${mode}:${titles.join("|")}`;
   if (pages.has(k)) return pages.get(k);
   let found = null;
   if (mode === "official") {
@@ -201,8 +212,9 @@ async function results(titles, mode, key) {
       return r.text();
     };
     try {
-      found = parse(load ? await load(get) : await Promise.all(urls.map(get)));
-    } catch (e) { console.log(`  ✗ ${source}: ${String(e?.message ?? e).slice(0, 160)}; Wikipedia reads its seats`); }
+      const day = titles[1];
+      found = parse(load ? await load(get, day) : await Promise.all(urls(day).map(get)));
+    } catch (e) { console.log(`  ✗ ${source} ${titles[1]}: ${String(e?.message ?? e).slice(0, 160)}; Wikipedia reads its seats`); }
     pages.set(k, found);
     return found;
   }
@@ -211,7 +223,10 @@ async function results(titles, mode, key) {
       const r = await fetch(`https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(title)}&prop=text&format=json&formatversion=2&redirects=1`,
         { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(45_000) });
       const j = await r.json();
-      if (mode === "infobox") {
+      if (mode === "special") {
+        found = j.parse?.text ? specialReadings(parseSpecialElections(j.parse.text)) : null;
+        if (found?.size) break;
+      } else if (mode === "infobox") {
         const box = j.parse?.text ? parseInfoboxResult(j.parse.text) : null;
         found = box ? new Map([[key, [box]]]) : null;
         if (found) break;
@@ -225,24 +240,31 @@ async function results(titles, mode, key) {
 
 /** Where a seat's result is read, best source first. */
 function lookups(seat) {
+  const year = yearOf(seat);
+  const general = isGeneral(seat);
+  const chamber = seat.office === "state_senate" || seat.office === "state_house";
+  // A special or runoff: the special-elections list, keyed by the day that decided it.
+  const list = chamber && seat.kind !== "regular"
+    ? [{ titles: [specialsPageTitle(year)], mode: "special", key: specialKey(seat.state, seat.office, seat.district, seat.election_date) }] : [];
+  if (chamber && !general) return list;
   const file = OFFICIAL[seat.state];
   const special = file?.specials && seat.kind === "special" ? "-special" : "";
-  const official = file?.offices.includes(seat.office)
-    ? [{ titles: [seat.state], mode: "official", key: `${seat.office}-${(seat.district ?? "").toLowerCase()}${special}`, source: file.source }] : [];
-  if (seat.office === "state_senate" || seat.office === "state_house") {
-    return [...official, { titles: wikiTitles(CYCLE, STATE_NAMES[seat.state], seat.office), mode: "district", key: normalizeDistrict(seat.district) ?? districtKey(seat.district) }];
+  const official = general && year % 2 === 0 && file?.offices.includes(seat.office)
+    ? [{ titles: [seat.state, seat.election_date], mode: "official", key: `${seat.office}-${(seat.district ?? "").toLowerCase()}${special}`, source: file.source }] : [];
+  if (chamber) {
+    return [...official, { titles: wikiTitles(year, STATE_NAMES[seat.state], seat.office), mode: "district", key: normalizeDistrict(seat.district) ?? districtKey(seat.district) }, ...list];
   }
-  if (seat.office === "us_house") return [...official, { titles: [`${CYCLE} United States House of Representatives elections`], mode: "state-district", key: `${seat.state}-${seat.district}` }];
+  if (seat.office === "us_house") return [...official, { titles: [`${year} United States House of Representatives elections`], mode: "state-district", key: `${seat.state}-${seat.district}` }];
   const out = [...official];
-  if (seat.office === "us_senate" && seat.kind === "special") out.push({ titles: [`${CYCLE} United States Senate special election in ${STATE_NAMES[seat.state]}`], mode: "infobox", key: seat.state });
-  if (STATE_RACE_PAGE[seat.office]) out.push({ titles: [STATE_RACE_PAGE[seat.office](STATE_NAMES[seat.state])], mode: "infobox", key: seat.state });
-  if (STATEWIDE_PAGE[seat.office]) out.push({ titles: [`${CYCLE} ${STATEWIDE_PAGE[seat.office]}`], mode: "state", key: seat.state });
+  if (seat.office === "us_senate" && seat.kind === "special") out.push({ titles: [`${year} United States Senate special election in ${STATE_NAMES[seat.state]}`], mode: "infobox", key: seat.state });
+  if (STATE_RACE_PAGE[seat.office]) out.push({ titles: [STATE_RACE_PAGE[seat.office](year, STATE_NAMES[seat.state])], mode: "infobox", key: seat.state });
+  if (STATEWIDE_PAGE[seat.office]) out.push({ titles: [`${year} ${STATEWIDE_PAGE[seat.office]}`], mode: "state", key: seat.state });
   return out;
 }
 
 /** Who won the chamber's other districts in this state: an incumbent found here moved, not left. */
 function otherWinners(map, w, seat) {
-  if (w.mode === "infobox" || w.mode === "state") return [];
+  if (w.mode === "infobox" || w.mode === "state" || w.mode === "special") return [];
   const same = w.mode === "state-district" ? `${seat.state}-` : w.mode === "official" ? `${seat.office}-` : "";
   return [...map].filter(([k]) => k !== w.key && k.startsWith(same)).flatMap(([, rows]) => rows.flatMap((r) => r.winners));
 }
@@ -352,8 +374,8 @@ for (const r of respell) {
   if (error) failed++; else respelled++;
 }
 for (const e of errors) console.log(`  ✗ ${e}`);
-if (AUDIT) { console.log(`AUDIT ${CYCLE}: ${seats.length} called seats · still supported ${agree} · disagree ${disagree} · no reading now ${noResult} · no page ${noPage}`); process.exit(0); }
-const summary = `${DRY ? "DRY " : ""}${CYCLE}: ${seats.length - rechecked} open seats · first sightings ${sightings} · confirmed ${finalized} · changed between readings ${changed} · no result yet ${noResult} · no page ${noPage} · called seats re-read ${rechecked}, re-filed ${refiled}, respelled ${respelled}${held ? `, ${held} HELD` : ""} · failed ${failed}`;
+if (AUDIT) { console.log(`AUDIT ${elections.join("+")}: ${seats.length} called seats · still supported ${agree} · disagree ${disagree} · no reading now ${noResult} · no page ${noPage}`); process.exit(0); }
+const summary = `${DRY ? "DRY " : ""}${elections.join("+")}: ${seats.length - rechecked} open seats · first sightings ${sightings} · confirmed ${finalized} · changed between readings ${changed} · no result yet ${noResult} · no page ${noPage} · called seats re-read ${rechecked}, re-filed ${refiled}, respelled ${respelled}${held ? `, ${held} HELD` : ""} · failed ${failed}`;
 console.log(summary);
 await telemetry(failed || held ? "error" : sightings + finalized + changed + refiled + respelled ? "success" : "empty", summary, sightings + finalized + changed + refiled + respelled);
 if (failed) process.exit(1);

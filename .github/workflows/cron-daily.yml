@@ -619,17 +619,28 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/turnover-swap.mjs
-      # Who won each seat (Election Day + 1 to + 100). A reading lands only when
-      # a later day's reading names the same winner.
+      # A member the swap added without an address gets the one their
+      # chamber's own list or profile page prints, never a guessed one.
+      # Writes only empty emails; over 40 at once it holds for the owner.
+      - name: Newcomer emails (official profile pages)
+        continue-on-error: true
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/fill-newcomer-emails.mjs --apply
+      # Who won each seat: every election (general, odd-year, special, runoff)
+      # held in the last 100 days. A reading lands only when a later day's
+      # reading names the same winner.
       - name: Election results
         continue-on-error: true
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/ingest-election-results.mjs
-      # Which seats are on the next ballot (NCSL counts + Wikipedia district
-      # lists, cross-checked) and when each changes hands (term-start rules
-      # proven against openstates/people). Fills term_end_date from the SEAT,
+      # Which seats are on the next ballot, this year's and next (NCSL counts +
+      # Wikipedia district lists, cross-checked; odd-year chambers too), the
+      # special elections and runoffs Wikipedia lists, and when each seat
+      # changes hands (term-start rules proven against openstates/people). Fills term_end_date from the SEAT,
       # never from start + term length. Self-gates to every 3 days.
       - name: Seat watch (on the ballot + handover days)
         env:
