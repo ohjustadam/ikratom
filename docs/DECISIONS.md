@@ -393,6 +393,14 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 
 **Don't:** add a free color picker or arbitrary-emoji reactions without a moderation story. Don't render chat bodies through `dangerouslySetInnerHTML` (a test scans `src/modules/chat`). Don't keep the realtime channel open while the panel is closed: free Supabase allows 200 sockets.
 
+## 2FA step-up is caught once, under every action (2026-12-04)
+
+**Decision:** the browser wraps `window.fetch` once (`src/components/auth/mfa-action-interceptor.ts`). A server-action reply whose returned error starts with `MFA_REQUIRED_PREFIX` is held, the code pop-up opens, and on a good code the SAME request is sent again and its reply handed to the button; then the page refreshes. The pop-up checks the code at `POST /api/auth/mfa/step-up`, not a server action. "Remember this device" stays 30 days (owner, same day) and counts at the admin and leader gates, not only at sign-in.
+
+**Why:** the owner asked for an in-page pop-up "site wide" on 2026-05-16; six months later 3 of ~180 gated actions had it and the forum Approve button still said "Visit /login/mfa". Per-button wiring rots, so the fix sits under all of them. The verify can't be a server action because Next.js queues server actions one at a time: a verify sent while the refused action is held would wait forever. Replay is safe because a refusal returns at the gate, before anything changes; a reply that revalidated or redirected is never treated as a refusal. A remembered device that still demanded a code for every admin click was the reported bug, so trust now counts, but only while the person still has a verified factor (removing the last one forgets every remembered device).
+
+**Don't:** hand-wire `wasMfaRequired` + `requireMfa` in a component again (it would open the pop-up twice). Don't spell the prefix anywhere but `src/lib/mfa-error.ts` (a test scans `src/`). Don't make the step-up check a server action. Don't return a gate refusal AFTER a write, or the replay repeats the write.
+
 ## Patch notes are for members with 2-step sign-in (2026-12-04)
 
 **Decision:** `/whats-new` and every `/whats-new/<slug>` ("show our work") need a signed-in member who has cleared 2FA. A remembered device (30 days) and the one-hour code cookie count, the same as at sign-in. A member without a factor is asked to turn it on; one with a factor who hasn't entered it is asked for the code. Both pages are dynamic, check access before reading a note, and carry the same generic noindex metadata for every slug. The weekly note goes out once its features are live.

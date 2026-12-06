@@ -104,9 +104,9 @@ export function MfaChallengeForm({
           <span>
             <span className="font-medium text-zinc-200">Remember this device for 30 days</span>
             <span className="block mt-0.5 text-[11px] text-zinc-500">
-              Skip the code on routine sign-ins from this browser. Sensitive actions
-              (admin changes, password change, MFA settings) still require the code.
-              Manage trusted devices on /account/security.
+              No code on this browser until then, for sign-in and admin actions.
+              Changing your password or removing your authenticator still asks. Don&apos;t
+              tick this on a shared computer. Manage trusted devices on /account/security.
             </span>
           </span>
         </label>
