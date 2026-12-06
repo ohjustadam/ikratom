@@ -1,30 +1,33 @@
 import Link from "@/components/Link";
 import { listPatchNotes } from "@/lib/patch-notes";
 import { countsLine } from "@/lib/patch-note-items";
+import { member2faAccess } from "@/modules/auth/member-2fa-gate";
+import { Members2faOnly } from "@/components/auth/Members2faOnly";
 
+// Generic on purpose: metadata goes out even when the page is refused.
 export const metadata = {
-  alternates: { canonical: "/whats-new" },
-  title: "What's new — platform changelog",
-  description: "Daily updates on what we're building. Every feature, fix, and improvement, with links to the commits.",
+  title: "What's new",
+  robots: { index: false, follow: false },
 };
 
 /**
- * /whats-new — public changelog.
+ * /whats-new — "show our work": every patch note, for members with 2-step
+ * sign-in (owner, 2026-12-04). Signed-out visitors, members without 2FA and
+ * members who haven't entered their code see Members2faOnly instead.
  *
  * Reads src/lib/patch-notes.ts, which merges the markdown back-catalogue with
- * the `patch_notes` table (migration 0250).
+ * the `patch_notes` table (migration 0250), so publishing needs no deploy.
  *
- * ISR, not force-dynamic. Publishing still takes effect immediately, because
- * setPatchNoteStatus calls revalidatePath on this route — on-demand
- * revalidation gives the "no deploy needed" property without paying a database
- * render per request. That matters here: this page is public and crawlable,
- * and a dynamic public page is what the September 2026 egress incident was
- * made of. The 900s window is only the backstop for a change that arrives
- * without passing through the admin action.
+ * Dynamic, not ISR: the page differs per reader, and a cached copy would serve
+ * one reader's view to the next. It was ISR while it was public and crawlable
+ * (the September 2026 egress lesson); a refused request now costs one session
+ * check and no database read, and crawlers are refused too.
  */
-export const revalidate = 900;
+export const dynamic = "force-dynamic";
 
 export default async function WhatsNewIndex() {
+  const access = await member2faAccess();
+  if (access !== "ok") return <Members2faOnly access={access} path="/whats-new" />;
   const notes = await listPatchNotes();
 
   return (
@@ -33,10 +36,10 @@ export default async function WhatsNewIndex() {
         <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
           📰 What&apos;s new
         </p>
-        <h1 className="mt-2 text-4xl font-bold">Platform changelog</h1>
+        <h1 className="mt-2 text-4xl font-bold">Show our work</h1>
         <p className="mt-3 max-w-2xl text-sm text-zinc-400">
-          New features and fixes you can use. We post here when something changes
-          for you.
+          What we built, week by week: new features and fixes you can use. Every
+          note stays here, for members with 2-step sign-in.
         </p>
       </header>
 

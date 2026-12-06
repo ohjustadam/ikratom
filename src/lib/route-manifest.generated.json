@@ -70,6 +70,7 @@
     {"route":"/admin/library/new","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/library/new/manual","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/library/new/quick","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":true,"loginGated":false,"redirectOnly":false},
+    {"route":"/admin/link-box","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/local-rep-requests","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/locals","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/admin/locals/[id]/edit","dynamic":true,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
@@ -232,7 +233,7 @@
     {"route":"/topics/[topic]","dynamic":true,"forceDynamic":false,"revalidate":900,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/v/[id]","dynamic":true,"forceDynamic":false,"revalidate":86400,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/videos","dynamic":false,"forceDynamic":false,"revalidate":1800,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
-    {"route":"/whats-new","dynamic":false,"forceDynamic":false,"revalidate":900,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
-    {"route":"/whats-new/[slug]","dynamic":true,"forceDynamic":false,"revalidate":900,"usesSearchParams":false,"loginGated":false,"redirectOnly":false}
+    {"route":"/whats-new","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":true,"redirectOnly":false},
+    {"route":"/whats-new/[slug]","dynamic":true,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":true,"redirectOnly":false}
   ]
 }
