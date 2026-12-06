@@ -284,6 +284,21 @@ export function vacancyPlan(checks, members, openRows) {
 const alabama = (body) => `https://alison.legislature.state.al.us/graphql?query=${encodeURIComponent(
   `{legislativeMembers(where:{active:{eq:true},body:{eq:${body}}}){data{fullName district email}}}`)}`;
 
+/**
+ * North Dakota files each assembly under its own path ("70-2027"), and the new
+ * one takes office on December 1 of the election year. Its chamber lists come
+ * 16 to a page (2026-12-04: 94 House over 6 pages, 47 Senate over 3), and the
+ * one page that lists everyone mixes both chambers, which reads a member who
+ * moved from the House to the Senate as never having left.
+ */
+export function ndAssembly(day = new Date()) {
+  const y = day.getUTCFullYear();
+  const first = y % 2 ? y : day.getUTCMonth() === 11 ? y + 1 : y - 1;
+  return `${(first - 1887) / 2}-${first}`;
+}
+const northDakota = (chamber, pages) => Array.from({ length: pages }, (_, i) =>
+  `https://ndlegis.gov/assembly/${ndAssembly()}/regular/members/${chamber}${i ? `?page=${i}` : ""}`);
+
 /** Official member lists to try when the pages openstates/people cites are gone or built by JavaScript. */
 export const SEED_PAGES = {
   "AL-state_house": [alabama("House")],
@@ -296,6 +311,8 @@ export const SEED_PAGES = {
   // Indiana: the chamber site is built by JavaScript; each caucus lists its own members.
   "IN-state_house": ["https://www.indianahouserepublicans.com/index.php?src=directory&view=members&submenu=member_listing&srctype=members_lister&pos=0,100,100", "https://indianahousedemocrats.org/members"],
   "IN-state_senate": ["https://www.indianasenaterepublicans.com/senators", "https://www.indianasenatedemocrats.org/senators/"],
+  "ND-state_house": northDakota("house", 6),
+  "ND-state_senate": northDakota("senate", 3),
   "OK-state_house": ["https://www.okhouse.gov/representatives"],
 };
 

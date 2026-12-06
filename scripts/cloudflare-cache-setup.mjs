@@ -93,6 +93,8 @@ export const CACHEABLE_PATTERNS = [
   // Viewer-independent DB reads (service-role + unstable_cache), high crawl value
   'starts_with(http.request.uri.path, "/news/")',
   'starts_with(http.request.uri.path, "/topics")',
+  // /whats-new is members-with-2FA only since 2026-12-04: the anonymous render
+  // is the same "sign in" screen for everyone, and guard 1 bypasses members.
   'starts_with(http.request.uri.path, "/whats-new")',
   '(starts_with(http.request.uri.path, "/states/") and not ends_with(http.request.uri.path, "/briefing"))',
   '(starts_with(http.request.uri.path, "/meetings/") and not ends_with(http.request.uri.path, ".ics"))',

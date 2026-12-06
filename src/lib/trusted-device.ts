@@ -16,7 +16,10 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
  */
 
 export const TRUSTED_DEVICE_COOKIE = "td";
+/** How long "remember this device" lasts (owner, 2026-12-04: 30 days stays). */
 export const DEFAULT_TRUST_DAYS = 30;
+/** Ceiling a caller may ask for (unchanged from the original 90). */
+export const MAX_TRUST_DAYS = 90;
 const HMAC_ALG = "sha256";
 
 function getKey(): Buffer | null {

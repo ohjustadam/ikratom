@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateBill } from "@/modules/admin/bill-actions";
-import { MfaInlineModal } from "@/components/MfaInlineModal";
 
 type EditableBill = {
   id: string;
@@ -18,28 +17,20 @@ type EditableBill = {
   source_url: string;
 };
 
-function isMfaError(msg: string | null) {
-  return !!msg && /two-factor verification required/i.test(msg);
-}
-
 export function EditBillForm({ bill }: { bill: EditableBill }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [showMfa, setShowMfa] = useState(false);
-  const [pendingPatch, setPendingPatch] = useState<Partial<EditableBill> | null>(null);
 
   function fire(patch: Partial<EditableBill>) {
     setError(null);
     startTransition(async () => {
+      // A 2FA refusal opens the code pop-up and replays by itself
+      // (mfa-action-interceptor.ts).
       const r = await updateBill({ id: bill.id, ...patch });
       if ("error" in r) {
         setError(r.error ?? "Failed");
-        if (isMfaError(r.error ?? null)) {
-          setPendingPatch(patch);
-          setShowMfa(true);
-        }
         return;
       }
       setSavedAt(new Date().toLocaleTimeString());
@@ -61,15 +52,6 @@ export function EditBillForm({ bill }: { bill: EditableBill }) {
       last_action_at: String(fd.get("last_action_at") ?? bill.last_action_at),
       source_url: String(fd.get("source_url") ?? bill.source_url),
     });
-  }
-
-  function onMfaSuccess() {
-    setShowMfa(false);
-    if (pendingPatch) {
-      const patch = pendingPatch;
-      setPendingPatch(null);
-      fire(patch);
-    }
   }
 
   return (
@@ -178,7 +160,7 @@ export function EditBillForm({ bill }: { bill: EditableBill }) {
           />
         </Field>
 
-        {error && !isMfaError(error) && (
+        {error && (
           <div className="rounded-md border border-red-900/50 bg-red-950/30 p-3 text-sm text-red-300">
             {error}
           </div>
@@ -195,26 +177,8 @@ export function EditBillForm({ bill }: { bill: EditableBill }) {
           {savedAt && (
             <span className="text-xs text-emerald-400">✓ saved at {savedAt}</span>
           )}
-          {error && isMfaError(error) && (
-            <button
-              type="button"
-              onClick={() => setShowMfa(true)}
-              className="rounded-md border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-xs font-semibold text-amber-300 hover:border-amber-500"
-            >
-              🔐 Verify 2FA to continue →
-            </button>
-          )}
         </div>
       </form>
-
-      {showMfa && (
-        <MfaInlineModal
-          title="Verify 2FA to save"
-          subtitle="Editing bills is a sensitive admin action. Enter the 6-digit code from your authenticator app."
-          onClose={() => setShowMfa(false)}
-          onSuccess={onMfaSuccess}
-        />
-      )}
     </>
   );
 }
