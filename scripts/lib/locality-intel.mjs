@@ -35,6 +35,11 @@ export function legalStatusFrom(result) {
   return (result.pagesChecked ?? 0) >= 2 ? "no_local_law" : "uncertain";
 }
 
+/** True when an existing hand-read 'regulated' status must survive a sweep result. */
+export function keepsLegalStatus(current, incoming) {
+  return current === "regulated" && !["banned", "repealed", "regulated"].includes(incoming);
+}
+
 export function composeSourcesMd(sources) {
   return (sources ?? [])
     .map((s) => `- [${s.tier}] ${s.url}${s.what ? ` — ${s.what}` : ""}`)
@@ -118,6 +123,13 @@ export async function upsertLocalityIntel({ sb, state, locality: rawLocality, sc
 
   if (dry) return { ok: true, status: "dry", row };
   try {
+    // A 'regulated' status is read by hand from the ordinance (the sweep can't
+    // produce it). Only a ban or a repeal outranks it; a weaker result keeps
+    // the legal fields and refreshes the rest.
+    const { data: cur } = await sb.from("locality_intel").select("legal_status").eq("state", st).eq("locality", locality).maybeSingle();
+    if (keepsLegalStatus(cur?.legal_status, row.legal_status)) {
+      for (const k of ["legal_status", "legal_framework_md", "ordinance_citation", "ordinance_url", "sources_md"]) delete row[k];
+    }
     const { error } = await sb.from("locality_intel").upsert(row, { onConflict: "state,locality" });
     if (error) return { ok: false, error: error.message };
     return { ok: true, status: row.sweep_status };

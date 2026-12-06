@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   isRelevantSnippet, relevantSnippets, articleExcerpt, hasActionableEvidence, canAutoReject, canAutoApprove,
-  CAMPAIGN_PROMPT, INTEL_PROMPT, promptFor,
+  isThinTitle, CAMPAIGN_PROMPT, INTEL_PROMPT, promptFor,
 } from "../scripts/lib/moderation-gate.mjs";
 import { autoDecision } from "../src/modules/admin/queue-resolve-policy";
 import type { PlanItem } from "../src/modules/admin/queue-resolve-types";
@@ -58,6 +58,20 @@ describe("evidence", () => {
   it("an auto-approve needs the same evidence bar", () => {
     expect(canAutoApprove({ verdict: "approve", confidence: "high" }, { sourceText: CLARION, snippets: [] })).toBe(true);
     expect(canAutoApprove({ verdict: "approve", confidence: "high" }, { sourceText: "", snippets: [] })).toBe(false);
+  });
+});
+
+describe("thin titles go to a person", () => {
+  it("catches the link box's fallback title and bare few words", () => {
+    // 2026-11-29: this title + its LA tag found a Los Angeles story and was approved.
+    expect(isThinTitle("A link shared from msn.com")).toBe(true);
+    expect(isThinTitle("MSN")).toBe(true);
+    expect(isThinTitle("  ")).toBe(true);
+    expect(isThinTitle(null)).toBe(true);
+  });
+  it("leaves a real headline to the AI", () => {
+    expect(isThinTitle("Cause of death for Ole Miss students revealed in court")).toBe(false);
+    expect(isThinTitle("Kratom ban passes Senate")).toBe(false);
   });
 });
 
