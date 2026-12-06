@@ -438,6 +438,11 @@ export default async function AdminPage() {
             title="External communities"
             body="Manage the FB groups, subreddits, Discord servers, and podcasts shown on /communities."
           />
+          <AdminCard
+            href="/admin/videos"
+            title="Videos & podcasts"
+            body="Review videos members shared, pick Featured, fix topics, and follow kratom podcasts."
+          />
           {queues.inactiveDiscord === 0 && (
             <AdminCard
               href="/admin/discord-integrations"

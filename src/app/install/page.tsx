@@ -69,6 +69,7 @@ export default function InstallIndexPage() {
       <section className="mt-6 rounded-md border border-emerald-700/30 bg-emerald-950/10 p-4 text-sm">
         <p className="font-semibold text-emerald-300">Why install?</p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-300">
+          <li>Opens on one box: type to search iKratom or paste a link to share it, with the latest alerts right under it</li>
           <li>Push notifications for bills that affect you (BoP rulings, hearings, votes)</li>
           <li>One-tap call tracker for your reps</li>
           <li>Works offline — your saved bills + briefings still readable</li>
