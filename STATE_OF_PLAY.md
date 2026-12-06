@@ -397,6 +397,18 @@ not list yet. The same day the reader learned Pennsylvania's table
 (one candidate per row, a bare "Reelected"): 212 first readings, and the
 re-check caught PA Senate 36, called for James Malone off a stale box, which
 Tom Jones won.
+**2026-11-30: Idaho's, West Virginia's and North Dakota's own results files
+(#1232)** are read before Wikipedia, as Florida's and Minnesota's are: Idaho's
+results API, West Virginia's Clarity `sum.json` (its election id is set per
+cycle in `WV_CLARITY`) and North Dakota's results API. Only complete counts are
+read, and nothing under half a point. North Dakota's House elects two members
+per district. An unopposed race counts only where the file is the certified
+canvass (ID, ND). First readings that day: ID 69, ND 43, WV 38. WV's other 59
+seats already had a same-day Wikipedia reading, which the file agreed with.
+They confirm on 12-01, the day all three states seat their legislators. The
+North Dakota file called Senate 43 for Mary K Adams over Jeff Barta, whom
+Wikipedia had re-elected, so that seat is back in review. ND House 41 stays
+unread: second and third place are 0.3 points apart.
 **Statewide executives follow openstates/people, and each office's own
 website breaks ties (2026-11-28).** The roster still listed Dave Yost as Ohio
 AG after his June 2026 resignation, and every weekly sync put him back. The sync

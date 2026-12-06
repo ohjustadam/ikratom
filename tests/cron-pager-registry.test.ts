@@ -130,6 +130,23 @@ describe("cron pager registry ↔ writer integrity", () => {
       egress_gate: "tests/egress-gate-wiring.test.ts",
     };
 
+    // Jobs switched OFF with `if: false`: their silence is expected, so
+    // registering them pages for nothing (weekly_self_review did, 2026-11-28).
+    // Each entry proves its job is still off, so the day it is switched back
+    // on this test fails until the source is registered again.
+    const PAUSED: Record<string, { workflow: string; job: string }> = {
+      // Off since 2026-11-06 at the owner's request: its report would be public.
+      weekly_self_review: { workflow: "cron-weekly.yml", job: "weekly-self-review" },
+    };
+    for (const [source, { workflow, job }] of Object.entries(PAUSED)) {
+      const wf = readFileSync(join(".github", "workflows", workflow), "utf8");
+      const start = wf.indexOf(`\n  ${job}:`);
+      expect(start, `${workflow} has no job ${job}`).toBeGreaterThan(-1);
+      const next = wf.slice(start + 1).search(/\n {2}[a-z0-9_-]+:\s*\n/);
+      const block = next < 0 ? wf.slice(start) : wf.slice(start, start + 1 + next);
+      expect(block, `${job} is switched on again: register ${source} in cron-pager-registry.mjs`).toMatch(/\n\s+if:\s*false\b/);
+    }
+
     // PRECISION MATTERS MORE THAN REACH HERE. A first cut matched any `source:`
     // key and flagged 8 — six were false, because `election_dates.source`,
     // `bill_actions.source` and `legislators.portrait_source` are data-
@@ -167,7 +184,7 @@ describe("cron pager registry ↔ writer integrity", () => {
         for (const re of WRITE_PATTERNS) {
           for (const m of body.matchAll(re)) {
             writesFound++;
-            if (registered.has(m[1]) || CONDITIONAL_WRITERS[m[1]]) continue;
+            if (registered.has(m[1]) || CONDITIONAL_WRITERS[m[1]] || PAUSED[m[1]]) continue;
             if (!orphans.has(m[1])) orphans.set(m[1], new Set());
             orphans.get(m[1])!.add(`${f} → scripts/${s}`);
           }
