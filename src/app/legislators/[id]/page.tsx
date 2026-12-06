@@ -143,7 +143,7 @@ async function loadLegislatorPublic(id: string) {
         .limit(500),
       // The seat-turnover ledger (migration 0277): on the ballot, re-elected, or leaving on a date.
       sb.from("seat_elections").select("election_date, kind, status, handover_date, winner_name")
-        .eq("incumbent_id", id).neq("status", "cancelled").order("election_date", { ascending: false }).limit(1),
+        .eq("incumbent_id", id).neq("status", "cancelled").neq("kind", "vacancy").order("election_date", { ascending: false }).limit(1),
     ]), getLegislatorIntel(sb, leg as never)]);
     const seat = (seatRes.data?.[0] ?? null) as SeatElection | null;
     return {
