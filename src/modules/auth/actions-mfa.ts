@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { recordAdminAction } from "@/lib/audit";
 import { setMfaBypassCookie } from "./mfa-bypass";
+import { forgetTrustedDevicesFor } from "./trusted-device-server";
+import { MFA_REQUIRED_PREFIX } from "@/lib/mfa-error";
 
 /**
  * MFA — TOTP only (authenticator app: Google Authenticator, 1Password, etc.).
@@ -144,8 +146,22 @@ export async function unenrollMfa(factorId: string): Promise<VerifyResult> {
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not signed in." };
 
+  // Supabase only removes a verified factor from an aal2 session. Say so in
+  // the words that open the code pop-up, so it asks and then finishes this.
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+    return { error: `${MFA_REQUIRED_PREFIX} to remove an authenticator. Enter your 6-digit code when asked.` };
+  }
+
   const { error } = await supabase.auth.mfa.unenroll({ factorId });
   if (error) return { error: error.message };
+
+  // No verified factor left: remembered devices were vouched for by it, so
+  // they go too.
+  const { data: left } = await supabase.auth.mfa.listFactors();
+  if (!(left?.totp ?? []).some((f) => f.status === "verified")) {
+    await forgetTrustedDevicesFor(user.id);
+  }
 
   const { data: profile } = await supabase
     .from("profiles")

@@ -23,7 +23,8 @@ export type AdminCheck =
       aal: "aal1" | "aal2" | null;
       /** Highest AAL the user could reach. "aal2" iff they have a verified factor. */
       aalNext: "aal1" | "aal2" | null;
-      /** True if user redeemed a backup code in the last hour (cookie-based). */
+      /** True if this browser cleared 2FA without an aal2 session: a code in
+       *  the last hour or a remembered device (mfa-bypass.ts). */
       mfaBypass: boolean;
     }
   | { ok: false; reason: "not_signed_in" | "not_admin" | "missing_permission" };

@@ -29,7 +29,10 @@ export default function manifest(): MetadataRoute.Manifest {
     name: siteConfig.name,
     short_name: siteConfig.name,
     description: siteConfig.description,
-    start_url: "/dashboard?utm_source=pwa",
+    // The installed app opens on the one box (search or share a link) with the
+    // live feed under it (owner ask 2026-12-04). `id` above stays fixed, so
+    // existing installs keep their identity when this changes.
+    start_url: "/start?utm_source=pwa",
     scope: "/",
     display: "standalone",
     display_override: ["window-controls-overlay", "standalone", "minimal-ui", "browser"],

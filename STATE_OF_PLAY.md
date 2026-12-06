@@ -1061,6 +1061,16 @@ Traps found building it:
    on an ungated one), and admins and the owner with no 2FA factor are blocked
    (`ADMIN_MFA_ENFORCED` in `src/modules/admin/mfa.ts`, owner go 2026-11-25, live
    from the first production build after #1166). Leaders keep the grace rule.
+   **A refused action asks for the code on the page (2026-12-04).** Every
+   server action the 2FA gate refuses opens the code pop-up and is replayed once
+   the code is in (`src/components/auth/mfa-action-interceptor.ts`, installed by
+   `SignInProvider`); no button wires this itself. The refusal is any returned
+   error starting with `MFA_REQUIRED_PREFIX` (`src/lib/mfa-error.ts`, the only
+   file allowed to spell it). The pop-up's code check is
+   `POST /api/auth/mfa/step-up`, a route because server actions run one at a
+   time. "Remember this device" lasts 30 days and now also passes the admin and
+   leader gates (`hasMfaBypass`); password change and removing an authenticator
+   still ask, because Supabase itself requires aal2 for those.
 
 ## Where the forward plan is declared
 

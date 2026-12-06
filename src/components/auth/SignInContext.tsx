@@ -1,9 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { SignInModal } from "./SignInModal";
 import { MfaStepUpModal } from "./MfaStepUpModal";
+import { installMfaActionInterceptor } from "./mfa-action-interceptor";
 
 /**
  * SignInContext — global gate for in-page sign-in prompts.
@@ -48,8 +50,8 @@ type SignInContextValue = {
   /** Open the sign-in modal. Resolves to true on success, false on cancel. */
   requireSignIn: () => Promise<boolean>;
   /** Open the MFA step-up modal. Resolves to true on success, false on
-   *  cancel. After success, the server has set the 1-hour mfa_bypass
-   *  cookie — the caller can retry the original admin action immediately. */
+   *  cancel. Rarely needed by hand: every server action refused by a 2FA
+   *  gate opens it by itself and is replayed (mfa-action-interceptor.ts). */
   requireMfa: () => Promise<boolean>;
 };
 
@@ -64,6 +66,11 @@ export function useSignIn(): SignInContextValue {
 }
 
 export function SignInProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
   const [user, setUser] = useState<AuthUser>(null);
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
@@ -72,6 +79,8 @@ export function SignInProvider({ children }: { children: ReactNode }) {
   // when the user finishes the modal flow.
   const resolverRef = useRef<((ok: boolean) => void) | null>(null);
   const mfaResolverRef = useRef<((ok: boolean) => void) | null>(null);
+  // One pop-up answers every caller waiting at the same moment.
+  const mfaPendingRef = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     const sb = createClient();
@@ -121,11 +130,44 @@ export function SignInProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const requireMfa = useCallback(() => {
-    return new Promise<boolean>((resolve) => {
-      mfaResolverRef.current = resolve;
+    if (mfaPendingRef.current) return mfaPendingRef.current;
+    const p = new Promise<boolean>((resolve) => {
+      mfaResolverRef.current = (ok) => {
+        mfaPendingRef.current = null;
+        resolve(ok);
+      };
       setMfaOpen(true);
     });
+    mfaPendingRef.current = p;
+    return p;
   }, []);
+
+  // A two-factor account that signed in on an unremembered device gets the
+  // code pop-up next, right here. Closing it still leaves them signed in
+  // (aal1), exactly as skipping /login/mfa used to; any gated action asks
+  // again.
+  const onSignedInMaybeMfa = useCallback(
+    (opts?: { needsMfa?: boolean }) => {
+      if (!opts?.needsMfa) return onSignedIn();
+      setOpen(false);
+      void requireMfa().then(() => {
+        onSignedIn();
+        routerRef.current.refresh();
+      });
+    },
+    [onSignedIn, requireMfa],
+  );
+
+  // Every server action a 2FA gate refuses opens the pop-up and is replayed
+  // once the code is in; then the page re-renders with the verified session.
+  useEffect(
+    () =>
+      installMfaActionInterceptor({
+        stepUp: requireMfa,
+        afterVerified: () => routerRef.current.refresh(),
+      }),
+    [requireMfa],
+  );
 
   const onMfaVerified = useCallback(() => {
     setMfaOpen(false);
@@ -142,7 +184,7 @@ export function SignInProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ user, ready, requireSignIn, requireMfa }}>
       {children}
-      <SignInModal open={open} onClose={onClose} onSignedIn={onSignedIn} />
+      <SignInModal open={open} onClose={onClose} onSignedIn={onSignedInMaybeMfa} />
       <MfaStepUpModal open={mfaOpen} onClose={onMfaClose} onVerified={onMfaVerified} />
     </Ctx.Provider>
   );

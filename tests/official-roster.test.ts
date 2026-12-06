@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageTokens, indexTokens, nameOnPage, vouch, seatEvidence, emailFor, pastSession } from "../scripts/lib/official-roster.mjs";
+import { pageTokens, indexTokens, nameOnPage, vouch, seatEvidence, emailFor, pastSession, ndAssembly, SEED_PAGES } from "../scripts/lib/official-roster.mjs";
 
 const page = (html: string) => indexTokens(pageTokens(html));
 
@@ -81,5 +81,19 @@ describe("pastSession", () => {
     expect(pastSession("https://www.arkleg.state.ar.us/Legislators/List?ddBienniumSession=2023%2F2023R", 2026)).toBe(true);
     expect(pastSession("https://www.legis.iowa.gov/legislators/house", 2026)).toBe(false);
     expect(pastSession("https://example.gov/members?session=2025", 2026)).toBe(false);
+  });
+});
+
+describe("North Dakota seed", () => {
+  it("reads the assembly that took office on December 1", () => {
+    expect(ndAssembly(new Date("2026-11-30T12:00:00Z"))).toBe("69-2025");
+    expect(ndAssembly(new Date("2026-12-04T12:00:00Z"))).toBe("70-2027");
+    expect(ndAssembly(new Date("2027-06-01T12:00:00Z"))).toBe("70-2027");
+    expect(ndAssembly(new Date("2028-12-02T12:00:00Z"))).toBe("71-2029");
+  });
+  it("seeds every page of each chamber list", () => {
+    expect(SEED_PAGES["ND-state_house"]).toHaveLength(6);
+    expect(SEED_PAGES["ND-state_senate"]).toHaveLength(3);
+    expect(SEED_PAGES["ND-state_house"][1]).toMatch(/\/members\/house\?page=1$/);
   });
 });

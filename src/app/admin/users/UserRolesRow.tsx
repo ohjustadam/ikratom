@@ -8,8 +8,6 @@ import {
   setAccountLocked,
   generateTempPassword,
 } from "@/modules/admin/user-actions";
-import { useSignIn } from "@/components/auth/SignInContext";
-import { wasMfaRequired } from "@/lib/mfa-error";
 import type { RoleRefusal } from "@/modules/admin/user-actions";
 import { LeaderInvitePanel } from "./LeaderInvitePanel";
 
@@ -41,7 +39,6 @@ export function UserRolesRow({
   /** An open leader invite and what it still waits on (owner view only). */
   invite?: { line: string } | null;
 }) {
-  const { requireMfa } = useSignIn();
   const [isAdmin, setIsAdmin] = useState(user.is_admin);
   const [isLeader, setIsLeader] = useState(user.is_advocate_leader);
   const [isOwner, setIsOwner] = useState(user.is_owner);
@@ -68,23 +65,9 @@ export function UserRolesRow({
     setMsg(null);
     setRefusal(null);
     startTransition(async () => {
-      let result = await doSave();
-      // MFA step-up: open the in-page modal instead of redirecting.
-      // After successful verification, retry the same mutation. The
-      // server will see the 1-hour mfa_bypass cookie and treat the
-      // session as aal2.
-      if (!result.ok && wasMfaRequired(result.error)) {
-        const ok = await requireMfa();
-        if (!ok) {
-          setMsg("✗ Two-factor verification cancelled");
-          setIsAdmin(user.is_admin);
-          setIsLeader(user.is_advocate_leader);
-          setIsOwner(user.is_owner);
-          setTimeout(() => setMsg(null), 3000);
-          return;
-        }
-        result = await doSave();
-      }
+      // A 2FA refusal opens the code pop-up and replays by itself
+      // (mfa-action-interceptor.ts); a closed pop-up lands below as an error.
+      const result = await doSave();
       if (!result.ok && result.refusal) {
         // A refused leader promotion gets the full-width panel, not a line.
         setRefusal(result.refusal);
@@ -183,6 +166,9 @@ export function UserRolesRow({
           </span>
           <RoleBadge isOwner={isOwner} isAdmin={isAdmin} isLeader={isLeader} />
         </div>
+        {/* With a name on file the @username was nowhere on the row, so a
+            member known only by their handle couldn't be found (owner, 2026-12-04). */}
+        {user.full_name && user.username && <div className="text-xs text-zinc-400">@{user.username}</div>}
         {user.email && <div className="text-xs text-zinc-500">{user.email}</div>}
       </td>
       <td className="p-3 text-xs text-zinc-400">
