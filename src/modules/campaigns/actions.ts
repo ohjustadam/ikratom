@@ -11,7 +11,7 @@ import {
   markEmailIntegrationRevoked,
 } from "@/lib/email/user-send";
 import { renderTemplate, buildVars } from "./templates";
-import { RESEND_COOLDOWN_HOURS, coolingTargets, emailChangeTimes, type CooldownSend } from "./resend-cooldown";
+import { LOCKED_MESSAGE, lockedTargets } from "./resend-cooldown";
 import { withLetterFooter } from "./letter-extras";
 import { screenLetterFrom } from "./letter-blocks";
 import type { Legislator } from "@/lib/legislators";
@@ -46,29 +46,20 @@ async function getEmbedRef(): Promise<string | null> {
  * even if the email client send isn't 100% confirmable. The platform value
  * is in the activation, not the deliverability — that's the user's job.
  */
-// Spam prevention thresholds (the 7-day resend lock lives in ./resend-cooldown)
+// Spam prevention thresholds (the "already sent" lock lives in ./resend-cooldown)
 const DAILY_SEND_CAP = 100;           // total actions per user per 24h
 const PER_CAMPAIGN_DAILY_CAP = 1;      // max one send per campaign per user per day (prevents accidental re-sends)
 
 /**
- * Returns the legislator IDs the user has already contacted for this campaign
- * within the cooldown window — caller filters them out before sending.
+ * The legislator IDs this user can't write to again yet on this campaign
+ * (./resend-cooldown) — caller filters them out before sending.
  */
 async function getRecentlySentTargets(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   campaignId: string,
 ): Promise<Set<string>> {
-  const since = new Date(Date.now() - RESEND_COOLDOWN_HOURS * 3600 * 1000).toISOString();
-  const { data } = await supabase
-    .from("campaign_actions")
-    .select("legislator_id, sent_at")
-    .eq("user_id", userId)
-    .eq("campaign_id", campaignId)
-    .gte("sent_at", since);
-  const sends = (data ?? []) as CooldownSend[];
-  const changed = await emailChangeTimes(supabase, sends.map((s) => s.legislator_id ?? ""));
-  return coolingTargets(sends, changed);
+  return (await lockedTargets(supabase, userId, campaignId)).locked;
 }
 
 async function getDailyActionCount(
@@ -96,21 +87,10 @@ export async function getMyCampaignProgress(campaignId: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { sentLegislatorIds: [] as string[], lastSentAt: null as string | null };
 
-  const since = new Date(Date.now() - RESEND_COOLDOWN_HOURS * 3600 * 1000).toISOString();
-  const { data } = await supabase
-    .from("campaign_actions")
-    .select("legislator_id, sent_at")
-    .eq("user_id", user.id)
-    .eq("campaign_id", campaignId)
-    .gte("sent_at", since)
-    .order("sent_at", { ascending: false });
-
-  // An official whose email was fixed after the send is open again.
-  const sends = (data ?? []) as CooldownSend[];
-  const changed = await emailChangeTimes(supabase, sends.map((s) => s.legislator_id ?? ""));
-  const cooling = coolingTargets(sends, changed);
-  const lastSentAt = sends.find((s) => s.legislator_id && cooling.has(s.legislator_id))?.sent_at ?? null;
-  const sentLegislatorIds = Array.from(cooling);
+  // An official reopens after an email fix, a new round, 60 days, or a bill action.
+  const { locked, sends } = await lockedTargets(supabase, user.id, campaignId);
+  const lastSentAt = sends.find((s) => s.legislator_id && locked.has(s.legislator_id))?.sent_at ?? null;
+  const sentLegislatorIds = Array.from(locked);
   return { sentLegislatorIds, lastSentAt };
 }
 
@@ -202,7 +182,7 @@ export async function logCampaignAction(input: {
   const newTargets = scopedIds.filter((id) => !alreadySent.has(id));
 
   if (newTargets.length === 0) {
-    return { error: `Already sent this campaign to all selected legislators in the last ${Math.round(RESEND_COOLDOWN_HOURS / 24)} days.` };
+    return { error: LOCKED_MESSAGE };
   }
 
   // Atomic daily-cap reservation (TOCTOU-safe): reserve one unit per action via
@@ -304,9 +284,7 @@ export async function sendCampaignViaGmail(input: {
   const freshTargetIds = targetIds.filter((id) => !alreadySent.has(id));
 
   if (freshTargetIds.length === 0) {
-    return {
-      error: `You already sent this campaign to all selected legislators in the last ${Math.round(RESEND_COOLDOWN_HOURS / 24)} days. To prevent spam, we don't allow re-sending to the same officials in that window.`,
-    };
+    return { error: LOCKED_MESSAGE };
   }
 
   // Targets — only fresh ones

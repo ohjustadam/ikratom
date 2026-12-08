@@ -77,3 +77,31 @@ export function rewordUseAdmissions(text: string): string {
   }
   return out;
 }
+
+// ── "Before the ban" (PJ round 5, bug 7) ───────────────────────────────────
+//
+// Safe mode once told Personalize to write about "life before the ban", so
+// every letter said "I used kratom for four years before the ban", and PJ
+// deleted it every time. Plain past tense makes the point; naming the ban only
+// dates the writer's use against it. These phrases tie the WRITER's use to the
+// ban; a template's own lines about the ban stay (see dropBanTiming's `keep`).
+const BAN_REF = String.raw`(?:(?:the|our|my\s+state['’]s|this|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?['’]s)\s+(?:\w+\s+)?ban|(?:kratom|it)\s+was\s+(?:banned|outlawed|made\s+illegal)(?:\s+in\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)?|(?:the\s+state|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|they|lawmakers|the\s+legislature)\s+banned\s+(?:it|kratom))`;
+// State names need the capital, so the pattern is case-sensitive and the
+// first letter of each word is spelled both ways.
+const WHEN = String.raw`(?:[Rr]ight\s+|[Uu]p\s+)?(?:[Bb]efore|[Uu]ntil|[Tt]ill|[Pp]rior\s+to)`;
+// "…for four years before the ban." / "…, until kratom was banned in Louisiana."
+const TRAILING = new RegExp(String.raw`,?\s+${WHEN}\s+${BAN_REF}(?=\s*[.,;:!?)\n]|$)`, "g");
+// "Before the ban, I used kratom daily."
+const LEADING = new RegExp(String.raw`(^|[.!?]\s+|\n\s*)${WHEN}\s+${BAN_REF},\s*(\w)`, "g");
+
+/**
+ * The text with "before the ban" and its kin taken off the writer's own use,
+ * except where `keep` (the campaign's own wording) already says it.
+ */
+export function dropBanTiming(text: string, keep = ""): string {
+  const out = String(text ?? "");
+  const kept = (m: string) => keep.includes(m.trim().replace(/^[,.!?]\s*/, ""));
+  return out
+    .replace(LEADING, (m, lead: string, first: string) => (kept(m) ? m : `${lead}${first.toUpperCase()}`))
+    .replace(TRAILING, (m) => (kept(m) ? m : ""));
+}

@@ -38,19 +38,22 @@ describe("coolingTargets (resend lock after an email fix, PJ 11-13)", () => {
     ["same", null],
     ["fixed-before", "2026-11-12T05:59:59Z"],
   ]);
+  // A fixed "now": since round 5 a send stops locking after 60 days.
+  const NOW = Date.parse("2026-11-20T00:00:00Z");
+  const noRound = { roundStartedAt: null, billLastActionAt: null };
 
   it("opens an official whose email changed after the send", () => {
-    expect(coolingTargets(sends, changed).has("fixed")).toBe(false);
+    expect(coolingTargets(sends, changed, noRound, NOW).has("fixed")).toBe(false);
   });
 
   it("keeps the lock when nothing changed, or the send came after the fix", () => {
-    const c = coolingTargets(sends, changed);
+    const c = coolingTargets(sends, changed, noRound, NOW);
     expect(c.has("same")).toBe(true);
     expect(c.has("fixed-before")).toBe(true);
     expect(c.size).toBe(2);
   });
 
   it("an unknown official keeps the lock", () => {
-    expect(coolingTargets([{ legislator_id: "x", sent_at: "2026-11-11T20:00:00Z" }], new Map()).has("x")).toBe(true);
+    expect(coolingTargets([{ legislator_id: "x", sent_at: "2026-11-11T20:00:00Z" }], new Map(), noRound, NOW).has("x")).toBe(true);
   });
 });

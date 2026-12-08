@@ -72,6 +72,9 @@ export function EmailPresetsPanel({ initial }: { initial: EmailPreset[] }) {
                   </span>
                 )}
                 <span className="ml-auto flex gap-1.5">
+                  <CopyPresetButton text={p.signature ? `${p.body}
+
+${p.signature}` : p.body} />
                   {!p.is_default && (
                     <button
                       onClick={() => setDefault(p)}
@@ -182,5 +185,27 @@ export function EmailPresetsPanel({ initial }: { initial: EmailPreset[] }) {
         </button>
       )}
     </>
+  );
+}
+
+/** Copies a preset so the member can paste it into a letter's editor. */
+function CopyPresetButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          /* the text is on screen to copy by hand */
+        }
+      }}
+      className="rounded-md border border-zinc-700 px-2 py-0.5 text-[11px] hover:border-emerald-500"
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
   );
 }

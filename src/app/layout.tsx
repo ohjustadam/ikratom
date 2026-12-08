@@ -29,6 +29,7 @@ import { LeaderTourBanner } from "@/modules/dashboard/LeaderTourBanner";
 import { ChromeProvider } from "@/components/chrome/ChromeProvider";
 import { StateQuestionGate } from "@/components/chrome/StateQuestionGate";
 import { AttributionCapture } from "@/components/chrome/AttributionCapture";
+import { SetupRefresher } from "@/modules/onboarding/SetupRefresher";
 import { LeaderTourGate, MobileNavGate, LocaleSwitcherGate, PresenceHeartbeatGate, BuildStampGate, SendQueueDriverGate } from "@/components/chrome/ChromeGates";
 import "./globals.css";
 
@@ -156,6 +157,7 @@ export default function RootLayout({
             profile read in this layout, which forced every route dynamic. */}
         <LeaderTourGate />
         <StateQuestionGate />
+        <SetupRefresher />
 
         {/* Site-wide soft announcement (editable from /admin/content) — renders
             only when admin sets global.announcement content. */}

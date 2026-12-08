@@ -3,6 +3,7 @@ import { getCreatorContext } from "@/modules/admin/actions";
 import { canEditCampaign } from "@/modules/admin/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { CampaignForm } from "@/modules/admin/components/CampaignForm";
+import { NewRoundButton } from "@/modules/admin/components/NewRoundButton";
 import { listWavesForCampaign } from "@/modules/waves/actions-admin";
 
 import Link from "@/components/Link";
@@ -21,7 +22,7 @@ export default async function EditCampaignPage({
   const { data: campaignRaw } = await supabase
     .from("campaigns")
     .select(
-      "id, title, slug, blurb, body_md, state, target_roles, subject_template, body_template, active, is_standing, briefing, briefing_generated_at, created_by"
+      "id, title, slug, blurb, body_md, state, target_roles, subject_template, body_template, active, is_standing, briefing, briefing_generated_at, created_by, round_started_at"
     )
     .eq("id", id)
     .single();
@@ -80,6 +81,11 @@ export default async function EditCampaignPage({
       />
 
       <WaveHistoryPanel campaignId={campaign.id} />
+
+      <NewRoundButton
+        campaignId={campaign.id}
+        roundStartedAt={(campaign as { round_started_at?: string | null }).round_started_at ?? null}
+      />
 
       <CampaignForm initial={campaign} />
     </div>

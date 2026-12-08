@@ -16,7 +16,8 @@ export async function screenLetterFrom(
   letter: { subject: string; body: string },
 ): Promise<LetterScreen> {
   const screen = await screenMemberLetter(letter);
-  if (screen.block) await recordBlock(userId, screen.category);
+  // A wording fix (synthetics_as_kratom) is not a probe: only threats and ban asks are recorded.
+  if (screen.block && screen.category !== "synthetics_as_kratom") await recordBlock(userId, screen.category);
   return screen;
 }
 
