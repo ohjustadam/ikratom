@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { chunk, tallyKratomVotes, VOTE_ID_CHUNK } from "../src/lib/vote-tally";
+import { chunk, motionKind, tallyKratomVotes, voteDirection, VOTE_ID_CHUNK } from "../src/lib/vote-tally";
 
 /**
  * State HQ (2026-10-13): the officials directory read up to ~250 KB uncached on
@@ -26,18 +26,54 @@ describe("chunk", () => {
 });
 
 describe("tallyKratomVotes", () => {
-  const row = (legislator_id: string | null, vote_value: number, rel: string | null, asArray = false) => ({
+  const row = (legislator_id: string | null, vote_value: number, rel: string | null, asArray = false, motion = "Third Reading Final Passage") => ({
     legislator_id,
     vote_value,
-    bill_votes: asArray ? [{ bills: [{ kratom_relevance: rel }] }] : { bills: { kratom_relevance: rel } },
+    bill_votes: asArray ? [{ motion, bills: [{ kratom_relevance: rel }] }] : { motion, bills: { kratom_relevance: rel } },
   });
-  it("counts restricting votes: yes on anti, no on pro", () => {
+  it("counts votes on the bill: yes on anti or no on pro restricts, the reverse protects", () => {
     const t = tallyKratomVotes([row("a", 1, "anti"), row("a", 2, "pro", true), row("a", 1, "pro"), row("a", 2, "anti")]);
-    expect(t.a).toEqual({ total: 4, restrict: 2 });
+    expect(t.a).toEqual({ total: 4, restrict: 2, protect: 2 });
+  });
+  it("a yes on an amendment to a ban is not a vote to restrict (LA SB 154, Rep. Egan)", () => {
+    const t = tallyKratomVotes([
+      row("egan", 1, "anti", false, "AMENDMENT # 3496 BY EGAN, MOTION TO ADOPT"),
+      row("egan", 1, "anti", true, "hallstrom am# adopted"),
+      row("egan", 1, "anti", false, "(H) Appropriations--to table"),
+      row("egan", 4, "anti", false, "FINAL PASSAGE (#640)"),
+    ]);
+    expect(t.egan).toEqual({ total: 4, restrict: 0, protect: 0 });
   });
   it("skips rows without a legislator or a bill", () => {
     const t = tallyKratomVotes([row(null, 1, "anti"), { legislator_id: "b", vote_value: 1, bill_votes: null }]);
     expect(t).toEqual({});
+  });
+});
+
+describe("motionKind / voteDirection", () => {
+  it.each([
+    ["FINAL PASSAGE (#640)", "bill"],
+    ["Senate passed as amended", "bill"],
+    ["Do Pass Amended", "bill"],
+    ["Motion to concur in House amendments", "bill"],
+    ["Vote: Adoption of the resolution", "bill"],
+    ["AMENDMENT # 3496 BY EGAN, MOTION TO ADOPT", "amendment"],
+    ["hallstrom am# adopted", "amendment"],
+    ["CO-AUTHORS", "procedural"],
+    ["(H) Appropriations--to table", "procedural"],
+    ["", "unclear"],
+    [null, "unclear"],
+  ])("%s is a %s vote", (motion, kind) => {
+    expect(motionKind(motion)).toBe(kind);
+  });
+  it("only a vote on the bill has a direction; absences are missed", () => {
+    expect(voteDirection("FINAL PASSAGE", 1, "anti")).toBe("restrict");
+    expect(voteDirection("FINAL PASSAGE", 2, "anti")).toBe("protect");
+    expect(voteDirection("Third reading", 1, "pro")).toBe("protect");
+    expect(voteDirection("Third reading", 2, "pro")).toBe("restrict");
+    expect(voteDirection("AMENDMENT # 3476 BY AMEDEE", 1, "anti")).toBe("none");
+    expect(voteDirection("FINAL PASSAGE", 1, "neutral")).toBe("none");
+    expect(voteDirection("FINAL PASSAGE", 4, "anti")).toBe("missed");
   });
 });
 
@@ -64,6 +100,6 @@ describe("wiring", () => {
 
   it("votes are fetched in chunks and cached", () => {
     expect(data).toMatch(/chunk\(officials\.map\(\(o\) => o\.id\), VOTE_ID_CHUNK\)/);
-    expect(data).toMatch(/publicSnapshot\("state-officials", "v1", state, 6 \* 3600,/);
+    expect(data).toMatch(/publicSnapshot\("state-officials", "v2", state, 6 \* 3600,/);
   });
 });
