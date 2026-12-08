@@ -14,7 +14,7 @@ import { etYmd, type CalendarEvent, type CalendarSnapshot, type MkHrefOpts } fro
 
 const SITE = process.env.NEXT_PUBLIC_APP_URL || "https://www.ikratom.org";
 const KINDS = ["election", "townhall", "municipal", "alert", "bill_action",
-  "bill_effective", "bill_sunset", "local_vote", "state_session", "live"] as const;
+  "bill_effective", "bill_sunset", "local_vote", "vote_watch", "state_session", "live"] as const;
 
 /**
  * Everything about /calendar that varies per viewer or per URL.
@@ -50,6 +50,9 @@ export function CalendarView({ snapshot, renderedAtIso }: {
   const view: "list" | "month" = sp.get("view") === "month" ? "month" : "list";
   const monthParam = sp.get("month") ?? "";
   const dayParam = sp.get("day") ?? "";
+  // The list opens on today; past events sit behind a toggle (PJ round 5 bug
+  // 8: it opened on events 180 days old).
+  const showPast = view === "list" && sp.get("past") === "1";
 
   // Geofence elections to the viewer's state: an explicit ?state= wins, else
   // the signed-in user's profile state (from the chrome read). National-scope
@@ -93,6 +96,7 @@ export function CalendarView({ snapshot, renderedAtIso }: {
     /^\d{4}-\d{2}-\d{2}$/.test(dayParam) && dayParam.startsWith(displayMonth) ? dayParam :
     todayYmd.startsWith(displayMonth) ? todayYmd : `${displayMonth}-01`;
   const monthBuckets = new Map([...groups].filter(([k]) => k.startsWith(displayMonth)));
+  const pastCount = filtered.filter((e) => etYmd(e.date) < todayYmd).length;
 
   const stateOptions = [...new Set(events.map((e) => e.state).filter(Boolean) as string[])].sort();
   const counts = Object.fromEntries(
@@ -117,11 +121,13 @@ export function CalendarView({ snapshot, renderedAtIso }: {
     const k = o.kind !== undefined ? o.kind : kindFilter;
     const mo = o.month !== undefined ? o.month : (v === "month" ? displayMonth : null);
     const dy = o.day !== undefined ? o.day : null;
+    const pa = o.past !== undefined ? o.past : showPast;
     if (st) p.set("state", st);
     if (k) p.set("kind", k);
     if (v) p.set("view", v);
     if (mo) p.set("month", mo);
     if (dy) p.set("day", dy);
+    if (pa && !v) p.set("past", "1");
     return `/calendar${p.toString() ? `?${p}` : ""}`;
   };
 
@@ -164,6 +170,8 @@ export function CalendarView({ snapshot, renderedAtIso }: {
         stateFilter={stateFilter}
         displayMonth={displayMonth}
         totalCount={events.length}
+        pastCount={pastCount}
+        showPast={showPast}
         counts={counts}
         stateOptions={stateOptions}
         mkHref={mkHref}
@@ -178,7 +186,13 @@ export function CalendarView({ snapshot, renderedAtIso }: {
           mkHref={mkHref}
         />
       ) : (
-        <EventList groups={groups} todayYmd={todayYmd} hasFilters={!!(stateFilter || kindFilter)} />
+        <EventList
+          groups={groups}
+          todayYmd={todayYmd}
+          hasFilters={!!(stateFilter || kindFilter)}
+          showPast={showPast}
+          pastToggleHref={mkHref({ past: !showPast })}
+        />
       )}
     </>
   );

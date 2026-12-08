@@ -19,6 +19,7 @@ export type EventKind =
   | "bill_effective"
   | "bill_sunset"
   | "local_vote"
+  | "vote_watch"
   | "live";
 
 export type CalendarEvent = {
@@ -28,6 +29,8 @@ export type CalendarEvent = {
   allDay?: boolean;
   scope?: string | null;
   title: string;
+  /** A few words for a month-grid cell on a phone; falls back to title. */
+  short?: string | null;
   body?: string | null;
   state: string | null;
   locality?: string | null;
@@ -53,6 +56,7 @@ export const KIND_BADGE: Record<string, { emoji: string; label: string; cls: str
   bill_sunset: { emoji: "⏳", label: "Expires", cls: "bg-orange-950/30 text-orange-300 border-orange-700/40" },
   live: { emoji: "🔴", label: "Live stream", cls: "bg-red-950/30 text-red-300 border-red-700/40" },
   local_vote: { emoji: "🗳️", label: "Local vote", cls: "bg-cyan-950/30 text-cyan-300 border-cyan-700/40" },
+  vote_watch: { emoji: "🔔", label: "Vote coming", cls: "bg-fuchsia-950/30 text-fuchsia-300 border-fuchsia-700/40" },
 };
 
 // Eastern calendar day for an instant (NOT UTC). A 9pm-ET event must land on the
@@ -65,6 +69,8 @@ export type MkHrefOpts = {
   state?: string | null;
   month?: string | null;
   day?: string | null;
+  /** List view: include past events (they sit behind a toggle). */
+  past?: boolean | null;
 };
 export type MkHref = (o?: MkHrefOpts) => string;
 
@@ -164,6 +170,21 @@ export type LocalVoteRow = {
   policy_alert_id: string | null;
 };
 
+/** A place where a local kratom vote is pending, with its expected date (0341). */
+export type VoteWatchRow = {
+  id: string;
+  state: string;
+  place: string;
+  body_name: string | null;
+  stage: string | null;
+  next_vote_date: string; // YYYY-MM-DD
+  date_quote: string | null;
+  meeting_id: string | null;
+  first_alert_id: string | null;
+  last_alert_id: string | null;
+  source_url: string | null;
+};
+
 /** Upcoming YouTube live stream / premiere from a mirrored channel (/videos, mig 0260). */
 export type LiveRow = {
   video_id: string;
@@ -183,4 +204,6 @@ export type CalendarSnapshot = {
   billsSunset: BillDateRow[];
   localVotes: LocalVoteRow[];
   lives: LiveRow[];
+  /** Optional so a snapshot cached before this field existed still renders. */
+  voteWatches?: VoteWatchRow[];
 };
