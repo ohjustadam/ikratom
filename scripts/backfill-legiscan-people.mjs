@@ -82,7 +82,8 @@ for (const [st, need] of needByState) {
     for (const s of sessions.slice(0, MAX_SESSIONS_PER_STATE)) {
       if ([...need].every((pid) => people.has(pid))) break;
       const sp = await client.call("getSessionPeople", { id: s.session_id });
-      for (const p of sp.sessionpeople?.people ?? []) if (!people.has(p.people_id)) people.set(p.people_id, { ...p, state: st });
+      // Newest session first, so the first sighting is the last session they sat in.
+      for (const p of sp.sessionpeople?.people ?? []) if (!people.has(p.people_id)) people.set(p.people_id, { ...p, state: st, last_year: s.year_end ?? null });
     }
   } catch (e) {
     console.log(`  ⚠ ${st}: ${e.message.slice(0, 120)}`);
@@ -93,7 +94,7 @@ console.log(`LegiScan people: ${pidStates.size} ids in votes, ${people.size} nam
 
 // ── Our legislators, by state ──
 const states = [...new Set([...needByState.keys(), ...votes.map((v) => billState.get(v.bill_id))].filter(Boolean))];
-const legs = await pageAll("legislators", "id,full_name,district,role,state,legiscan_people_id",
+const legs = await pageAll("legislators", "id,full_name,district,role,state,legiscan_people_id,term_start_date",
   (q) => q.in("role", ["state_house", "state_senate"]).in("state", states));
 const legsByState = new Map();
 for (const l of legs) legsByState.set(l.state, [...(legsByState.get(l.state) ?? []), l]);

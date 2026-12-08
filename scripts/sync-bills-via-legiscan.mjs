@@ -42,6 +42,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { terminalStatusFromAction } from "./lib/bill-status.mjs";
 import { sessionMismatch } from "./lib/bill-session.mjs";
+import { billNumberKey } from "./lib/bill-number.mjs";
 import {
   createLegiscanClient, legiscanCallsThisMonth, remainingFor, changeHashesFromMasterList, planBill,
 } from "./lib/legiscan-budget.mjs";
@@ -180,7 +181,8 @@ async function sessionPeople(sessionId) {
     let map = new Map();
     try {
       const sp = await legiscanFetch("getSessionPeople", { id: sessionId });
-      map = new Map((sp.sessionpeople?.people ?? []).map((p) => [p.people_id, p]));
+      const yearEnd = sp.sessionpeople?.session?.year_end ?? null;
+      map = new Map((sp.sessionpeople?.people ?? []).map((p) => [p.people_id, { ...p, last_year: yearEnd }]));
     } catch (e) {
       console.log(`    ⚠ getSessionPeople ${sessionId} failed: ${e.message?.slice(0, 120)}`);
     }
@@ -193,7 +195,7 @@ const stateLegislatorsCache = new Map();
 async function stateLegislators(state) {
   if (!stateLegislatorsCache.has(state)) {
     const { data, error } = await sb.from("legislators")
-      .select("id, full_name, district, role, legiscan_people_id")
+      .select("id, full_name, district, role, legiscan_people_id, term_start_date")
       .eq("state", state).in("role", ["state_house", "state_senate"]);
     if (error) console.log(`    ⚠ legislators read failed: ${error.message?.slice(0, 120)}`);
     stateLegislatorsCache.set(state, data ?? []);
@@ -305,13 +307,45 @@ async function syncVotes(bill, detail) {
 
 /** LegiScan bill ids with this exact number in the state, any year, newest first. */
 async function searchAllYears(bill) {
-  const compact = bill.bill_number.replace(/\s+/g, "");
-  const data = await legiscanFetch("getSearch", { state: bill.state, query: compact, year: 1 });
+  // Compared in one form on both sides (lib/bill-number.mjs): "S.B. 58" and
+  // LegiScan's "SB58" are the same bill.
+  const key = billNumberKey(bill.bill_number);
+  const data = await legiscanFetch("getSearch", { state: bill.state, query: key, year: 1 });
   return Object.entries(data.searchresult ?? {})
-    .filter(([k, r]) => k !== "summary" && r.bill_number?.replace(/\s+/g, "") === compact)
+    .filter(([k, r]) => k !== "summary" && billNumberKey(r.bill_number) === key)
     .map(([, r]) => r)
     .sort((a, b) => String(b.last_action_date ?? "").localeCompare(String(a.last_action_date ?? "")))
     .map((r) => r.bill_id);
+}
+
+/**
+ * LegiScan ids for this bill's number in the sessions its own session label
+ * fits, read from each session's master list (one call per session, cached
+ * for the run). LegiScan's keyword search misses old bills by number (MS HB
+ * 1077, VA HB 1069 and FL SB 136 all came back empty, 2026-12-08); the master
+ * list is the session's own index of every bill in it.
+ */
+const masterListBySession = new Map();
+async function idsFromMasterLists(bill) {
+  const rows = sessionsByState.get(bill.state) ?? [];
+  const fits = rows
+    .filter((r) => r.legiscan_session_id && !sessionMismatch(bill.session_id, r, rows))
+    .sort((a, b) => Number(a.special ?? 0) - Number(b.special ?? 0))
+    .slice(0, 3);
+  if (fits.length === rows.length && rows.length > 3) return []; // the label told us nothing
+  const key = billNumberKey(bill.bill_number);
+  const ids = [];
+  for (const s of fits) {
+    if (!masterListBySession.has(s.legiscan_session_id)) {
+      const ml = (await legiscanFetch("getMasterList", { id: s.legiscan_session_id })).masterlist ?? {};
+      const byKey = new Map();
+      for (const [k, r] of Object.entries(ml)) if (k !== "session" && r?.number) byKey.set(billNumberKey(r.number), r.bill_id);
+      masterListBySession.set(s.legiscan_session_id, byKey);
+    }
+    const hit = masterListBySession.get(s.legiscan_session_id).get(key);
+    if (hit) ids.push(hit);
+  }
+  return ids;
 }
 
 /**
@@ -322,11 +356,10 @@ async function searchAllYears(bill) {
 async function backfillVotes(bill) {
   console.log(`\n=== votes: ${bill.state} ${bill.bill_number} (${bill.id.slice(0, 8)}) ===`);
   try {
-    // A finished bill is often from an old session, and a plain search finds
-    // only the current one, so search every year and let the session guard
-    // pick the copy that is this bill. A stored id is tried first.
-    // The stored id alone first: it saves the search call on most bills, and
-    // the search runs only when that copy is from another session.
+    // A finished bill is often from an old session. Tried in order: the
+    // stored id; the number on the master list of each session the bill's
+    // label fits; LegiScan's search across every year. The session guard
+    // picks the copy that is this bill.
     let detail = null;
     let id = null;
     const tried = new Set();
@@ -339,6 +372,7 @@ async function backfillVotes(bill) {
       }
     };
     if (bill.legiscan_bill_id) await tryIds([bill.legiscan_bill_id]);
+    if (!detail) await tryIds(await idsFromMasterLists(bill));
     if (!detail) {
       const ids = [...new Set(await searchAllYears(bill))].filter(Boolean).slice(0, 4);
       if (!ids.length && !tried.size) { console.log("  ⏭  LegiScan didn't find a match"); return "skip"; }
@@ -677,10 +711,13 @@ if (SPECIFIC) {
     const vs = byBill.get(b.id);
     return vs?.length && vs.every((r) => r.source === "openstates" || withMembers.has(r.id));
   };
-  // A bill already checked and found with no roll calls is not asked again
-  // for 30 days (legiscan_searched_at), so the weekly run stays small.
+  // A bill whose LegiScan copy was read and held no roll calls is not asked
+  // again for 30 days (legiscan_searched_at), so the weekly run stays small.
+  // A bill with no LegiScan id is always tried: the daily sync's search looks
+  // at the current session only, so its stamp says nothing about old bills.
   const recent = Date.now() - 30 * 86_400_000;
-  bills = (data ?? []).filter((b) => !whole(b) && !(b.legiscan_searched_at && Date.parse(b.legiscan_searched_at) > recent && !byBill.has(b.id)));
+  const checkedEmpty = (b) => b.legiscan_bill_id && !byBill.has(b.id) && b.legiscan_searched_at && Date.parse(b.legiscan_searched_at) > recent;
+  bills = (data ?? []).filter((b) => !whole(b) && !checkedEmpty(b));
 }
 
 if (bills.length === 0) { console.log("Nothing to sync."); await record("empty", "nothing to sync · legiscan_calls=0"); process.exit(0); }

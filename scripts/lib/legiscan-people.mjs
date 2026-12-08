@@ -102,13 +102,66 @@ export function matchPerson(person, candidates) {
   if (byName.length === 1) return byName[0].id;
 
   // Same last name in the same seat (a nickname, or a middle name used as the
-  // first). Two people never share both, so this stays a name match.
+  // first: Isaac "Zack" Grady). A successor can share both (OH House 71: Bill
+  // Dean, then Levi Dean), so a given name that does not fit is accepted only
+  // while nothing says the person left before this member's term began:
+  // `person.last_year` is the end year of the latest session they sat in.
   const last = person?.last_name ? normName(person.last_name).split(" ").pop() : lastName(personName(person));
   const district = districtDigits(person?.district);
   if (!last || !district) return null;
+  const leftBefore = (c) => {
+    const y = Number(person?.last_year ?? 0);
+    const start = Number(String(c.term_start_date ?? "").slice(0, 4));
+    return Boolean(y && start && y < start);
+  };
   const bySeat = (byName.length > 1 ? byName : pool)
-    .filter((c) => lastName(c.full_name) === last && districtDigits(c.district) === district);
+    .filter((c) => lastName(c.full_name) === last && districtDigits(c.district) === district)
+    .filter((c) => givenNameFits(person, c.full_name) || !leftBefore(c));
   return bySeat.length === 1 ? bySeat[0].id : null;
+}
+
+/**
+ * Whether our first name can be this LegiScan person's: their first, middle
+ * or nickname, or the same initial. A successor can hold the same seat with
+ * the same surname (OH House: Bill Dean, then Levi Dean, 2026-12-08), so a
+ * seat and surname alone are not one person.
+ */
+export function givenNameFits(person, fullName) {
+  const ours = normName(fullName).split(" ")[0] ?? "";
+  if (!ours) return false;
+  const theirs = [person?.first_name, person?.middle_name, person?.nickname]
+    .map((s) => normName(s ?? "").split(" ")[0] ?? "").filter(Boolean);
+  if (!theirs.length) return true; // LegiScan gave no given name to contradict ours
+  return theirs.some((t) => givenNamesMatch(t, ours));
+}
+
+// Standard English nicknames, both ways. LegiScan often stores the legal name
+// with no nickname (VA Sen. William "Bill" Stanley), and an initial check
+// cannot see William and Bill as one name.
+const NICKNAMES = {
+  william: "bill billy will willie liam", robert: "bob bobby rob robbie bert", richard: "dick rick rich ricky",
+  james: "jim jimmy jamie", john: "jack johnny", joseph: "joe joey", thomas: "tom tommy", charles: "chuck charlie chip",
+  edward: "ed eddie ted ned", elizabeth: "liz lisa beth betsy betty eliza", margaret: "maggie peggy meg",
+  katherine: "kate katie kathy", catherine: "cathy kate katie", anthony: "tony", michael: "mike mickey",
+  christopher: "chris", daniel: "dan danny", david: "dave", steven: "steve", stephen: "steve", gregory: "greg",
+  kenneth: "ken kenny", lawrence: "larry", patricia: "pat patty trish", rebecca: "becky becca", susan: "sue susie",
+  theodore: "ted teddy", timothy: "tim", donald: "don donnie bud", ronald: "ron ronnie", gerald: "jerry",
+  harold: "hal harry", henry: "hank harry", frederick: "fred", benjamin: "ben", samuel: "sam", alexander: "alex",
+  andrew: "andy drew", nicholas: "nick", matthew: "matt", jonathan: "jon", jeffrey: "jeff", douglas: "doug",
+  raymond: "ray", walter: "walt", albert: "al", alfred: "al", deborah: "deb debbie", jennifer: "jen jenny",
+  kimberly: "kim", victoria: "vicky tori", christine: "chris tina", cynthia: "cindy", jacqueline: "jackie",
+  pamela: "pam", sandra: "sandy", barbara: "barb", dorothy: "dot dottie", marcia: "cia", leonard: "len lenny",
+  phillip: "phil", philip: "phil", eugene: "gene", vincent: "vince", zachary: "zach", joshua: "josh",
+};
+const NICK_PAIRS = new Set();
+for (const [full, nicks] of Object.entries(NICKNAMES)) for (const n of nicks.split(" ")) { NICK_PAIRS.add(`${full}|${n}`); NICK_PAIRS.add(`${n}|${full}`); }
+
+/** Two given names that can be one person's: equal, same initial, or a standard nickname pair. */
+export function givenNamesMatch(a, b) {
+  const x = normName(a ?? "").split(" ")[0] ?? "";
+  const y = normName(b ?? "").split(" ")[0] ?? "";
+  if (!x || !y) return true;
+  return x === y || x[0] === y[0] || NICK_PAIRS.has(`${x}|${y}`);
 }
 
 /**
