@@ -11,6 +11,8 @@ import { moderateNewContent } from "@/lib/moderation";
 import { sellingIssue } from "@/lib/selling";
 import { recordAdminAction } from "@/lib/audit";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { imageStatusFor, parsePhotoIds } from "@/lib/forum-images";
+import { attachForumImages } from "./images";
 
 const VALID_TAGS = ["general", "legislation", "news", "event", "meetup", "market"] as const;
 
@@ -157,6 +159,15 @@ ${body ?? ""}`);
 
   if (error) return { error: error.message };
 
+  // Images (0349): accounts under three days old wait for a moderator.
+  await attachForumImages({
+    userId: user.id,
+    threadId: row.id,
+    postId: null,
+    photoIds: parsePhotoIds(formData.getAll("photo_ids")),
+    status: imageStatusFor(profile?.created_at, isPrivileged),
+  });
+
   // Fan out alerts to forum_subscriptions with mode='alerts' for the
   // thread's state and (optionally) community. mode='digest' is left
   // for the daily digest cron to pick up; mode='mute' is excluded.
@@ -296,7 +307,7 @@ export async function createPost(formData: FormData) {
     isPrivileged,
   });
 
-  const { error } = await supabase.from("forum_posts").insert({
+  const { data: inserted, error } = await supabase.from("forum_posts").insert({
     thread_id: threadId,
     parent_post_id: parentPostId,
     author_id: user.id,
@@ -305,9 +316,17 @@ export async function createPost(formData: FormData) {
     moderation_status: decision.status,
     flag_reason: decision.reason,
     auto_flag_signals: decision.signals,
-  });
+  }).select("id").single();
 
   if (error) return { error: error.message };
+  const imageStatus = imageStatusFor(profile?.created_at, isPrivileged);
+  const attached = await attachForumImages({
+    userId: user.id,
+    threadId,
+    postId: (inserted as { id: string } | null)?.id ?? null,
+    photoIds: parsePhotoIds(formData.getAll("photo_ids")),
+    status: imageStatus,
+  });
   revalidatePath(`/forum/${thread.state ?? "national"}/${threadId}`);
 
   // Tell the user what happened — the UI can show a clear "in review" banner
@@ -315,6 +334,7 @@ export async function createPost(formData: FormData) {
     ok: true,
     moderationStatus: decision.status,
     moderationReason: decision.reason,
+    imagesHeld: attached > 0 && imageStatus === "held",
   };
 }
 
@@ -695,9 +715,11 @@ export async function moderationQueueCount(): Promise<number> {
 
   const sr = createServiceRoleClient();
   const flagged = ["pending", "auto_flagged", "user_flagged"];
-  const [posts, threads] = await Promise.all([
+  const [posts, threads, images] = await Promise.all([
     sr.from("forum_posts").select("id", { count: "exact", head: true }).in("moderation_status", flagged),
     sr.from("forum_threads").select("id", { count: "exact", head: true }).in("moderation_status", flagged),
+    // Images held for a moderator (0349, accounts under three days old).
+    sr.from("forum_post_images").select("id", { count: "exact", head: true }).eq("status", "held"),
   ]);
-  return (posts.count ?? 0) + (threads.count ?? 0);
+  return (posts.count ?? 0) + (threads.count ?? 0) + (images.count ?? 0);
 }

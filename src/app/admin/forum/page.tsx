@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { ModerationActions } from "./ModerationActions";
 import { RecentEdits } from "./RecentEdits";
 import { StaleBillThreads } from "./StaleBillThreads";
+import { HeldImages } from "./HeldImages";
 import { BulkBar } from "./BulkBar";
 
 export const metadata = { title: "Forum moderation" };
@@ -164,6 +165,9 @@ export default async function ForumModerationPage() {
           <p className="mt-2">All caught up. New flags will appear here.</p>
         </div>
       )}
+
+      {/* Forum images from accounts under three days old (0349). */}
+      <HeldImages />
 
       {total > 0 && <BulkBar />}
 
