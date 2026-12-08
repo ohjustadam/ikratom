@@ -1,5 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
+import { readLegislatorRouteId, stateListHref } from "@/lib/legislator-route-id";
 import { cache } from "react";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { publicSnapshot } from "@/lib/public-snapshots";
@@ -67,7 +68,10 @@ const RELEVANCE_TAG: Record<string, { label: string; cls: string }> = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const { id: raw } = await params;
+  const route = readLegislatorRouteId(raw);
+  if (route.kind !== "id") return { title: "Legislator not found", robots: { index: false, follow: false } };
+  const id = route.id;
   // Reuse the page's cached snapshot instead of a second live query. This ran
   // uncached on EVERY request — missed in the 2026-08-30 caching pass, and part
   // of why that change only moved DB load 7%.
@@ -175,7 +179,13 @@ export default async function LegislatorDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const { id: raw } = await params;
+  // An old /legislators/LA link goes to the state's list; other junk is a
+  // not-found, never a crash (a non-uuid made Postgres throw, 2026-12-08).
+  const route = readLegislatorRouteId(raw);
+  if (route.kind === "state") redirect(stateListHref(route.state));
+  if (route.kind === "none") notFound();
+  const id = route.id;
 
   // Everything on this page is the PUBLIC view, served from the per-id cache
   // above. No cookie is read here — that is what keeps the route static.
