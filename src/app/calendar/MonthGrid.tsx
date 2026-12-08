@@ -49,7 +49,7 @@ export function MonthGrid({ displayMonth, todayYmd, selectedDay, buckets, mkHref
         {weeks.map((week, wi) => (
           <div key={wi} role="row" className="contents">
             {week.map((key, i) => {
-              if (!key) return <div key={`b${wi}-${i}`} role="gridcell" aria-hidden="true" className="min-h-[3.25rem] rounded bg-zinc-950/20 sm:min-h-[5.5rem]" />;
+              if (!key) return <div key={`b${wi}-${i}`} role="gridcell" aria-hidden="true" className="min-h-[4.75rem] rounded bg-zinc-950/20 sm:min-h-[5.5rem]" />;
               const d = Number(key.slice(-2));
               const evs = buckets.get(key) ?? [];
               const isToday = key === todayYmd;
@@ -60,7 +60,7 @@ export function MonthGrid({ displayMonth, todayYmd, selectedDay, buckets, mkHref
                   <Link
                     href={mkHref({ view: "month", month: displayMonth, day: key })}
                     aria-label={`${monthLabel} ${d}${isToday ? ", today" : ""}, ${evs.length} event${evs.length === 1 ? "" : "s"}`}
-                    className={`flex h-full min-h-[3.25rem] flex-col overflow-hidden rounded border p-1 text-left transition sm:min-h-[5.5rem] ${
+                    className={`flex h-full min-h-[4.75rem] flex-col overflow-hidden rounded border p-1 text-left transition sm:min-h-[5.5rem] ${
                       isSelected ? "border-emerald-400 bg-emerald-950/40 ring-1 ring-emerald-400"
                       : isToday ? "border-emerald-600/60 bg-emerald-950/15"
                       : "border-zinc-800 bg-zinc-950/40 hover:border-emerald-600/50"
@@ -76,11 +76,17 @@ export function MonthGrid({ displayMonth, todayYmd, selectedDay, buckets, mkHref
                       ))}
                       {evs.length > 3 && <span className="text-[9px] text-zinc-500">+{evs.length - 3} more</span>}
                     </span>
-                    {/* compact emoji dots on mobile */}
+                    {/* Phones get titles too, not just emoji dots (PJ round 5
+                        bug 8: "only after a tap"): the place or bill number,
+                        clamped to two short lines per event. */}
                     {evs.length > 0 && (
-                      <span className="mt-auto flex flex-wrap gap-0.5 sm:hidden" aria-hidden="true">
-                        {evs.slice(0, 4).map((e, j) => <span key={j} className="text-[9px]">{KIND_BADGE[e.kind].emoji}</span>)}
-                        {evs.length > 4 && <span className="text-[8px] text-zinc-500">+{evs.length - 4}</span>}
+                      <span className="mt-0.5 flex flex-col gap-0.5 sm:hidden" aria-hidden="true">
+                        {evs.slice(0, 2).map((e, j) => (
+                          <span key={j} className={`line-clamp-2 break-words rounded border px-0.5 text-[8px] leading-[1.15] ${KIND_BADGE[e.kind].cls}`}>
+                            {e.short ?? e.title}
+                          </span>
+                        ))}
+                        {evs.length > 2 && <span className="text-[8px] text-zinc-500">+{evs.length - 2}</span>}
                       </span>
                     )}
                   </Link>
