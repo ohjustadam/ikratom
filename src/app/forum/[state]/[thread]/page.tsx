@@ -9,6 +9,7 @@ import { forumRoleOf, type ForumRole, type ForumViewer } from "@/lib/forum-permi
 import { TAG_COLORS, TAG_LABELS, type ForumTag } from "@/modules/forum/types";
 import { isStaleBill } from "@/modules/forum/member-feed";
 import { ThreadView } from "./ThreadView";
+import { groupForumImages } from "@/lib/forum-images";
 
 export async function generateMetadata({
   params,
@@ -52,6 +53,15 @@ export default async function ThreadPage({
     .is("deleted_at", null)
     .neq("moderation_status", "removed")
     .order("created_at", { ascending: true });
+  // Images on the thread and its replies (0349). RLS returns active ones to
+  // everyone and held ones only to their author and admins.
+  const { data: imageRows } = await supabase
+    .from("forum_post_images")
+    .select("photo_id, post_id, position, status")
+    .eq("thread_id", threadId)
+    .neq("status", "removed")
+    .limit(300);
+  const images = groupForumImages((imageRows ?? []) as { photo_id: string; post_id: string | null; position: number; status: string }[]);
   const posts = postsRaw as unknown as Array<{
     id: string;
     thread_id: string;
@@ -258,6 +268,7 @@ export default async function ThreadPage({
         viewer={viewer}
         authorRoles={authorRoles}
         userReactions={userReactions}
+        images={images}
       />
     </div>
   );
