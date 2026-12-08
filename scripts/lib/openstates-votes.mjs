@@ -63,19 +63,54 @@ export function isStapled(rawVotes, memberRows) {
   return false;
 }
 
+/** OpenStates' own person id for a voter ("ocd-person/…"), when it sent one. */
+export function voterOcdId(m) {
+  const id = String(m?.voter?.id ?? m?.voter_id ?? "").trim();
+  return id.startsWith("ocd-person/") ? id : null;
+}
+
 /**
- * One member row per voter in the roll call's own vote list. `nameToId` maps
- * a voter_name to a legislator id; a name it cannot resolve is kept with a
- * null id, exactly as the sync writes it.
+ * Who a voter is, most certain first: OpenStates' person id against
+ * legislators.openstates_id (exact, and it still finds a member who has since
+ * left office), then the full name, then "Last, First" turned around, then a
+ * link the stored rows already held. Louisiana sends surnames only ("Egan"),
+ * so for it the person id is the only exact match there is.
+ *
+ *   byOcd    Map ocd-person id → legislator id
+ *   byName   Map lower-case full name → legislator id
+ *   kept     (name) → id | null, e.g. nameMapFromRows(storedRows)
+ *
+ * @param {{ byOcd?: Map<string, string>, byName?: Map<string, string>, kept?: (name: string) => string | null }} [opts]
+ * @returns {(name: string, m?: any) => string | null}
  */
-export function memberRowsFor(rawVotes, billVoteId, nameToId) {
+export function voterResolver({ byOcd = new Map(), byName = new Map(), kept = (_name) => null } = {}) {
+  return (name, m) => {
+    const ocd = voterOcdId(m);
+    if (ocd && byOcd.has(ocd)) return byOcd.get(ocd);
+    const lower = String(name ?? "").trim().toLowerCase();
+    if (byName.has(lower)) return byName.get(lower);
+    if (lower.includes(",")) {
+      const [last, first] = lower.split(",", 2).map((s) => s.trim());
+      const hit = byName.get(`${first} ${last}`);
+      if (hit) return hit;
+    }
+    return kept(name) ?? null;
+  };
+}
+
+/**
+ * One member row per voter in the roll call's own vote list. `resolve(name, m)`
+ * names the legislator (see voterResolver); a voter it cannot place is kept
+ * with a null id, exactly as the sync writes it.
+ */
+export function memberRowsFor(rawVotes, billVoteId, resolve) {
   const rows = [];
   for (const m of rawVotes ?? []) {
     const name = String(m?.voter_name ?? "").trim();
     if (!name) continue;
     rows.push({
       bill_vote_id: billVoteId,
-      legislator_id: nameToId(name) ?? null,
+      legislator_id: resolve(name, m) ?? null,
       legiscan_people_id: null,
       legislator_name: name.slice(0, 200),
       vote_text: String(m.option ?? "").slice(0, 30),

@@ -13,13 +13,16 @@
  *   1. gives it the synthetic id the fixed sync would compute (from its own
  *      stored vote, raw_json), so the next sync run updates it instead of
  *      adding a duplicate;
- *   2. where it is stapled (more member rows than voters, or one legislator
- *      counted twice), rebuilds its members from its own vote list. Identity
- *      comes from the names already stored (each name kept one id across the
- *      copies), then from the state's legislators by full name.
+ *   2. rebuilds its members from its own vote list when they are stapled
+ *      (more member rows than voters, or one legislator counted twice), when
+ *      it has none (they were stapled onto a sibling: LA SB 154's Senate
+ *      passage and both House amendment votes), or when matching by
+ *      OpenStates person id places more voters than the stored rows. Identity:
+ *      the person id, then the full name, then the name the stored rows
+ *      already linked (lib/openstates-votes.mjs voterResolver).
  *
- * The other votes that were stapled on come back when the sync re-runs for
- * those bills (it prints the --bill commands).
+ * Everything comes from the vote lists already stored, so no OpenStates call
+ * is spent (its 250/day was used up when this ran on 2026-12-08).
  *
  * Dry run by default. --apply writes a backup of every row it changes first.
  *
@@ -29,7 +32,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { synthesizeRollCallId, openStatesVoteKey, isStapled, memberRowsFor, nameMapFromRows } from "./lib/openstates-votes.mjs";
+import { synthesizeRollCallId, openStatesVoteKey, isStapled, memberRowsFor, nameMapFromRows, voterResolver } from "./lib/openstates-votes.mjs";
 
 const APPLY = process.argv.includes("--apply");
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
@@ -55,17 +58,23 @@ const members = votes.length === 0 ? [] : await pageAll(() => sb.from("bill_vote
 const byVote = new Map();
 for (const m of members) (byVote.get(m.bill_vote_id) ?? byVote.set(m.bill_vote_id, []).get(m.bill_vote_id)).push(m);
 
-// The state's legislators by full name, the sync's own fallback match.
+// The state's legislators the way the sync matches them: OpenStates person id
+// (former members included), then full name (members in office).
 const legsByState = new Map();
-async function stateNames(state) {
+async function stateLegs(state) {
   if (!legsByState.has(state)) {
-    const legs = await pageAll(() => sb.from("legislators").select("id, full_name").eq("state", state).in("level", ["state", "federal"]));
-    const m = new Map();
-    for (const l of legs) m.set(String(l.full_name ?? "").trim().toLowerCase(), l.id);
-    legsByState.set(state, m);
+    const legs = await pageAll(() => sb.from("legislators").select("id, full_name, active, openstates_id").eq("state", state).in("level", ["state", "federal"]).order("id"));
+    const byOcd = new Map();
+    const byName = new Map();
+    for (const l of legs) {
+      if (l.openstates_id) byOcd.set(l.openstates_id, l.id);
+      if (l.active) byName.set(String(l.full_name ?? "").trim().toLowerCase(), l.id);
+    }
+    legsByState.set(state, { byOcd, byName });
   }
   return legsByState.get(state);
 }
+const linkedCount = (rows) => rows.filter((r) => r.legislator_id).length;
 
 const keyed = new Map(); // bill_id|rcId → vote id, to refuse a key two rows would share
 const plan = [];
@@ -77,42 +86,44 @@ for (const v of votes) {
   const clash = keyed.get(k);
   if (!clash) keyed.set(k, v.id);
   const rows = byVote.get(v.id) ?? [];
-  const stapled = rawVotes.length > 0 && isStapled(rawVotes, rows);
   const setKey = v.legiscan_roll_call_id == null && rcId != null && !clash;
-  if (!stapled && !setKey) continue;
+  // Rebuild from the roll call's own vote list when its rows are stapled,
+  // when it has none (its members were stapled onto a sibling), or when the
+  // person-id match places more voters than the stored rows do.
   let rebuilt = null;
-  if (stapled) {
-    const fromRows = nameMapFromRows(rows);
-    const names = await stateNames(v.bills?.state);
-    rebuilt = memberRowsFor(rawVotes, v.id, (name) => {
-      const hit = fromRows(name);
-      if (hit) return hit;
-      const lower = name.toLowerCase();
-      if (names.has(lower)) return names.get(lower);
-      if (lower.includes(",")) {
-        const [last, first] = lower.split(",", 2).map((s) => s.trim());
-        return names.get(`${first} ${last}`) ?? null;
-      }
-      return null;
-    });
+  let why = "";
+  if (rawVotes.length > 0) {
+    const { byOcd, byName } = await stateLegs(v.bills?.state);
+    const candidate = memberRowsFor(rawVotes, v.id, voterResolver({ byOcd, byName, kept: nameMapFromRows(rows) }));
+    if (isStapled(rawVotes, rows)) why = "stapled";
+    else if (rows.length === 0) why = "empty";
+    else if (linkedCount(candidate) > linkedCount(rows)) why = "relinked";
+    if (why) rebuilt = candidate;
+  } else if (rows.length > 0) {
+    // No vote list of its own, yet it holds members: they can only be copies
+    // stapled on from its siblings (AZ HB 2415: 90 rows that are the 30 + 60
+    // of its two passage votes). They go; the siblings keep the real ones.
+    why = "orphaned copies";
+    rebuilt = [];
   }
+  if (!rebuilt && !setKey) continue;
   plan.push({ v, rcId, setKey, clash, rows, rebuilt });
   const label = `${v.bills?.state ?? "?"} ${v.bills?.bill_number ?? "?"} ${String(raw.motion_text ?? "").slice(0, 40)} (${raw.start_date ?? "?"})`;
-  console.log(`  ${v.id.slice(0, 8)} ${label}: ${setKey ? `id ${rcId}` : clash ? `id CLASHES with ${clash.slice(0, 8)}, left null` : "id ok"}${stapled ? ` · members ${rows.length} → ${rebuilt.length} (${rawVotes.length} voters)` : ""}`);
+  console.log(`  ${v.id.slice(0, 8)} ${label}: ${setKey ? `id ${rcId}` : clash ? `id CLASHES with ${clash.slice(0, 8)}, left null` : "id ok"}${rebuilt ? ` · ${why}: members ${rows.length} (${linkedCount(rows)} placed) → ${rebuilt.length} (${linkedCount(rebuilt)} placed)` : ""}`);
 }
 
-const stapledPlans = plan.filter((p) => p.rebuilt);
-console.log(`\n${plan.filter((p) => p.setKey).length} roll call(s) get their id, ${stapledPlans.length} get their members rebuilt.`);
+const rebuiltPlans = plan.filter((p) => p.rebuilt);
+console.log(`\n${plan.filter((p) => p.setKey).length} roll call(s) get their id, ${rebuiltPlans.length} get their members rebuilt.`);
 if (!APPLY) { console.log("Dry run: nothing written. Re-run with --apply."); process.exit(0); }
 if (plan.length === 0) process.exit(0);
 
 const dir = process.env.VOTE_BACKUP_DIR ?? "private/vote-backups";
 fs.mkdirSync(dir, { recursive: true });
-const backup = path.join(dir, `${new Date().toISOString().slice(0, 10)}-openstates-stapled.json`);
+const backup = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}-openstates-votes.json`);
 fs.writeFileSync(backup, JSON.stringify({
   at: new Date().toISOString(),
   votes: plan.map((p) => ({ id: p.v.id, legiscan_roll_call_id: p.v.legiscan_roll_call_id })),
-  members: stapledPlans.flatMap((p) => p.rows),
+  members: rebuiltPlans.flatMap((p) => p.rows),
 }, null, 1));
 console.log(`backup: ${backup}`);
 
@@ -120,8 +131,10 @@ for (const p of plan) {
   if (p.rebuilt) {
     const { error: dErr } = await sb.from("bill_vote_members").delete().eq("bill_vote_id", p.v.id).is("legiscan_people_id", null);
     if (dErr) throw new Error(`delete ${p.v.id}: ${dErr.message}`);
-    const { data: ins, error: iErr } = await sb.from("bill_vote_members").insert(p.rebuilt).select("id");
-    if (iErr || ins?.length !== p.rebuilt.length) throw new Error(`insert ${p.v.id}: ${iErr?.message ?? `${ins?.length} of ${p.rebuilt.length} rows`} (restore from ${backup})`);
+    if (p.rebuilt.length) {
+      const { data: ins, error: iErr } = await sb.from("bill_vote_members").insert(p.rebuilt).select("id");
+      if (iErr || ins?.length !== p.rebuilt.length) throw new Error(`insert ${p.v.id}: ${iErr?.message ?? `${ins?.length} of ${p.rebuilt.length} rows`} (restore from ${backup})`);
+    }
   }
   if (p.setKey) {
     const { data: up, error: uErr } = await sb.from("bill_votes").update({ legiscan_roll_call_id: p.rcId }).eq("id", p.v.id).select("id");
@@ -131,13 +144,9 @@ for (const p of plan) {
 
 // Prove it: no OpenStates roll call still counts a legislator twice.
 const after = await pageAll(() => sb.from("bill_vote_members").select("bill_vote_id, legislator_id")
-  .in("bill_vote_id", stapledPlans.map((p) => p.v.id)).not("legislator_id", "is", null));
+  .in("bill_vote_id", rebuiltPlans.map((p) => p.v.id)).not("legislator_id", "is", null).order("id"));
 const seen = new Set();
 let doubled = 0;
 for (const m of after) { const k = `${m.bill_vote_id}|${m.legislator_id}`; if (seen.has(k)) doubled++; seen.add(k); }
-console.log(`after: ${doubled} doubled legislator vote(s) left.`);
-if (stapledPlans.length) {
-  console.log("Restore the votes that were stapled on with:");
-  for (const id of new Set(stapledPlans.map((p) => p.v.bill_id))) console.log(`  node --env-file=.env.local scripts/sync-bill-votes-via-openstates.mjs --bill ${id} --force`);
-}
+console.log(`after: ${doubled} doubled legislator vote(s) left, ${after.length} placed member votes on the rebuilt roll calls.`);
 process.exit(doubled ? 1 : 0);
