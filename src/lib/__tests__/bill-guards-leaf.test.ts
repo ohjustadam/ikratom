@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calloutContradictsBriefing } from "../bill-guards";
+import { calloutContradictsBriefing, stripLeafBanClaims } from "../bill-guards";
 import { sortBillActions } from "../bill-actions-order";
 
 // NY S 8925A, verbatim from production on 2026-11-16.
@@ -29,6 +29,33 @@ describe("calloutContradictsBriefing", () => {
   it("catches 'leaving natural leaf kratom unaddressed' phrasing", () => {
     const briefing = "The bill's scope is limited to 7-OH-enriched products, leaving natural leaf kratom and other alkaloids unaddressed.";
     expect(calloutContradictsBriefing("It would outlaw traditional kratom sales statewide.", briefing)).toBe(true);
+  });
+});
+
+// ND campaign blurb and briefing, verbatim from production on 2026-12-08 (PJ round 5).
+const ND_BLURB = "North Dakota's kratom distribution ban is set to take effect following Governor Doug Armstrong's push for a special legislative session. The ban targets the sale and distribution of natural leaf kratom, though it does not explicitly address synthetic 7-OH-enri";
+const ND_BRIEFING = "North Dakota has moved toward a regulated approach: synthetic kratom products (including 7-OH derivatives) are banned, while natural leaf kratom remains legal for adults 21+ with age-restricted sales.";
+
+describe("stripLeafBanClaims (campaign text)", () => {
+  it("drops the ND blurb's leaf-ban sentence and keeps the rest (PJ 12-06)", () => {
+    expect(stripLeafBanClaims(ND_BLURB, [ND_BRIEFING])).toBe(
+      "North Dakota's kratom distribution ban is set to take effect following Governor Doug Armstrong's push for a special legislative session.",
+    );
+  });
+
+  it("keeps the text when no reference says leaf is spared", () => {
+    expect(stripLeafBanClaims(ND_BLURB, [null, "The bill adds kratom to Schedule I."])).toBe(ND_BLURB);
+    expect(stripLeafBanClaims(ND_BLURB, [])).toBe(ND_BLURB);
+  });
+
+  it("keeps a sentence saying leaf is NOT banned", () => {
+    const ok = "The law does not ban natural leaf kratom. It bans synthetic 7-OH.";
+    expect(stripLeafBanClaims(ok, [ND_BRIEFING])).toBe(ok);
+  });
+
+  it("uses any reference, and returns null when nothing is left", () => {
+    expect(stripLeafBanClaims("It would outlaw traditional kratom sales statewide.", [null, NY_BRIEFING])).toBeNull();
+    expect(stripLeafBanClaims(null, [ND_BRIEFING])).toBeNull();
   });
 });
 
