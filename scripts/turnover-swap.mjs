@@ -164,6 +164,32 @@ async function sameSeatRow(seat) {
     .eq("state", seat.state).eq("role", seat.office).eq("active", true).neq("id", seat.incumbent_id ?? "00000000-0000-0000-0000-000000000000");
   return (data ?? []).find((r) => dkey(r.district) === dkey(seat.district) && samePerson(seat.winner_name, r.full_name))?.id ?? null;
 }
+
+// A district that elects two (North Dakota's House, Vermont's) names both
+// winners on each of its rows, "A, B". Each outgoing member's row takes the
+// first winner who is not already sitting in the district and is not the
+// successor on another of its rows; one with no record yet is added. Before
+// 2026-12-08 these rows retired the member and waited for a record nobody
+// added (ND House 3, 7, 11, 41 and 43 stood empty).
+const taken = new Set(); // "ST|office|district|name": successors picked this run
+const takenKey = (seat, name) => `${seat.state}|${seat.office}|${dkey(seat.district)}|${name.toLowerCase()}`;
+async function pickWinner(seat) {
+  const [{ data: rows }, { data: active }] = await Promise.all([
+    sb.from("seat_elections").select("district, incumbent_id, winner_id").eq("state", seat.state).eq("office", seat.office).eq("election_date", seat.election_date),
+    sb.from("legislators").select("id, full_name, district").eq("state", seat.state).eq("role", seat.office).eq("active", true),
+  ]);
+  const mine = (rows ?? []).filter((r) => dkey(r.district) === dkey(seat.district));
+  const sitting = new Set(mine.map((r) => r.incumbent_id).filter(Boolean));
+  const successors = new Set(mine.map((r) => r.winner_id).filter(Boolean));
+  const here = (active ?? []).filter((r) => dkey(r.district) === dkey(seat.district) && r.id !== seat.incumbent_id);
+  for (const name of String(seat.winner_name).split(/,\s*/).filter(Boolean)) {
+    if (taken.has(takenKey(seat, name))) continue;
+    const row = here.find((r) => samePerson(name, r.full_name));
+    if (!row) return { name, id: null };
+    if (!sitting.has(row.id) && !successors.has(row.id)) return { name, id: row.id };
+  }
+  return null;
+}
 const plan = [];
 for (const seat of ready) {
   const c = confirm(seat);
@@ -186,15 +212,21 @@ if (plan.length > MAX_SWAPS) {
 }
 
 for (const { seat, c } of plan) {
-  let successor = null;
-  if (c.source === "official-roster") successor = seat.winner_id ?? await sameSeatRow(seat);
+  let successor = null, pick = null;
+  const several = String(seat.winner_name).includes(",");
+  if (c.source === "official-roster" && several) {
+    pick = seat.winner_id ? null : await pickWinner(seat);
+    successor = seat.winner_id ?? pick?.id ?? null;
+    if (pick) taken.add(takenKey(seat, pick.name));
+  } else if (c.source === "official-roster") successor = seat.winner_id ?? await sameSeatRow(seat);
   else {
     const col = c.openstates_id ? "openstates_id" : "bioguide_id";
     const { data: s } = await sb.from("legislators").select("id").eq(col, c.openstates_id ?? c.bioguide_id).eq("active", true).maybeSingle();
     successor = s?.id ?? null;
   }
-  const add = c.source === "official-roster" && !successor && !String(seat.winner_name).includes(",");
-  console.log(`  ⇄ ${seat.state} ${seat.office} ${seat.district}: ${seat.incumbent_name} → ${seat.winner_name} (${c.source}${successor ? "" : add ? ", adding their record" : ", successor row pending"})`);
+  const newName = several ? pick?.name : seat.winner_name;
+  const add = c.source === "official-roster" && !successor && Boolean(newName);
+  console.log(`  ⇄ ${seat.state} ${seat.office} ${seat.district}: ${seat.incumbent_name} → ${pick?.name ?? seat.winner_name} (${c.source}${successor ? "" : add ? ", adding their record" : ", successor row pending"})`);
   if (DRY) { successor || add ? swapped++ : retiredOnly++; if (add) added++; continue; }
 
   if (seat.incumbent_id) {
@@ -212,7 +244,7 @@ for (const { seat, c } of plan) {
     const { data: inc } = seat.incumbent_id ? await sb.from("legislators").select("district").eq("id", seat.incumbent_id).maybeSingle() : { data: null };
     const { data: row, error: e3 } = await sb.from("legislators").insert({
       state: seat.state, level: "state", role: seat.office, district: inc?.district ?? seat.district,
-      full_name: seat.winner_name, email: seat.winner_email ?? null, active: true,
+      full_name: newName, email: several ? null : seat.winner_email ?? null, active: true,
       term_start_date: seat.handover_date, last_synced_at: new Date().toISOString(),
       verified_sources_md: [
         `- Source: ${seat.winner_source_url ?? "the chamber's official member list"} (the chamber's own member list, ${today})`,
