@@ -28,7 +28,8 @@ export function ShareButtons({
   url: string;
   title: string;
   text: string;
-  target: ShareTarget;
+  /** What the share counts toward. Hub pages have none, so nothing is logged. */
+  target?: ShareTarget;
   compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
@@ -51,6 +52,7 @@ export function ShareButtons({
       platform === "sms" || platform === "threads" || platform === "copy_link"
         ? platform
         : "copy_link";
+    if (!target) return;
     startTransition(async () => {
       await recordShare({
         platform: trackedPlatform,
