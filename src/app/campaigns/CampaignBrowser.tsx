@@ -3,7 +3,8 @@
 import { useChromeMe } from "@/components/chrome/ChromeProvider";
 import { useMyCampaignHistory, SentBadge } from "./MySendHistory";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useSessionFilters } from "@/lib/session-filters";
 
 type Scope = "state" | "federal" | "municipal" | "county" | "unknown";
 type Stance = "anti" | "pro" | "neutral" | "unknown";
@@ -29,6 +30,25 @@ export type Campaign = {
 type ScopeFilter = "all" | "yours" | "federal" | "state" | "local";
 type StanceFilter = "all" | "anti" | "pro";
 type SortMode = "urgency" | "newest" | "actions";
+type MineFilter = "all" | "todo" | "done";
+
+type Filters = {
+  query: string;
+  scope: ScopeFilter;
+  stance: StanceFilter;
+  sort: SortMode;
+  statePicked: string;
+  mine: MineFilter;
+};
+const FILTER_DEFAULTS: Filters = {
+  query: "", scope: "all", stance: "all", sort: "urgency", statePicked: "", mine: "all",
+};
+const FILTER_ALLOWED = {
+  scope: ["all", "yours", "federal", "state", "local"],
+  stance: ["all", "anti", "pro"],
+  sort: ["urgency", "newest", "actions"],
+  mine: ["all", "todo", "done"],
+} as const;
 
 const SEV_RANK: Record<string, number> = { critical: 4, alert: 3, watch: 2, routine: 1 };
 
@@ -53,20 +73,25 @@ export function CampaignBrowser({
   const userState = me.state;
   const signedIn = !!me.userId;
   const emailConnected = me.emailConnected;
-  const [query, setQuery] = useState("");
+  // Every filter is kept for the tab's session, so opening a campaign and
+  // pressing Back returns to the same list; a new visit starts fresh (PJ,
+  // round 5 bug 1: "Not sent yet" reset every time).
   // Default to "All" so every campaign is visible to everyone regardless of
   // state (owner policy 2026-06-22); the urgency sort still floats the user's
   // own state to the top, and the "Your state" chip is one tap away.
-  const [scope, setScope] = useState<ScopeFilter>("all");
-  const [stance, setStance] = useState<StanceFilter>("all");
-  const [sort, setSort] = useState<SortMode>("urgency");
-  // State picker — independent of the scope chips. "" = no state filter.
-  // Lets a LA user view OK campaigns without flipping their saved profile state.
-  const [statePicked, setStatePicked] = useState<string>("");
+  // statePicked is independent of the scope chips ("" = no state filter), so
+  // a LA user can view OK campaigns without flipping their profile state.
+  const [f, setF] = useSessionFilters("ik:campaign-filters", FILTER_DEFAULTS, FILTER_ALLOWED);
+  const { query, scope, stance, sort, statePicked, mine } = f;
+  const setQuery = (v: string) => setF("query", v);
+  const setScope = (v: ScopeFilter) => setF("scope", v);
+  const setStance = (v: StanceFilter) => setF("stance", v);
+  const setSort = (v: SortMode) => setF("sort", v);
+  const setStatePicked = (v: string) => setF("statePicked", v);
+  const setMine = (v: MineFilter) => setF("mine", v);
   // The member's own record, so they can see what they have already sent
   // (Paul, 10-31: "i have to remember the ones ive done").
   const history = useMyCampaignHistory(signedIn);
-  const [mine, setMine] = useState<"all" | "todo" | "done">("all");
 
   // States that actually have at least one campaign — keeps the dropdown
   // honest about what's available rather than showing 50 dead options.
