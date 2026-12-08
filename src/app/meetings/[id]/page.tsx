@@ -9,6 +9,7 @@ import { EnablePushNudge } from "@/components/EnablePushNudge";
 import { RemindMeButton } from "@/components/RemindMeButton";
 import { WhoDecides } from "./WhoDecides";
 import { MeetingResult } from "./MeetingResult";
+import { SharePageButton } from "@/components/SharePageButton";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -314,6 +315,12 @@ export default async function MeetingDetailPage({ params }: Props) {
           <li>🎤 <strong>Sign up to give public comment</strong> if a comment window exists (linked above)</li>
           <li>📨 <strong>Share this page</strong> on social so more advocates show up to the next one</li>
         </ul>
+        <SharePageButton
+          className="mt-3"
+          path={`/meetings/${m.id}`}
+          title={`${m.locality ?? m.state} ${m.body_name ?? "meeting"}: kratom on the agenda`}
+          text="Watch, sign up to speak, or contact the officials who decide."
+        />
       </section>
 
       {/* Signup nudge — meeting pages convert well: visitor already
