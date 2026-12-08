@@ -12,6 +12,7 @@ import { StateOfficials } from "./StateOfficials";
 import { StateHQLocalReps } from "./StateHQLocalReps";
 import { VotesComing, type VoteWatchRow } from "./VotesComing";
 import { AudioReader } from "@/components/AudioReader";
+import { SharePageButton } from "@/components/SharePageButton";
 import { renderMarkdown, mdToPlainText } from "@/lib/markdown";
 import { STATE_NAMES } from "@/lib/state-names";
 import { publishedStance } from "@/lib/published-stance";
@@ -660,6 +661,12 @@ export default async function StatePage({ params }: Props) {
           municipal meetings, recent alerts, and the campaigns where you can
           take one-click action.
         </p>
+        <SharePageButton
+          className="mt-3"
+          path={`/states/${codeUpper}`}
+          title={`Kratom policy in ${stateName}`}
+          text={`Bills, hearings, local votes and one-click actions for ${stateName}, all in one place.`}
+        />
 
         {/* Answer-first canonical status (Mission Control). Hidden until the
             derivation has populated state_status for this state. */}
