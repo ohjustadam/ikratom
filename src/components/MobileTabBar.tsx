@@ -2,11 +2,14 @@
 
 import { usePathname } from "next/navigation";
 
+// Groups took News's place (PJ round 5 idea 2, owner call 2026-12-06). News
+// stays in the ticker, on Home and in the menu. /connect is the explainer for
+// groups and friends, so it lights the same tab.
 const TABS = [
   { href: "/", label: "Home", match: (p: string) => p === "/" },
   { href: "/campaigns", label: "Campaigns", match: (p: string) => p.startsWith("/campaigns") },
   { href: "/forum", label: "Forum", match: (p: string) => p.startsWith("/forum") },
-  { href: "/news", label: "News", match: (p: string) => p.startsWith("/news") },
+  { href: "/coalitions", label: "Groups", match: (p: string) => p.startsWith("/coalitions") || p.startsWith("/connect") },
   { href: "/messages", label: "Messages", match: (p: string) => p.startsWith("/messages") },
 ];
 
@@ -64,10 +67,10 @@ function Icon({ name, active }: { name: string; active: boolean }) {
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
         </svg>
       );
-    case "News":
+    case "Groups":
       return (
-        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke={stroke} strokeWidth="2">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2M9 7h6M9 11h6m-6 4h4" />
+        <svg className={cls} fill={active ? "currentColor" : "none"} viewBox="0 0 24 24" stroke={stroke} strokeWidth="2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H2v-2a4 4 0 014-4h3a4 4 0 014 4v2H9zm3-12a3 3 0 11-6 0 3 3 0 016 0zm7 1a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
         </svg>
       );
     case "Messages":
