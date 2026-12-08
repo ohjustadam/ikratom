@@ -92,7 +92,7 @@ export const CATEGORIES: Category[] = [
     href: "/community",
     tagline: "Who else is here — advocates, coalitions, and real stories.",
     items: [
-      { href: "/coalitions", label: "🤝 Coalitions", description: "Multi-advocate teams with invite codes. Private by default — coordinate around a state or bill." },
+      { href: "/coalitions", label: "👥 Groups", description: "Local and state groups with their own chat, events and a weekly action. Find one or start one." },
       { href: "/forum", label: "Forum", description: "State-by-state advocate discussion + topic groups (vets, shop owners, caregivers)." },
       { href: "/communities", label: "Communities", description: "Directory of kratom communities across the web — Facebook groups, subreddits, Discords." },
       { href: "/videos", label: "▶ Videos", description: "The newest videos from kratom advocacy orgs and creators, playable right here." },
