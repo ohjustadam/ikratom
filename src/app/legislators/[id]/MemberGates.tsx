@@ -57,7 +57,7 @@ export function PressureIndexPill({ legislatorId }: { legislatorId: string }) {
   if (signedIn && data?.pressureIndex != null) {
     return (
       <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
-        🎯 Pressure {data.pressureIndex}
+        🎯 Pressure {data.pressureIndex}/100
       </span>
     );
   }

@@ -126,7 +126,7 @@ export async function searchSite(query: string, opts: {
       const { data } = await q;
       return (data ?? []).map((l): SiteSearchHit => ({
         kind: "legislator",
-        href: `/legislators/${l.state}#${l.id}`,
+        href: `/legislators/${l.id}`,
         title: l.full_name,
         subtitle: [l.role, l.district ? `District ${l.district}` : null, l.party].filter(Boolean).join(" · "),
         snippet: null,

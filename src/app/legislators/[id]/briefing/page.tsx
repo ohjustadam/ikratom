@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { readLegislatorRouteId, stateListHref } from "@/lib/legislator-route-id";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
@@ -31,7 +32,10 @@ export const dynamic = "force-dynamic";
 type Params = Promise<{ id: string }>;
 
 export async function generateMetadata({ params }: { params: Params }) {
-  const { id } = await params;
+  const { id: raw } = await params;
+  const route = readLegislatorRouteId(raw);
+  if (route.kind !== "id") return { title: "Intel briefing — legislator not found", robots: { index: false, follow: false } };
+  const id = route.id;
   // Same cached snapshot as the page: no extra query per hit.
   const leg = (await getBriefingPublic(id))?.leg ?? null;
   if (!leg) return { title: "Intel briefing — legislator not found" };
@@ -295,7 +299,11 @@ const getBriefingPublic = cache(unstable_cache(
  * rep get a "📍 Your representative" flag and one-click action buttons.
  */
 export default async function BriefingPage({ params }: { params: Params }) {
-  const { id } = await params;
+  const { id: raw } = await params;
+  const route = readLegislatorRouteId(raw);
+  if (route.kind === "state") redirect(stateListHref(route.state));
+  if (route.kind === "none") notFound();
+  const id = route.id;
 
   // Everything the same for every viewer comes from the per-id cache above.
   const pub = await getBriefingPublic(id);
