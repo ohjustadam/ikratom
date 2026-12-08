@@ -12,6 +12,8 @@ import {
   memberRowsFor,
   nameMapFromRows,
   optionToCode,
+  voterResolver,
+  voterOcdId,
 } from "../scripts/lib/openstates-votes.mjs";
 
 const BILL = { id: "bedb783f-6c17-4367-aaf7-15381d46479b" };
@@ -86,7 +88,49 @@ describe("the sync uses the shared key", () => {
     expect(sync).not.toMatch(/synthesizeRollCallId\(v\.identifier \?\?/);
     expect(sync.match(/synthesizeRollCallId\(openStatesVoteKey\(v, bill\)\)/g)?.length).toBe(2);
   });
-  it("keeps stored name links when it rewrites members", () => {
-    expect(sync).toMatch(/keptLink\(name\)/);
+  it("keeps stored name links when it rewrites members, and matches by person id first", () => {
+    expect(sync).toMatch(/kept: keptLink/);
+    expect(sync).toMatch(/voterResolver\(\{ byOcd: legByOcd/);
+    expect(sync).toMatch(/openstates_id/);
+  });
+});
+
+describe("who cast a vote", () => {
+  const EGAN = "dba6e0f5-4f1b-438e-8107-16af4f8543ce";
+  const byOcd = new Map([["ocd-person/egan", EGAN], ["ocd-person/gone", "former-member"]]);
+  const byName = new Map([["jane doe", "doe-id"]]);
+  const resolve = voterResolver({ byOcd, byName, kept: (n: string) => (n === "Kept" ? "kept-id" : null) });
+
+  it("OpenStates' person id wins, even for a surname-only name or a member who has left", () => {
+    expect(resolve("Egan", { voter: { id: "ocd-person/egan" } })).toBe(EGAN);
+    expect(resolve("Somebody", { voter_id: "ocd-person/gone" })).toBe("former-member");
+  });
+  it("then the full name, then Last, First, then a stored link", () => {
+    expect(resolve("Jane Doe", {})).toBe("doe-id");
+    expect(resolve("Doe, Jane", {})).toBe("doe-id");
+    expect(resolve("Kept", {})).toBe("kept-id");
+    expect(resolve("Nobody", { voter: { id: "ocd-person/unknown" } })).toBeNull();
+  });
+  it("only an ocd-person id counts as a person id", () => {
+    expect(voterOcdId({ voter: { id: "ocd-person/x" } })).toBe("ocd-person/x");
+    expect(voterOcdId({ voter: { id: "12345" } })).toBeNull();
+    expect(voterOcdId({})).toBeNull();
+  });
+});
+
+describe("the repair and the backfill cover the whole record", () => {
+  const repair = readFileSync("scripts/repair-openstates-vote-members.mjs", "utf8");
+  const legiscan = readFileSync("scripts/sync-bills-via-legiscan.mjs", "utf8");
+  it("the repair fills a roll call with no members and re-links by person id", () => {
+    expect(repair).toMatch(/why = "empty"/);
+    expect(repair).toMatch(/why = "relinked"/);
+    expect(repair).toMatch(/why = "orphaned copies"/);
+    // Its own check paged without an order once and reported 490 doubles that were not there.
+    expect(repair).toContain(`.not("legislator_id", "is", null).order("id")`);
+  });
+  it("the LegiScan backfill takes every pro or anti bill, dead ones too, and memberless roll calls", () => {
+    const sel = legiscan.slice(legiscan.indexOf("} else if (VOTES_BACKFILL) {"), legiscan.indexOf("if (bills.length === 0)"));
+    expect(sel).not.toMatch(/\.in\("status"/);
+    expect(sel).toMatch(/withMembers/);
   });
 });

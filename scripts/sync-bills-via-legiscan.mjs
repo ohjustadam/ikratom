@@ -325,14 +325,29 @@ async function backfillVotes(bill) {
     // A finished bill is often from an old session, and a plain search finds
     // only the current one, so search every year and let the session guard
     // pick the copy that is this bill. A stored id is tried first.
-    const ids = [...new Set([bill.legiscan_bill_id, ...(await searchAllYears(bill))].filter(Boolean))].slice(0, 4);
-    if (!ids.length) { console.log("  ⏭  LegiScan didn't find a match"); return "skip"; }
+    // The stored id alone first: it saves the search call on most bills, and
+    // the search runs only when that copy is from another session.
     let detail = null;
     let id = null;
-    for (const candidate of ids) {
-      const d = (await legiscanFetch("getBill", { id: candidate })).bill;
-      if (d && !sessionMismatch(bill.session_id, d.session, sessionsByState.get(bill.state))) { detail = d; id = candidate; break; }
+    const tried = new Set();
+    const tryIds = async (ids) => {
+      for (const candidate of ids) {
+        if (tried.has(candidate)) continue;
+        tried.add(candidate);
+        const d = (await legiscanFetch("getBill", { id: candidate })).bill;
+        if (d && !sessionMismatch(bill.session_id, d.session, sessionsByState.get(bill.state))) { detail = d; id = candidate; return; }
+      }
+    };
+    if (bill.legiscan_bill_id) await tryIds([bill.legiscan_bill_id]);
+    if (!detail) {
+      const ids = [...new Set(await searchAllYears(bill))].filter(Boolean).slice(0, 4);
+      if (!ids.length && !tried.size) { console.log("  ⏭  LegiScan didn't find a match"); return "skip"; }
+      await tryIds(ids);
     }
+    const ids = [...tried];
+    // Remember the check, so a bill LegiScan holds no roll calls for is not
+    // asked about again for 30 days (the --votes-backfill selection).
+    if (!DRY) await sb.from("bills").update({ legiscan_searched_at: new Date().toISOString() }).eq("id", bill.id);
     if (!detail) { console.log(`  ⚠ no LegiScan copy from session '${bill.session_id}' (${ids.length} tried); skipped`); return "skip"; }
     if (!bill.legiscan_bill_id && !DRY) await sb.from("bills").update({ legiscan_bill_id: id }).eq("id", bill.id);
     if (!(detail.votes ?? []).length) { console.log("  no roll calls recorded"); return "skip"; }
@@ -634,17 +649,38 @@ if (SPECIFIC) {
     .order("last_synced_at", { ascending: true, nullsFirst: true });
   bills = data ?? [];
 } else if (VOTES_BACKFILL) {
+  // Every pro or anti state bill whose record is not whole: no roll call at
+  // all, or a LegiScan roll call with no member votes. Dead bills too: many
+  // passed one chamber, or lost a floor vote, before they died, and those
+  // votes are a member's record as much as the enacted ones (owner,
+  // 2026-12-08: an accurate count on every kratom bill, for every official).
   const { data } = await sb.from("bills").select(BILL_COLS)
     .eq("scope", "state")
-    .in("kratom_relevance", ["anti", "pro"])
-    .in("status", ["passed_chamber", "enacted", "vetoed"]);
-  const have = new Set();
+    .in("kratom_relevance", ["anti", "pro"]);
+  const byBill = new Map();
   for (let from = 0; ; from += 1000) {
-    const { data: v } = await sb.from("bill_votes").select("bill_id").order("id").range(from, from + 999);
-    for (const r of v ?? []) have.add(r.bill_id);
+    const { data: v } = await sb.from("bill_votes").select("id, bill_id, source").order("id").range(from, from + 999);
+    for (const r of v ?? []) (byBill.get(r.bill_id) ?? byBill.set(r.bill_id, []).get(r.bill_id)).push(r);
     if (!v || v.length < 1000) break;
   }
-  bills = (data ?? []).filter((b) => !have.has(b.id));
+  const lsVoteIds = [...byBill.values()].flat().filter((r) => r.source !== "openstates").map((r) => r.id);
+  const withMembers = new Set();
+  for (let i = 0; i < lsVoteIds.length; i += 100) {
+    for (let from = 0; ; from += 1000) {
+      const { data: m } = await sb.from("bill_vote_members").select("bill_vote_id")
+        .in("bill_vote_id", lsVoteIds.slice(i, i + 100)).order("id").range(from, from + 999);
+      for (const r of m ?? []) withMembers.add(r.bill_vote_id);
+      if (!m || m.length < 1000) break;
+    }
+  }
+  const whole = (b) => {
+    const vs = byBill.get(b.id);
+    return vs?.length && vs.every((r) => r.source === "openstates" || withMembers.has(r.id));
+  };
+  // A bill already checked and found with no roll calls is not asked again
+  // for 30 days (legiscan_searched_at), so the weekly run stays small.
+  const recent = Date.now() - 30 * 86_400_000;
+  bills = (data ?? []).filter((b) => !whole(b) && !(b.legiscan_searched_at && Date.parse(b.legiscan_searched_at) > recent && !byBill.has(b.id)));
 }
 
 if (bills.length === 0) { console.log("Nothing to sync."); await record("empty", "nothing to sync · legiscan_calls=0"); process.exit(0); }
