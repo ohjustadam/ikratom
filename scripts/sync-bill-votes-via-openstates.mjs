@@ -55,6 +55,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { synthesizeRollCallId, openStatesVoteKey, optionToCode, nameMapFromRows } from "./lib/openstates-votes.mjs";
 
 const args = process.argv.slice(2);
 const arg = (n, fallback = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : fallback; };
@@ -76,26 +77,10 @@ const sb = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY,
 );
 
-// =============================================================
-// Synthesize a stable integer "roll_call_id" from the OpenStates
-// vote identifier so it doesn't collide with LegiScan numeric IDs.
-// LegiScan IDs are real positive integers; we negate the hash to
-// guarantee they don't clash. Same identifier → same synthetic ID,
-// keeping UPSERT idempotent across runs.
-// =============================================================
-function synthesizeRollCallId(opensStatesVoteIdentifier) {
-  if (!opensStatesVoteIdentifier) return null;
-  // FNV-1a 32-bit
-  let h = 0x811c9dc5;
-  for (let i = 0; i < opensStatesVoteIdentifier.length; i++) {
-    h ^= opensStatesVoteIdentifier.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  // Bring into signed 31-bit range, then negate so OpenStates IDs
-  // are always negative (LegiScan-source IDs are always positive).
-  const positive = (h >>> 0) % 2_000_000_000;
-  return -1 * (positive + 1);
-}
+// The synthetic roll-call id and its key live in lib/openstates-votes.mjs,
+// shared with repair-openstates-vote-members.mjs. The key must never be empty:
+// an empty identifier once gave every vote on a bill the same null id, and
+// their members all landed on one row (2026-12-08).
 
 function parseDate(s) {
   if (!s) return null;
@@ -156,7 +141,7 @@ async function persistVotes(bill, votes) {
 
   // Map OpenStates vote objects → bill_votes rows
   const voteRows = votes.map(v => {
-    const rcId = synthesizeRollCallId(v.identifier ?? `${bill.id}-${v.motion_text}-${v.start_date}`);
+    const rcId = synthesizeRollCallId(openStatesVoteKey(v, bill));
     const yea = countOption(v.counts, "yes");
     const nay = countOption(v.counts, "no");
     const other = (v.counts ?? []).reduce((a, c) => a + (c.value ?? 0), 0) - yea - nay;
@@ -208,8 +193,17 @@ async function persistVotes(bill, votes) {
   const legByLower = new Map();
   for (const l of legs ?? []) legByLower.set((l.full_name ?? "").toLowerCase().trim(), l.id);
 
+  // The rows about to be replaced already link some names to people that a
+  // full-name match cannot (Louisiana lists surnames only: "Egan"). Keep those
+  // links rather than wiping them on every re-run.
+  const { data: prior } = await sb.from("bill_vote_members")
+    .select("legislator_name, legislator_id")
+    .in("bill_vote_id", [...idByRollCall.values()]).is("legiscan_people_id", null);
+  const keptLink = nameMapFromRows(prior ?? []);
+
   for (const v of votes) {
-    const billVoteId = idByRollCall.get(synthesizeRollCallId(v.identifier ?? `${bill.id}-${v.motion_text}-${v.start_date}`));
+    const rcId = synthesizeRollCallId(openStatesVoteKey(v, bill));
+    const billVoteId = rcId == null ? null : idByRollCall.get(rcId);
     if (!billVoteId) continue;
     for (const member of (v.votes ?? [])) {
       const name = (member.voter_name ?? "").trim();
@@ -217,7 +211,7 @@ async function persistVotes(bill, votes) {
       // OpenStates voter_name is usually "Last, First" or "First Last".
       // Try both.
       const lower = name.toLowerCase();
-      let legId = legByLower.get(lower) ?? null;
+      let legId = legByLower.get(lower) ?? keptLink(name) ?? null;
       if (!legId && lower.includes(",")) {
         const [last, first] = lower.split(",", 2).map(s => s.trim());
         legId = legByLower.get(`${first} ${last}`) ?? null;
@@ -250,15 +244,6 @@ async function persistVotes(bill, votes) {
   return { ok: true, voteRows: voteRows.length, memberRows: allMemberRows.length };
 }
 
-function optionToCode(opt) {
-  switch ((opt ?? "").toLowerCase()) {
-    case "yes": return 1;
-    case "no": return 2;
-    case "not voting": return 3;
-    case "absent": return 4;
-    default: return 0;
-  }
-}
 
 // =============================================================
 // Main: pick the next N bills with no vote data and process them.
