@@ -31,6 +31,10 @@ const COMMENT =
   "`npm run size:baseline -- --accept` takes on more debt on purpose.";
 
 const previous = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")).files : null;
+if (existsSync(FILE) && (typeof previous !== "object" || previous === null)) {
+  console.error(`${FILE} has no "files" object; fix it (or delete it to start over) before re-recording.`);
+  process.exit(1);
+}
 const current = measureTsx();
 const files = nextBaseline(current, previous, { accept });
 

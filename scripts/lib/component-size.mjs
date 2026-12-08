@@ -46,8 +46,8 @@ export function countLines(text) {
 /**
  * Every `.tsx` file under `root`, as { "src/app/x/page.tsx": lines }.
  * Paths use forward slashes on every OS so the baseline is portable.
+ * @returns {Record<string, number>}
  */
-/** @returns {Record<string, number>} */
 export function measureTsx(root = SIZE_ROOT, cwd = ".") {
   /** @type {Record<string, number>} */
   const out = {};
