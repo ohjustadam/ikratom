@@ -25,6 +25,7 @@
 import type { NextRequest } from "next/server";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { buildIcalDocument, type IcalEvent } from "@/lib/ical";
+import { outcomeLabel, watchTitle } from "@/lib/local-votes";
 
 export const dynamic = "force-dynamic";
 // Cache at the edge for 10 minutes — calendar clients revalidate every
@@ -43,6 +44,7 @@ const KIND_CATEGORIES: Record<string, string[]> = {
   bill_effective: ["Kratom", "Bill takes effect"],
   bill_sunset: ["Kratom", "Bill expires"],
   local_vote: ["Kratom", "Local vote"],
+  vote_watch: ["Kratom", "Pending local vote"],
 };
 
 export async function GET(req: NextRequest) {
@@ -65,7 +67,7 @@ export async function GET(req: NextRequest) {
   const etYmd = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 
   // Same data shape as /calendar/page.tsx, just translated to iCal events.
-  const [meetings, alerts, billActions, sessions, elections, townhalls, billsEffective, billsSunset, localVotes] = await Promise.all([
+  const [meetings, alerts, billActions, sessions, elections, townhalls, billsEffective, billsSunset, localVotes, voteWatches] = await Promise.all([
     sb.from("municipal_meetings")
       .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url")
       .eq("moderation_status", "approved")
@@ -121,6 +123,16 @@ export async function GET(req: NextRequest) {
       .gte("vote_date", new Date(now.getTime() - 180 * 86_400_000).toISOString().slice(0, 10))
       .order("vote_date", { ascending: false })
       .limit(200),
+    // Pending local votes with an expected date (0341), state-pinned only
+    // (0343); same rows as /calendar. Upcoming only: a feed is for planning.
+    sb.from("local_vote_watches")
+      .select("id, state, place, body_name, stage, next_vote_date, meeting_id, source_url")
+      .eq("status", "pending")
+      .eq("state_pinned", true)
+      .gte("next_vote_date", etYmd(now))
+      .lte("next_vote_date", etYmd(horizon))
+      .order("next_vote_date", { ascending: true })
+      .limit(100),
   ]);
 
   const events: Array<IcalEvent & { kind: string; state: string | null }> = [];
@@ -309,11 +321,30 @@ export async function GET(req: NextRequest) {
       uid: `local-vote-${v.id}@ikratom.org`,
       start: new Date(v.vote_date + "T12:00:00Z"),
       allDay: true,
-      title: `🗳️ ${v.locality}${v.state ? ", " + v.state : ""} — local vote ${v.outcome}`,
+      title: `🗳️ ${v.locality}${v.state ? ", " + v.state : ""}: kratom ${outcomeLabel(v.outcome)}`,
       description: [v.measure, v.source_url].filter(Boolean).join("\n\n"),
       location: v.locality ?? null,
       url: v.source_url || `${SITE}/calendar`,
       categories: KIND_CATEGORIES.local_vote,
+    });
+  }
+
+  // A watch whose meeting is already in the feed is skipped: the meeting
+  // carries the agenda and the links.
+  const meetingIds = new Set((meetings.data ?? []).map((m) => m.id));
+  for (const w of voteWatches.data ?? []) {
+    if (!w.next_vote_date || (w.meeting_id && meetingIds.has(w.meeting_id))) continue;
+    events.push({
+      kind: "vote_watch",
+      state: w.state,
+      uid: `vote-watch-${w.id}@ikratom.org`,
+      start: new Date(w.next_vote_date + "T12:00:00Z"),
+      allDay: true,
+      title: `🔔 ${watchTitle(w)}`,
+      description: [w.body_name, w.source_url, `${SITE}/states/${w.state}`].filter(Boolean).join("\n\n"),
+      location: w.place ?? null,
+      url: w.source_url || `${SITE}/states/${w.state}`,
+      categories: KIND_CATEGORIES.vote_watch,
     });
   }
 

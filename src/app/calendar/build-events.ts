@@ -1,8 +1,12 @@
 import { EVENT_TYPE_LABELS } from "@/modules/events/labels";
+import { outcomeLabel, watchStageLabel, watchTitle } from "@/lib/local-votes";
 import type { CalendarEvent, CalendarSnapshot } from "./types";
 
+/** "Whatcom County, WA" -> "Whatcom County": the place is what a phone cell has room for. */
+const placeOnly = (s: string | null | undefined) => (s ?? "").replace(/,\s*[A-Z]{2}\s*$/, "").trim() || null;
+
 /**
- * Fold the ten public calendar sources into one flat event list.
+ * Fold the eleven public calendar sources into one flat event list.
  *
  * Pure + viewer-parameterised on purpose: `viewerState` only geofences the
  * ELECTION rows (national-scope elections show to everyone; state elections
@@ -27,6 +31,7 @@ export function buildEvents(
       kind: "municipal",
       date: new Date(m.meeting_at),
       title: `${m.locality ?? "(locality)"} · ${m.body_name ?? "Public meeting"}`,
+      short: placeOnly(m.locality),
       body: m.agenda_text,
       state: m.state,
       locality: m.locality,
@@ -63,6 +68,7 @@ export function buildEvents(
       kind: "bill_action",
       date: new Date(b.last_action_at),
       title: `${b.state} ${b.bill_number} · ${b.last_action ?? b.status ?? "action"}`,
+      short: `${b.state} ${b.bill_number}`,
       body: b.title ? b.title.slice(0, 200) : null,
       state: b.state,
       detail_href: `/bills/${b.id}`,
@@ -78,6 +84,7 @@ export function buildEvents(
           kind: "state_session",
           date: start,
           title: `${s.state} legislative session begins`,
+          short: `${s.state} session starts`,
           body: `${s.capital_city ?? "?"} · ${s.current_session_id ?? "?"}`,
           state: s.state,
           source_url: s.legislature_url,
@@ -92,6 +99,7 @@ export function buildEvents(
           kind: "state_session",
           date: end,
           title: `${s.state} legislative session ends — last day to act`,
+          short: `${s.state} session ends`,
           body: `${s.capital_city ?? "?"} · ${s.current_session_id ?? "?"}`,
           state: s.state,
           source_url: s.legislature_url,
@@ -165,6 +173,7 @@ export function buildEvents(
       date: new Date(b.effective_date + "T12:00:00Z"),
       allDay: true,
       title: `${b.state} ${b.bill_number} takes effect`,
+      short: `${b.state} ${b.bill_number} in effect`,
       body: b.title ? b.title.slice(0, 200) : null,
       state: b.state,
       detail_href: `/bills/${b.id}`,
@@ -179,24 +188,50 @@ export function buildEvents(
       date: new Date(b.sunset_date + "T12:00:00Z"),
       allDay: true,
       title: `${b.state} ${b.bill_number} expires`,
+      short: `${b.state} ${b.bill_number} expires`,
       body: b.title ? b.title.slice(0, 200) : null,
       state: b.state,
       detail_href: `/bills/${b.id}`,
     });
   }
 
-  // Local vote outcomes — past city/county kratom votes with a pass/fail badge.
+  // Local vote outcomes — past city/county kratom votes and what they decided.
+  // "passed" is the MEASURE passing (usually a ban), so the label names the
+  // measure rather than reading as a win (memory local-vote-outcomes-semantics).
   for (const v of snap.localVotes) {
     events.push({
       kind: "local_vote",
       date: new Date(v.vote_date + "T12:00:00Z"),
       allDay: true,
-      title: `${v.locality}${v.state ? ", " + v.state : ""} — local vote ${v.outcome}`,
+      title: `${v.locality}${v.state ? ", " + v.state : ""}: kratom ${outcomeLabel(v.outcome)}`,
+      short: placeOnly(v.locality),
       body: v.measure,
       state: v.state,
       locality: v.locality,
       source_url: v.source_url,
       detail_href: v.policy_alert_id ? `/alerts/${v.policy_alert_id}` : null,
+    });
+  }
+
+  // Pending local votes with an expected date (Before the Vote, 0341) — PJ
+  // round 5 idea 8: one calendar to plan each day by. A watch whose meeting is
+  // already on the calendar is skipped; the meeting carries the agenda + links.
+  const meetingIds = new Set(snap.meetings.map((m) => m.id));
+  for (const w of snap.voteWatches ?? []) {
+    if (!w.next_vote_date || (w.meeting_id && meetingIds.has(w.meeting_id))) continue;
+    const alertId = w.last_alert_id ?? w.first_alert_id;
+    events.push({
+      kind: "vote_watch",
+      date: new Date(w.next_vote_date + "T12:00:00Z"),
+      allDay: true,
+      title: watchTitle(w),
+      short: placeOnly(w.place),
+      body: [w.body_name?.slice(0, 200), w.date_quote ? `“${w.date_quote.slice(0, 200)}”` : null]
+        .filter(Boolean).join(" · ") || `A ${watchStageLabel(w.stage)} reported in the news.`,
+      state: w.state,
+      locality: w.place,
+      source_url: w.source_url,
+      detail_href: alertId ? `/alerts/${alertId}` : `/states/${w.state}`,
     });
   }
 

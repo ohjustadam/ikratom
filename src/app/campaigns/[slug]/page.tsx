@@ -21,6 +21,7 @@ import { defaultCampaignShareText } from "@/modules/social/share";
 const APP_URL = process.env.APP_URL ?? "https://www.ikratom.org";
 import { WavePanel } from "@/modules/waves/components/WavePanel";
 import { memberSubject } from "@/lib/letter-subject";
+import { stripLeafBanClaims } from "@/lib/bill-guards";
 
 export async function generateMetadata({
   params,
@@ -31,12 +32,13 @@ export async function generateMetadata({
   const supabase = await createClient();
   const { data } = await supabase
     .from("campaigns")
-    .select("title, blurb")
+    .select("title, blurb, briefing")
     .eq("slug", slug)
     .maybeSingle();
   const title = data?.title ?? "Campaign";
   const description =
-    data?.blurb ?? "Take one-click action on kratom policy — letters + calls to the right officials.";
+    stripLeafBanClaims(data?.blurb, [data?.briefing]) ??
+    "Take one-click action on kratom policy — letters + calls to the right officials.";
   // og:image is auto-wired from ./opengraph-image.tsx by the App Router.
   return { title, description, openGraph: { title, description }, twitter: { title, description } };
 }
@@ -54,11 +56,14 @@ export default async function CampaignPage({
 
   const { data: campaign } = await supabase
     .from("campaigns")
-    .select("id, slug, title, blurb, body_md, state, bill_id, target_locality, target_roles, target_legislator_ids, subject_template, body_template, active, ends_at")
+    .select("id, slug, title, blurb, body_md, briefing, state, bill_id, target_locality, target_roles, target_legislator_ids, subject_template, body_template, active, ends_at")
     .eq("slug", slug)
     .single();
 
   if (!campaign) notFound();
+  // A leaf-ban sentence its own briefing contradicts is never shown (bill-guards).
+  const blurb = stripLeafBanClaims(campaign.blurb, [campaign.briefing]);
+  const bodyMd = stripLeafBanClaims(campaign.body_md, [campaign.briefing]);
 
   // Linked intel — the circulatory system. Every campaign links back to its
   // bill, the alert(s) that spawned it, and the state hub.
@@ -487,8 +492,8 @@ export default async function CampaignPage({
           )}
         </div>
         <h1 className="mt-3 text-3xl font-bold sm:text-4xl">{campaign.title}</h1>
-        {campaign.blurb && (
-          <p className="mt-3 text-lg text-zinc-300">{campaign.blurb}</p>
+        {blurb && (
+          <p className="mt-3 text-lg text-zinc-300">{blurb}</p>
         )}
         {/* Custom reminder — let users set a follow-up for THIS campaign.
             Use case: "remind me to send the email Thursday morning" or
@@ -679,7 +684,7 @@ export default async function CampaignPage({
             <ShareButtons
               url={`${APP_URL}/campaigns/${campaign.slug}`}
               title={campaign.title}
-              text={campaign.blurb ?? ""}
+              text={blurb ?? ""}
               target={{ kind: "campaign", campaignId: campaign.id }}
             />
           </div>
@@ -687,7 +692,7 @@ export default async function CampaignPage({
       </section>
 
       {/* The ask / context */}
-      {campaign.body_md && (
+      {bodyMd && (
         <section className="mt-10">
           <details open>
           <summary className="mb-3 cursor-pointer text-sm font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300">
@@ -696,7 +701,7 @@ export default async function CampaignPage({
           {/* body_md is MARKDOWN — render it (raw ##/** previously displayed
               as literal text; owner caught it on the AB 1088 campaign). */}
           <div className="prose prose-invert max-w-none rounded-lg border border-zinc-800 bg-zinc-950/40 p-6 text-sm leading-relaxed text-zinc-300">
-            <Markdown>{campaign.body_md}</Markdown>
+            <Markdown>{bodyMd}</Markdown>
           </div>
           </details>
         </section>

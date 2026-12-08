@@ -19,10 +19,10 @@ export async function GET() {
   const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
   const sb = createAnonClient();
   const [campaigns, alerts, meetings] = await Promise.all([
-    sb.from("campaigns").select("slug, title, state, created_at")
+    sb.from("campaigns").select("slug, title, state, created_at, ends_at")
       .eq("active", true).gte("created_at", ago(TICKER_LIMITS.campaignDays))
       .order("created_at", { ascending: false }).limit(8),
-    sb.from("policy_alerts").select("id, title, locality, severity, created_at")
+    sb.from("policy_alerts").select("id, title, locality, severity, created_at, occurs_at, expires_at")
       .eq("moderation_status", "approved").in("severity", ["critical", "alert"])
       .gte("created_at", ago(TICKER_LIMITS.alertDays))
       .order("created_at", { ascending: false }).limit(20),

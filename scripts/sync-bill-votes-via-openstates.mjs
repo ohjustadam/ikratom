@@ -55,7 +55,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { synthesizeRollCallId, openStatesVoteKey, optionToCode, nameMapFromRows } from "./lib/openstates-votes.mjs";
+import { synthesizeRollCallId, openStatesVoteKey, optionToCode, nameMapFromRows, voterResolver } from "./lib/openstates-votes.mjs";
 
 const args = process.argv.slice(2);
 const arg = (n, fallback = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : fallback; };
@@ -185,13 +185,20 @@ async function persistVotes(bill, votes) {
   // false matches on common names).
   const allMemberRows = [];
   // Pull legislators for this state once
+  // Former members too: a vote from two years ago was cast by people who may
+  // have left since, and OpenStates' person id still finds them exactly.
+  // Names match only people in office, as before (a common name is a guess).
   const { data: legs } = await sb
     .from("legislators")
-    .select("id, full_name")
+    .select("id, full_name, active, openstates_id")
     .eq("state", bill.state)
-    .eq("active", true).in("level", ["state", "federal"]);
+    .in("level", ["state", "federal"]);
   const legByLower = new Map();
-  for (const l of legs ?? []) legByLower.set((l.full_name ?? "").toLowerCase().trim(), l.id);
+  const legByOcd = new Map();
+  for (const l of legs ?? []) {
+    if (l.openstates_id) legByOcd.set(l.openstates_id, l.id);
+    if (l.active) legByLower.set((l.full_name ?? "").toLowerCase().trim(), l.id);
+  }
 
   // The rows about to be replaced already link some names to people that a
   // full-name match cannot (Louisiana lists surnames only: "Egan"). Keep those
@@ -200,6 +207,7 @@ async function persistVotes(bill, votes) {
     .select("legislator_name, legislator_id")
     .in("bill_vote_id", [...idByRollCall.values()]).is("legiscan_people_id", null);
   const keptLink = nameMapFromRows(prior ?? []);
+  const resolve = voterResolver({ byOcd: legByOcd, byName: legByLower, kept: keptLink });
 
   for (const v of votes) {
     const rcId = synthesizeRollCallId(openStatesVoteKey(v, bill));
@@ -208,14 +216,7 @@ async function persistVotes(bill, votes) {
     for (const member of (v.votes ?? [])) {
       const name = (member.voter_name ?? "").trim();
       if (!name) continue;
-      // OpenStates voter_name is usually "Last, First" or "First Last".
-      // Try both.
-      const lower = name.toLowerCase();
-      let legId = legByLower.get(lower) ?? keptLink(name) ?? null;
-      if (!legId && lower.includes(",")) {
-        const [last, first] = lower.split(",", 2).map(s => s.trim());
-        legId = legByLower.get(`${first} ${last}`) ?? null;
-      }
+      const legId = resolve(name, member);
       allMemberRows.push({
         bill_vote_id: billVoteId,
         legislator_id: legId,

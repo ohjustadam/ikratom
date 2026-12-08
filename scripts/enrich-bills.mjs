@@ -132,7 +132,7 @@ if (!ok) process.exit(1);
 
 let q = supabase
   .from("bills")
-  .select("id, state, bill_number, title, summary, last_action, kratom_relevance, enriched_at")
+  .select("id, state, bill_number, title, summary, last_action, kratom_relevance, relevance_confidence, enriched_at")
   .eq("active", true)
   .limit(LIMIT);
 if (!REFRESH) q = q.is("enriched_at", null);
@@ -156,14 +156,17 @@ for (const bill of bills) {
   process.stdout.write(`  [${done + failed + 1}/${bills.length}] ${tag.padEnd(14)} ${(bill.title ?? "").slice(0, 50)}… `);
   try {
     const r = await enrichOne(bill);
+    // A person set this bill's relevance (confidence 1.0: seeds, corrections
+    // like ND HB 1628 on 2026-12-08). The AI writes its summary, never the label.
+    const editorial = Number(bill.relevance_confidence ?? 0) >= 1;
     const update = {
       summary_ai: r.summaryAi,
       advocacy_callout: r.callout,
-      relevance_confidence: r.confidence,
       enriched_at: new Date().toISOString(),
     };
+    if (!editorial) update.relevance_confidence = r.confidence;
     // Only overwrite stance when AI is confident enough
-    if (r.stance && r.confidence >= 0.6) {
+    if (!editorial && r.stance && r.confidence >= 0.6) {
       update.kratom_relevance = r.stance;
       if (r.stance !== bill.kratom_relevance) stanceUpdated++;
     }

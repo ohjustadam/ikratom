@@ -46,6 +46,29 @@ export function calloutContradictsBriefing(
   return BRIEFING_SPARES_LEAF.some((re) => re.test(briefing));
 }
 
+const spares = (ref: string | null | undefined) => !!ref && BRIEFING_SPARES_LEAF.some((re) => re.test(ref));
+const claimsLeafBan = (s: string) => LEAF_BAN_CLAIM.test(s) && !NEGATED_BAN.test(s);
+
+/**
+ * The same guard for a campaign's own text (PJ round 5, 2026-12-06). The ND
+ * campaign's blurb, written from an early news snippet, said "The ban targets
+ * the sale and distribution of natural leaf kratom", while the law it was about
+ * (HB 1628) keeps natural leaf legal for adults 21+ and its own briefing says
+ * so. When any reference text (the campaign briefing, the bill's summary) says
+ * leaf is spared, the SENTENCES claiming a leaf ban are dropped and the rest of
+ * the text stays. Returns null when nothing is left.
+ */
+export function stripLeafBanClaims(
+  text: string | null | undefined,
+  references: Array<string | null | undefined>,
+): string | null {
+  if (!text) return null;
+  if (!references.some(spares)) return text;
+  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [text];
+  const kept = sentences.filter((s) => !claimsLeafBan(s)).join("").trim();
+  return kept || null;
+}
+
 /** Rows a news story created before anyone checked the bill (see verify-stub-bills.mjs). */
 export const STUB_BILL_MARK = "auto-extracted from kratom-related coverage";
 
