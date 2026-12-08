@@ -9,7 +9,14 @@
  * then upcoming meetings, then other alerts. Off-topic headlines (news
  * roundups that merely mention kratom in a list) are dropped, and an alert that
  * spawned a campaign shows once, as the action.
+ *
+ * Dated items leave when their date passes (PJ round 5, 2026-12-06: a Dec. 1
+ * meeting alert stayed in the LIVE ticker after the meeting). An alert whose
+ * event day is over or whose expiry passed is dropped, as is a campaign past
+ * its end date; a notice posted under a day ahead reads "Short notice".
  */
+import { alertEventOver, isShortNotice } from "../../scripts/lib/dated-expiry.mjs";
+
 
 export type TickerItem = {
   kind: "breaking" | "action" | "meeting" | "alert";
@@ -18,8 +25,11 @@ export type TickerItem = {
   href: string;
 };
 
-type CampaignRow = { slug: string; title: string; state: string | null; created_at: string };
-type AlertRow = { id: string; title: string; locality: string | null; severity: string; created_at: string };
+type CampaignRow = { slug: string; title: string; state: string | null; created_at: string; ends_at?: string | null };
+type AlertRow = {
+  id: string; title: string; locality: string | null; severity: string; created_at: string;
+  occurs_at?: string | null; expires_at?: string | null;
+};
 type MeetingRow = { id: string; locality: string | null; state: string | null; body_name: string | null; meeting_at: string };
 
 export const TICKER_LIMITS = { campaignDays: 14, alertDays: 10, meetingDays: 21, max: 14 } as const;
@@ -45,17 +55,21 @@ export function buildTicker(
 
   const actions: TickerItem[] = [];
   for (const c of rows.campaigns) {
-    if (now - Date.parse(c.created_at) > TICKER_LIMITS.campaignDays * DAY || !once(c.title)) continue;
+    if (now - Date.parse(c.created_at) > TICKER_LIMITS.campaignDays * DAY) continue;
+    if (c.ends_at && Date.parse(c.ends_at) < now) continue;
+    if (!once(c.title)) continue;
     actions.push({ kind: "action", label: "Take action", text: `${place(c.state)}: ${clip(c.title)}`, href: `/campaigns/${c.slug}` });
   }
 
   const breaking: TickerItem[] = [];
   const alerts: TickerItem[] = [];
   for (const a of rows.alerts) {
-    if (now - Date.parse(a.created_at) > TICKER_LIMITS.alertDays * DAY || !ON_TOPIC.test(a.title) || !once(a.title)) continue;
+    if (now - Date.parse(a.created_at) > TICKER_LIMITS.alertDays * DAY || !ON_TOPIC.test(a.title)) continue;
+    if (alertEventOver(a, now) || !once(a.title)) continue;
     const item = { text: `${place(a.locality)}: ${clip(a.title)}`, href: `/alerts/${a.id}` };
-    if (a.severity === "critical") breaking.push({ kind: "breaking", label: "Breaking", ...item });
-    else alerts.push({ kind: "alert", label: "Alert", ...item });
+    const short = isShortNotice(a);
+    if (a.severity === "critical") breaking.push({ kind: "breaking", label: short ? "Short notice" : "Breaking", ...item });
+    else alerts.push({ kind: "alert", label: short ? "Short notice" : "Alert", ...item });
   }
 
   const meetings: TickerItem[] = [];

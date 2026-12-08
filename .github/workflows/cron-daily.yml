@@ -1151,9 +1151,10 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/cleanup-stale-active-campaigns.mjs --apply
       # Rotating-campaign expiry (owner timeout model): stamp a 90d shelf-life on
-      # auto-generated, non-standing campaigns + retire ORPHAN ones that are >90d
-      # old AND 60d-quiet. Standing (is_standing) + manual + bill-linked campaigns
-      # are never touched. Logs to scraper_runs as 'expire_rotating_campaigns'.
+      # auto-generated, non-standing campaigns + retire those NOT on a real
+      # state/federal bill that are >90d old AND 60d-quiet, or whose dated event
+      # is over (PJ round 5, sends or not). Standing campaigns and real bills' ones
+      # are never retired here. Logs to scraper_runs as 'expire_rotating_campaigns'.
       - name: Expire stale rotating campaigns
         continue-on-error: true
         env:
