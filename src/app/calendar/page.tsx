@@ -7,7 +7,7 @@ import { etYmd, type CalendarSnapshot } from "./types";
 export const metadata = {
   alternates: { canonical: "/calendar" },
   title: "Community Calendar — every public kratom event",
-  description: "The kratom community calendar: elections + primaries, town halls + hearings, city/county meetings, bill actions, and legislative sessions in one place. Subscribe to the .ics feed.",
+  description: "The kratom community calendar: elections + primaries, town halls + hearings, city/county meetings, pending local votes, bill actions, and legislative sessions in one place. Subscribe to the .ics feed.",
 };
 
 /**
@@ -52,7 +52,7 @@ const getCalendarData = unstable_cache(
     const electionHorizon = new Date(now.getTime() + 365 * 86_400_000);
 
     // Pull from multiple sources in parallel
-    const [meetings, alerts, billActions, sessions, elections, townhalls, billsEffective, billsSunset, localVotes, lives] = await Promise.all([
+    const [meetings, alerts, billActions, sessions, elections, townhalls, billsEffective, billsSunset, localVotes, lives, voteWatches] = await Promise.all([
       supabase.from("municipal_meetings")
         .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url")
         .eq("moderation_status", "approved")
@@ -132,6 +132,19 @@ const getCalendarData = unstable_cache(
         .lte("scheduled_start_at", horizon.toISOString())
         .order("scheduled_start_at", { ascending: true })
         .limit(50),
+      // Pending local kratom votes with an expected date (Before the Vote,
+      // 0341): PJ round 5 idea 8. state_pinned: a likely-but-unproven state
+      // never goes on a public page (0343). A 30-day backward window keeps a
+      // vote whose date passed without a recorded result under "past events".
+      supabase.from("local_vote_watches")
+        .select("id, state, place, body_name, stage, next_vote_date, date_quote, meeting_id, first_alert_id, last_alert_id, source_url")
+        .eq("status", "pending")
+        .eq("state_pinned", true)
+        .not("next_vote_date", "is", null)
+        .gte("next_vote_date", etYmd(new Date(now.getTime() - 30 * 86_400_000)))
+        .lte("next_vote_date", etYmd(horizon))
+        .order("next_vote_date", { ascending: true })
+        .limit(100),
     ]);
 
     // Supabase's generated types lag several of these migrations, so the row
@@ -147,6 +160,7 @@ const getCalendarData = unstable_cache(
       billsSunset: (billsSunset.data ?? []) as unknown as CalendarSnapshot["billsSunset"],
       localVotes: (localVotes.data ?? []) as unknown as CalendarSnapshot["localVotes"],
       lives: (lives.data ?? []) as unknown as CalendarSnapshot["lives"],
+      voteWatches: (voteWatches.data ?? []) as unknown as NonNullable<CalendarSnapshot["voteWatches"]>,
     };
   },
   ["calendar-events"],

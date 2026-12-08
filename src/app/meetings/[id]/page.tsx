@@ -8,6 +8,7 @@ import { SignUpNudge } from "@/components/SignUpNudge";
 import { EnablePushNudge } from "@/components/EnablePushNudge";
 import { RemindMeButton } from "@/components/RemindMeButton";
 import { WhoDecides } from "./WhoDecides";
+import { MeetingResult } from "./MeetingResult";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -127,6 +128,7 @@ export default async function MeetingDetailPage({ params }: Props) {
   const isLive = sinceStartMs >= 0 && sinceStartMs < 6 * 60 * 60 * 1000; // last 6h = "live"
   const minsAgo = Math.floor(sinceStartMs / 60_000);
   const daysFromNow = Math.ceil((when.getTime() - now) / 86_400_000);
+  const ended = !isLive && daysFromNow <= 0;
 
   // Schema.org Event JSON-LD — tells Google + AI summarizers + Apple
   // Spotlight that this URL describes a real-world event. Improves
@@ -209,6 +211,10 @@ export default async function MeetingDetailPage({ params }: Props) {
           />
         </div>
       </header>
+
+      {/* An ended meeting says what it decided, or that nothing is recorded
+          yet, instead of "Ended" and nothing after (PJ round 5 bug 9). */}
+      {ended && <MeetingResult meeting={m} />}
 
       {/* Primary CTAs — large + thumby */}
       <section className="mb-6 grid gap-3 sm:grid-cols-2">
