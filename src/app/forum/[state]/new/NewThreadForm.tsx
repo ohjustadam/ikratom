@@ -5,6 +5,9 @@ import { createThread } from "@/modules/forum/actions";
 import { TAG_LABELS, type ForumTag } from "@/modules/forum/types";
 import { useSignIn } from "@/components/auth/SignInContext";
 import { ErrorWithReport } from "@/components/ErrorWithReport";
+import { ForumImagePicker } from "@/modules/forum/components/ForumImagePicker";
+import { DraftNote, useForumDraft } from "@/modules/forum/use-forum-draft";
+import { draftKey } from "@/lib/forum-images";
 
 const TAGS: ForumTag[] = ["general", "legislation", "news", "event", "meetup", "market"];
 
@@ -21,6 +24,8 @@ export function NewThreadForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [residentsOnly, setResidentsOnly] = useState(false);
+  // One saved draft per forum (PJ round 5 idea 4), with its images (bug 10).
+  const draft = useForumDraft(draftKey("new", state));
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -31,9 +36,16 @@ export function NewThreadForm({
       const ok = await requireSignIn();
       if (!ok) return;
     }
+    // Success redirects to the new thread, so the draft is cleared first and
+    // put back if the post is refused.
+    const kept = { title: draft.title, body: draft.body, photoIds: draft.photoIds };
+    draft.clear();
     startTransition(async () => {
       const result = await createThread(fd);
-      if (result?.error) setError(result.error);
+      if (result?.error) {
+        setError(result.error);
+        draft.update(kept);
+      }
     });
   }
 
@@ -43,6 +55,8 @@ export function NewThreadForm({
         <label className="block text-xs font-medium text-zinc-400">Title *</label>
         <input
           name="title"
+          value={draft.title}
+          onChange={(e) => draft.update({ title: e.target.value })}
           required
           maxLength={200}
           placeholder="What's on your mind?"
@@ -89,11 +103,14 @@ export function NewThreadForm({
         </label>
         <textarea
           name="body"
+          value={draft.body}
+          onChange={(e) => draft.update({ body: e.target.value })}
           rows={8}
           maxLength={20000}
           placeholder="Background, links, what you want to discuss…"
           className="mt-1 w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
         />
+        {user && <ForumImagePicker photoIds={draft.photoIds} onChange={(photoIds) => draft.update({ photoIds })} />}
       </div>
 
       <div>
@@ -141,6 +158,7 @@ export function NewThreadForm({
         <a href={`/forum/${state}`} className="text-sm text-zinc-400 hover:text-emerald-400">
           Cancel
         </a>
+        <DraftNote savedAt={draft.savedAt} onDiscard={draft.clear} />
       </div>
     </form>
   );

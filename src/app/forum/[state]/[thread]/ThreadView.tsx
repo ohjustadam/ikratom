@@ -4,7 +4,10 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { publicHandle, publicRole, type PublicRole } from "@/lib/public-handle";
 import { RoleTag } from "@/components/RoleTag";
 import { useRouter } from "next/navigation";
-import { createPost, toggleReaction } from "@/modules/forum/actions";
+import { toggleReaction } from "@/modules/forum/actions";
+import { ForumImages } from "@/modules/forum/components/ForumImages";
+import type { ForumImageRef } from "@/lib/forum-images";
+import { ReplyForm } from "./ReplyForm";
 import type { PostRow, ThreadRow } from "@/modules/forum/types";
 import { Markdown } from "@/components/Markdown";
 import { ReportButton } from "@/modules/forum/components/ReportButton";
@@ -27,6 +30,7 @@ export function ThreadView({
   viewer,
   authorRoles,
   userReactions: initialReactions,
+  images = {},
 }: {
   thread: ThreadRow;
   posts: PostRow[];
@@ -41,6 +45,8 @@ export function ThreadView({
   viewer: ForumViewer;
   authorRoles: Record<string, ForumRole>;
   userReactions: ReactionRow[];
+  /** Images by "thread" (the opening post) or reply id (0349). */
+  images?: Record<string, ForumImageRef[]>;
 }) {
   const router = useRouter();
   const [reactions, setReactions] = useState<ReactionRow[]>(initialReactions);
@@ -175,6 +181,7 @@ export function ThreadView({
           </div>
         )
       )}
+      <ForumImages images={images.thread} />
 
       {/* Thread reactions + spawn-campaign */}
       <div className="mt-3 flex flex-wrap items-center gap-3 border-b border-zinc-800 pb-4">
@@ -261,6 +268,7 @@ export function ThreadView({
                 currentUserId={currentUserId}
                 isOwnPost={p.author_id === currentUserId}
                 rights={rightsFor(p.author_id, p.moderation_status)}
+                images={images[p.id]}
               />
 
               {/* One level of replies under this post */}
@@ -278,6 +286,7 @@ export function ThreadView({
                     currentUserId={currentUserId}
                     isOwnPost={r.author_id === currentUserId}
                     rights={rightsFor(r.author_id, r.moderation_status)}
+                    images={images[r.id]}
                   />
                 </div>
               ))}
@@ -301,6 +310,7 @@ function PostCard({
   currentUserId,
   isOwnPost,
   rights,
+  images,
 }: {
   post: PostRow;
   authorName: string;
@@ -313,6 +323,7 @@ function PostCard({
   currentUserId: string | null;
   isOwnPost: boolean;
   rights: ForumRights;
+  images?: ForumImageRef[];
 }) {
   const [showReply, setShowReply] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -367,6 +378,7 @@ function PostCard({
           <Markdown>{post.body}</Markdown>
         </div>
       )}
+      <ForumImages images={images} />
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
         <ReactionBtn
           type="post"
@@ -440,75 +452,6 @@ function ReactionBtn({
       <span>{icon}</span>
       <span>{count}</span>
     </button>
-  );
-}
-
-function ReplyForm({
-  threadId,
-  threadState,
-  parentPostId,
-  placeholder,
-  onPosted,
-}: {
-  threadId: string;
-  threadState: string;
-  parentPostId: string | null;
-  placeholder: string;
-  onPosted?: () => void;
-}) {
-  const router = useRouter();
-  const [body, setBody] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError(null);
-    if (!body.trim()) return;
-    const fd = new FormData();
-    fd.set("thread_id", threadId);
-    if (parentPostId) fd.set("parent_post_id", parentPostId);
-    fd.set("body", body);
-    startTransition(async () => {
-      const result = await createPost(fd);
-      if (result.error) {
-        setError(result.error);
-      } else {
-        setBody("");
-        onPosted?.();
-        router.refresh();
-      }
-    });
-  }
-
-  return (
-    <form onSubmit={submit} className="mt-6">
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder={placeholder}
-        rows={4}
-        maxLength={20000}
-        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-      />
-      {error && (
-        <p className="mt-2 rounded-md border border-red-900/40 bg-red-950/40 px-3 py-2 text-sm text-red-300">
-          {error}
-        </p>
-      )}
-      <div className="mt-2 flex items-center justify-between">
-        <p className="text-xs text-zinc-500">
-          Posting as a {threadState}-state participant. Out-of-state posts get a badge.
-        </p>
-        <button
-          type="submit"
-          disabled={pending || !body.trim()}
-          className="rounded-md bg-emerald-500 px-4 py-1.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-        >
-          {pending ? "Posting…" : "Post reply"}
-        </button>
-      </div>
-    </form>
   );
 }
 
