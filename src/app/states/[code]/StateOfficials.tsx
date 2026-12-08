@@ -66,6 +66,7 @@ export async function StateOfficials({ state, stateName }: { state: string; stat
                           <p className="mt-1 text-[10px] text-zinc-500">
                             🗳 {a.total} kratom vote{a.total === 1 ? "" : "s"}
                             {a.restrict > 0 ? <span className="text-red-300"> · voted to restrict {a.restrict}×</span> : null}
+                            {a.protect > 0 ? <span className="text-emerald-300"> · {a.restrict > 0 ? "to" : "voted to"} protect access {a.protect}×</span> : null}
                             {" · "}
                             <a href={`/legislators/${o.id}`} className="text-emerald-400 hover:underline">see record</a>
                           </p>
