@@ -16,6 +16,7 @@
     "test:coverage": "vitest run --exclude '**/rls.test.ts' --exclude '**/*.db.test.ts' --coverage",
     "test:db": "vitest run tests/social-privacy.db.test.ts tests/coalition-groups.db.test.ts",
     "coverage": "npm run test:coverage && node scripts/report-coverage.mjs",
+    "size:baseline": "node scripts/record-size-baseline.mjs",
     "coverage:baseline": "npm run test:coverage && node scripts/report-coverage.mjs --write",
     "credits": "node --env-file=.env.local scripts/netlify-credit-gate.mjs",
     "preflight": "node scripts/parallel-guard.mjs check",
