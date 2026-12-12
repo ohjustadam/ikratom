@@ -133,7 +133,7 @@ describe("logCampaignAction: the write", () => {
     const out = await logCampaignAction({
       campaignId: CAMPAIGN, legislatorIds: [L1, L2, OUTSIDER], method: "mailto",
       subject: "S".repeat(500), body: "B".repeat(9000), isNonResident: true,
-      recordNonce: "abcdef0123456789abcdef0123456789",
+      recordNonce: "abcdefghijklmnop",
     });
     // The outsider is dropped by scope, not trusted.
     expect(out).toEqual({ count: 2, skipped: 0 });
@@ -143,6 +143,7 @@ describe("logCampaignAction: the write", () => {
     expect(payload.map((r) => r.legislator_id)).toEqual([L1, L2]);
     expect(payload[0]).toMatchObject({
       user_id: USER_ID, campaign_id: CAMPAIGN, method: "mailto", is_non_resident: true, referred_from: null,
+      record_nonce: "abcdefghijklmnop",
     });
     expect((payload[0].subject as string).length).toBe(200);
     expect((payload[0].body as string).length).toBe(5000);
@@ -166,8 +167,12 @@ describe("logCampaignAction: the write", () => {
   });
 
   it("keeps the record nonce for mailto only", async () => {
-    const nonce = "abcdef0123456789abcdef0123456789";
-    await logCampaignAction({ campaignId: CAMPAIGN, legislatorIds: [L1], method: "call", recordNonce: nonce });
+    const nonce = "abcdefghijklmnop";
+    await logCampaignAction({ campaignId: CAMPAIGN, legislatorIds: [L1], method: "mailto", recordNonce: nonce });
+    expect(inserted("campaign_actions").record_nonce).toBe(nonce);
+    world.db.tables.campaign_actions = [];
+    world.db.calls = [];
+    await logCampaignAction({ campaignId: CAMPAIGN, legislatorIds: [L2], method: "call", recordNonce: nonce });
     expect(inserted("campaign_actions").record_nonce).toBeNull();
   });
 
@@ -308,7 +313,7 @@ describe("sendCampaignViaGmail: the send", () => {
 });
 
 describe("getMyCampaignProgress", () => {
-  it("is empty for a signed-out visitor and makes no database read of actions", async () => {
+  it("is empty for a signed-out visitor and writes nothing", async () => {
     signOut();
     expect(await getMyCampaignProgress(CAMPAIGN)).toEqual({ sentLegislatorIds: [], lastSentAt: null });
     expect(writes()).toEqual([]);

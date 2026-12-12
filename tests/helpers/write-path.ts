@@ -274,8 +274,9 @@ export function signIn(opts: { id?: string; role?: Role; mfa?: Mfa; email?: stri
     currentLevel: mfa === "verified" ? "aal2" : "aal1",
     nextLevel: mfa === "none" ? "aal1" : "aal2",
   };
-  const profiles = (world.db.tables.profiles ??= []);
-  profiles.push({
+  // One profile per id: signing in again as the same user replaces the row.
+  world.db.tables.profiles = (world.db.tables.profiles ?? []).filter((p) => p.id !== id);
+  world.db.tables.profiles.push({
     id,
     is_owner: role === "owner",
     is_admin: role === "admin" || role === "owner",
