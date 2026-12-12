@@ -6,6 +6,18 @@ Format: each entry is a heading. Keep them short.
 
 ---
 
+## The 7-OH help page leads with plain leaf, and always shows medical help as a real option (2026-12-11)
+
+**Decision (owner, /grill round 1):** for people coming off 7-OH, the page leads with stepping down on plain kratom leaf, the way many people do it, so nobody is pushed toward Suboxone or other pharma products first. It also says clearly that a doctor and medicines like buprenorphine are a legitimate choice, and the safer one for heavy use or bad withdrawal. It makes no medical claims. Mitragynine (MIT) extracts appear as an optional bridge step (7-OH, then an MIT extract, then plain leaf), only for products with a lab report showing low 7-OH, with a note that some states limit extracts; plain leaf stays the goal.
+
+**Why:** many people coming off 7-OH do not want pharma products, and leaf is what the community uses. But there are no human trials, and some heavy 7-OH users have needed high-dose buprenorphine, so hiding the medical route would leave them without a path and hand opponents an easy attack.
+
+**Applies to:** `private/drafts/2026-12-08-7oh-help-explainer.md` and any page, alert, campaign or AI answer that tells people how to get off 7-OH.
+
+**Where and when:** a public Library page that anyone searching can find, linked from the DEA 7-OH alert and the federal campaign; in states where leaf is banned it shows a clear state note instead of the leaf steps. A medical reviewer (a doctor or pharmacist who supports kratom access) reads it before it goes public, then the owner and PJ give the final yes.
+
+**Not decided:** who the medical reviewer is.
+
 ## A member's details go to Groq and no other AI (2026-11-26)
 
 **Decision (owner):** anything holding a member's name, story, letter, chat message or call transcript goes to Groq only. On the web router that means no `gemini` on `general`, `chat_moderate` or `email_stance_screen`; on the pooled router (`scripts/lib/ai-router.mjs`) a member-data call passes `only: ["groq"]`. Public material (news, bills, links, published posts) keeps the whole free pool. `tests/member-data-ai.test.ts` holds both.
