@@ -6,7 +6,7 @@ export function MeetingsAndVotes({ ctx }: { ctx: StateCtx }) {
   return (
     <>
       {/* Before the Vote: local votes still pending here. A snapshot stored
-          before this field existed has no `votes`, hence the default above. */}
+          before this field existed has no `votes`, hence the `votes = []` default in state-ctx-1.ts. */}
       <VotesComing votes={votes} meetings={meetings} stateName={stateName} />
 
       {/* Recent past meetings (last 14 days, kratom-confirmed). Critical
