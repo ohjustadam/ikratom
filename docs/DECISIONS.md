@@ -14,7 +14,7 @@ Format: each entry is a heading. Keep them short.
 
 **Applies to:** `private/drafts/2026-12-08-7oh-help-explainer.md` and any page, alert, campaign or AI answer that tells people how to get off 7-OH.
 
-**Where and when:** a public Library page that anyone searching can find, linked from the DEA 7-OH alert and the federal campaign; in states where leaf is banned it shows a clear state note instead of the leaf steps. A medical reviewer (a doctor or pharmacist who supports kratom access) reads it before it goes public, then the owner and PJ give the final yes.
+**Where and when:** a public Library page that anyone searching can find, linked from the DEA 7-OH alert and the federal campaign; in states where leaf is banned it shows a clear state note instead of the leaf steps. It went live on 2026-12-12 as a Featured Library page (owner: "live now, review after", because people coming off 7-OH need it this week). A medical reviewer (a doctor or pharmacist who supports kratom access) reads it afterwards, and their changes go in.
 
 **Not decided:** who the medical reviewer is.
 
