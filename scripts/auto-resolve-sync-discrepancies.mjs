@@ -29,6 +29,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { createLegiscanClient } from "./lib/legiscan-budget.mjs";
+import { statusFromLegiscanStatus } from "./lib/bill-status.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -81,19 +82,9 @@ function normalizeStatus(s) {
   return STATUS_SYNONYMS[lower] ?? lower;
 }
 
-// LegiScan status code → our status string (mirror of sync-bills-via-legiscan.mjs)
-const LEGISCAN_STATUS_MAP = {
-  1: "introduced",
-  2: "in_committee",
-  3: "in_committee",  // refer to committee
-  4: "passed_chamber",
-  5: "passed_chamber",
-  6: "enacted",
-  7: "vetoed",
-  8: "enacted",       // override
-  9: "dead",
-  10: "dead",
-};
+// LegiScan status code → our status string: LEGISCAN_STATUS_MAP in
+// lib/bill-status.mjs. This file kept its own copy with 6 (Failed) = "enacted",
+// so CASE 4 below could write a failed bill as law (fixed 2026-12-08).
 
 // Counted, so the month's LegiScan meter (lib/legiscan-budget.mjs) sees this job.
 const legiscan = createLegiscanClient(LEGISCAN_KEY);
@@ -261,7 +252,7 @@ async function resolveOne(alert) {
     return { status: "no-legiscan-data" };
   }
 
-  const legiscanStatusRaw = LEGISCAN_STATUS_MAP[legiscanBill.status];
+  const legiscanStatusRaw = statusFromLegiscanStatus(legiscanBill.status);
   const legiscanStatus = normalizeStatus(legiscanStatusRaw);
   console.log(`  LegiScan: ${legiscanStatusRaw ?? "(unknown code " + legiscanBill.status + ")"}`);
 

@@ -40,7 +40,7 @@
  *   node --env-file=.env.local scripts/sync-bills-via-legiscan.mjs --bill <uuid>
  */
 import { createClient } from "@supabase/supabase-js";
-import { terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { isTerminalStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
 import { sessionMismatch } from "./lib/bill-session.mjs";
 import { billNumberKey } from "./lib/bill-number.mjs";
 import {
@@ -116,14 +116,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 2/3 (Engrossed/Enrolled) deliberately stay at the conservative
 // "in_committee" floor to avoid an unreviewed mass status shift; the action
 // text promotes them when it says so.
-const STATUS_MAP = {
-  1: "introduced",
-  2: "in_committee",
-  3: "in_committee",
-  4: "passed_chamber",
-  5: "vetoed",
-  6: "dead",
-};
+// The map itself is LEGISCAN_STATUS_MAP in scripts/lib/bill-status.mjs.
 
 // Counted client, created in main once the month's budget is known.
 let client = null;
@@ -496,8 +489,7 @@ async function syncOne(bill) {
   // passed_chamber on every nightly sync (undoing backfill-bill-status.mjs). So when
   // the action text explicitly indicates a terminal state and the numeric code is
   // still non-terminal, the action wins (identical rule to the backfill).
-  const lsCodeStatus = STATUS_MAP[Number(detail.status)] ?? null;
-  const TERMINAL = ["enacted", "vetoed", "dead"];
+  const lsCodeStatus = statusFromLegiscanStatus(detail.status);
   // Scan the FULL history newest→oldest for a terminal action — not just the
   // single latest action. Post-enactment procedural notes ("Filed with
   // Secretary of State", "Effective date 08/01/2025") used to null the
@@ -513,14 +505,14 @@ async function syncOne(bill) {
     if (actionTerminal) break;
   }
   if (!actionTerminal) actionTerminal = terminalStatusFromAction(bill.last_action);
-  let lsStatus = actionTerminal && !TERMINAL.includes(lsCodeStatus ?? "")
+  let lsStatus = actionTerminal && !isTerminalStatus(lsCodeStatus)
     ? actionTerminal
     : lsCodeStatus;
   // NEVER downgrade a terminal DB status on a quiet sync: if the DB already
   // says enacted/vetoed/dead and neither the action text nor the numeric code
   // asserts a terminal state, keep the DB value (mirror of the backfill's
   // conservative rule).
-  if (TERMINAL.includes(bill.status) && lsStatus && !TERMINAL.includes(lsStatus)) {
+  if (isTerminalStatus(bill.status) && lsStatus && !isTerminalStatus(lsStatus)) {
     lsStatus = null;
   }
   const patch = {};

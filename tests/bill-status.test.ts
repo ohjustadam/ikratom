@@ -15,6 +15,11 @@ import {
   awaitingGovernor,
   companionMovedOn,
   isOneChamberResolution,
+  isTerminalStatus,
+  stoppedWithoutLaw,
+  statusFromLegiscanStatus,
+  LEGISCAN_STATUS_MAP,
+  TERMINAL_RANK,
 } from "../scripts/lib/bill-status.mjs";
 import {
   billDisplayStatus,
@@ -246,5 +251,53 @@ describe("two rows for one bill", () => {
   it("shows the tracker one row per bill, the one that knows the most", () => {
     const shown = collapseBillTwins([row("a", "introduced"), row("b", "dead"), row("c", "enacted"), row("d", "committee", "HB 9")]);
     expect(shown.map((b) => b.id)).toEqual(["c", "d"]);
+  });
+});
+
+// Health check 2026-12-08: "is this bill over?" had eight copies, and the
+// LegiScan code map three. These pin the one rule every caller now reads.
+describe("one terminal-status rule", () => {
+  it("reads every way a bill ends, whatever the case or padding", () => {
+    for (const s of ["enacted", "vetoed", "dead", "failed", "withdrawn", "Enacted", " DEAD "]) expect(isTerminalStatus(s)).toBe(true);
+    for (const s of ["introduced", "committee", "in_committee", "passed_chamber", "session_ended", "", null, undefined]) expect(isTerminalStatus(s)).toBe(false);
+  });
+
+  it("tells a law from a bill that stopped without becoming one", () => {
+    expect(stoppedWithoutLaw("enacted")).toBe(false);
+    for (const s of ["vetoed", "dead", "failed", "withdrawn"]) expect(stoppedWithoutLaw(s)).toBe(true);
+    expect(stoppedWithoutLaw("passed_chamber")).toBe(false);
+  });
+
+  it("LA SB 154: an effective-date action is a law, and the law is terminal", () => {
+    const t = terminalStatusFromAction("Effective date 8/1/2025.");
+    expect(t).toBe("enacted");
+    expect(isTerminalStatus(t)).toBe(true);
+    expect(stoppedWithoutLaw(t)).toBe(false);
+  });
+
+  it("ranks enacted over vetoed over dead", () => {
+    expect(TERMINAL_RANK.enacted).toBeGreaterThan(TERMINAL_RANK.vetoed);
+    expect(TERMINAL_RANK.vetoed).toBeGreaterThan(TERMINAL_RANK.dead);
+  });
+});
+
+describe("one LegiScan status-code map", () => {
+  it("6 is Failed, never a law; 5 is Vetoed", () => {
+    // sync-legiscan-datasets.mjs and auto-resolve-sync-discrepancies.mjs both
+    // had 6 = "enacted" until 2026-12-08, five months after the API sync's
+    // own copy was corrected (2026-07-16).
+    expect(statusFromLegiscanStatus(6)).toBe("dead");
+    expect(statusFromLegiscanStatus("6")).toBe("dead");
+    expect(statusFromLegiscanStatus(5)).toBe("vetoed");
+    expect(statusFromLegiscanStatus(4)).toBe("passed_chamber");
+    expect(statusFromLegiscanStatus(1)).toBe("introduced");
+  });
+
+  it("codes 7 and up are progress events, not a bill status", () => {
+    for (const c of [0, 7, 8, 9, 10, 12, null, undefined, "x"]) expect(statusFromLegiscanStatus(c)).toBeNull();
+  });
+
+  it("maps only to statuses the site can label", () => {
+    for (const v of Object.values(LEGISCAN_STATUS_MAP)) expect(billDisplayStatus({ status: v })).not.toBe(v);
   });
 });

@@ -3,13 +3,13 @@ import { getCreatorContext } from "@/modules/admin/actions";
 import { canEditCampaign } from "@/modules/admin/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { computePriority } from "@/lib/campaign-priority";
+import { isTerminalStatus } from "@/lib/bill-status";
 import { AdminCampaignTable, type AdminCampaignRow } from "./AdminCampaignTable";
 
 import Link from "@/components/Link";
 import { WalkthroughHint } from "@/modules/admin/components/WalkthroughHint";
 export const metadata = { title: "Admin · Campaigns" };
 
-const TERMINAL = new Set(["dead", "enacted", "vetoed", "failed", "withdrawn"]);
 const sevRank = (s: string) => ({ critical: 4, alert: 3, watch: 2, routine: 1 }[s] ?? 0);
 
 export default async function AdminCampaignsPage() {
@@ -60,7 +60,7 @@ export default async function AdminCampaignsPage() {
     const { data: bills } = await supabase.from("bills").select("id, status, active").in("id", billIds);
     for (const b of bills ?? []) {
       billConcluded[(b as { id: string }).id] =
-        (b as { active: boolean | null }).active === false || TERMINAL.has(String((b as { status: string }).status ?? "").toLowerCase());
+        (b as { active: boolean | null }).active === false || isTerminalStatus((b as { status: string | null }).status);
     }
   }
 

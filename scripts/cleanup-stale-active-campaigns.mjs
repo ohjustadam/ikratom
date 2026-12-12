@@ -43,6 +43,7 @@
  *   node --env-file=.env.local scripts/cleanup-stale-active-campaigns.mjs --apply --stale-months 18
  */
 import { createClient } from "@supabase/supabase-js";
+import { isTerminalStatus } from "./lib/bill-status.mjs";
 
 const args = process.argv.slice(2);
 const APPLY = args.includes("--apply");
@@ -71,7 +72,6 @@ function topicKey(state, title) {
   return `${state || "?"}|${kw}|${event}`;
 }
 
-const TERMINAL = new Set(["dead", "enacted", "vetoed", "failed", "withdrawn"]);
 const stats = { supersededOrphans: 0, deactivatedBillTerminal: 0, expiredAlerts: 0, deactivatedActionStale: 0 };
 
 // Range-paginate a PostgREST query builder factory — without this, every
@@ -138,7 +138,7 @@ const linked = await fetchAll(() => sb
   .eq("active", true)
   .not("bill_id", "is", null)
   .order("id"));
-const billTerminal = (linked ?? []).filter((c) => c.bills && (c.bills.active === false || TERMINAL.has((c.bills.status ?? "").toLowerCase())));
+const billTerminal = (linked ?? []).filter((c) => c.bills && (c.bills.active === false || isTerminalStatus(c.bills.status)));
 console.log(`  ${billTerminal.length} active campaigns whose bill is terminal/inactive`);
 for (const c of billTerminal) {
   const reason = c.bills.active === false ? "bill.active=false" : `bill.status=${c.bills.status}`;
@@ -163,7 +163,7 @@ const aalerts = await fetchAll(() => sb
   .eq("moderation_status", "approved")
   .not("bill_id", "is", null)
   .order("id"));
-const stale = (aalerts ?? []).filter((a) => a.bills && (a.bills.active === false || TERMINAL.has((a.bills.status ?? "").toLowerCase())));
+const stale = (aalerts ?? []).filter((a) => a.bills && (a.bills.active === false || isTerminalStatus(a.bills.status)));
 // Only re-expire ones not already past their expires_at
 const toExpire = stale.filter((a) => !a.expires_at || new Date(a.expires_at) > new Date());
 console.log(`  ${stale.length} action_required alerts on terminal/inactive bills (${toExpire.length} still un-expired)`);
@@ -183,7 +183,7 @@ console.log(`  → ${stats.expiredAlerts} ${DRY_RUN ? "would be" : ""} expired\n
 if (STALE_MONTHS > 0) {
   console.log(`Pass 4: retire campaigns whose bill has had no action in ${STALE_MONTHS}+ months`);
   const cutoff = new Date(Date.now() - STALE_MONTHS * 30 * 86_400_000).toISOString().slice(0, 10);
-  const stalePast = (linked ?? []).filter((c) => c.bills && c.bills.active !== false && !TERMINAL.has((c.bills.status ?? "").toLowerCase()) && c.bills.last_action_at && c.bills.last_action_at < cutoff);
+  const stalePast = (linked ?? []).filter((c) => c.bills && c.bills.active !== false && !isTerminalStatus(c.bills.status) && c.bills.last_action_at && c.bills.last_action_at < cutoff);
   console.log(`  ${stalePast.length} campaigns whose bill last moved before ${cutoff}`);
   for (const c of stalePast) {
     console.log(`     deactivate ${c.id.slice(0, 8)} [${c.state}] ${c.bills.bill_number} (last action ${c.bills.last_action_at})`);
