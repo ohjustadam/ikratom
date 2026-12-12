@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { STATE_NAMES } from "@/lib/state-names";
 
 export const metadata = {
   alternates: { canonical: "/states" },
@@ -10,20 +11,6 @@ export const metadata = {
 // Per-state counts are fully public + identical for everyone → cached across
 // requests (see getStateStats below). No per-request dynamic flag needed; the
 // page is dynamic anyway via the root layout's auth read.
-
-const STATE_NAMES: Record<string, string> = {
-  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
-  CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"D.C.",
-  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",
-  IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
-  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
-  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
-  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",
-  OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
-  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",
-  VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",
-  WY:"Wyoming",
-};
 
 /**
  * /states — index of all 50 + DC state landing pages with activity badges.

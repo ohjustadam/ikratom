@@ -1,25 +1,12 @@
 import { ImageResponse } from "next/og";
 import { OgBrand } from "@/lib/og-brand";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { STATE_NAMES } from "@/lib/state-names";
 
 export const runtime = "nodejs";
 export const alt = "iKratom — state kratom policy hub";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-
-const STATE_NAMES: Record<string, string> = {
-  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
-  CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"D.C.",
-  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",
-  IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
-  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
-  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
-  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",
-  OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
-  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",
-  VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",
-  WY:"Wyoming",
-};
 
 /**
  * Dynamic OG card for /states/[code]. Renders state badge, full name,

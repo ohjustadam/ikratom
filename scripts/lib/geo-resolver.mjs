@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { STATE_ABBRS, STATE_NAMES } from "./us-states.mjs";
+import { STATE_ABBRS, STATE_NAMES, mentionedStates } from "./us-states.mjs";
 // Re-export so callers can get everything locality-related from one module.
 export { STATE_ABBRS, STATE_NAMES, mentionedStates } from "./us-states.mjs";
 
@@ -30,22 +30,10 @@ export function normName(s) {
   return String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-// Span-aware full-state-name detection. Longest names first AND we blank each
-// match so a substring can't double-count (e.g. "West Virginia" must yield only
-// WV, never {WV, VA}). High precision: a spelled-out state name is hard signal.
-const NAME_ENTRIES = Object.entries(STATE_NAMES)
-  .map(([abbr, name]) => [name.toLowerCase(), abbr])
-  .sort((a, b) => b[0].length - a[0].length);
-function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
-function fullStateNames(text) {
-  let t = ` ${String(text ?? "").toLowerCase()} `;
-  const found = new Set();
-  for (const [name, abbr] of NAME_ENTRIES) {
-    const re = new RegExp(`(^|[^a-z])${escRe(name)}(?!\\s+city\\b)(?=[^a-z]|$)`, "i");
-    if (re.test(t)) { found.add(abbr); t = t.split(name).join(" ".repeat(name.length)); }
-  }
-  return found;
-}
+// Full-state-name detection is mentionedStates in us-states.mjs: longest names
+// first, each match blanked, so "West Virginia" yields WV only. This file kept
+// the only correct copy until 2026-12-12; the shared one double-counted.
+const fullStateNames = (text) => mentionedStates(text);
 
 // A state named only COMPARATIVELY ("Suffolk should follow Washington's lead")
 // is a model being cited, not the story's locality. Skip full-state-name in

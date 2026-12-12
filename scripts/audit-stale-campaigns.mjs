@@ -19,6 +19,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { campaignEventOver, campaignHiddenReason } from "./lib/dated-expiry.mjs";
+import { isTerminalStatus } from "./lib/bill-status.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag, dflt) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : dflt; };
@@ -48,9 +49,8 @@ report.totalActiveCampaigns = activeCampaigns.length;
 
 const bucketA = activeCampaigns.filter((c) => c.bill_id === null);
 const bucketB = activeCampaigns.filter((c) => c.bills && c.bills.active === false);
-const TERMINAL = new Set(["dead", "enacted", "vetoed", "failed", "withdrawn"]);
-const bucketC = activeCampaigns.filter((c) => c.bills && TERMINAL.has((c.bills.status ?? "").toLowerCase()));
-const bucketD = activeCampaigns.filter((c) => c.bills && c.bills.last_action_at && c.bills.last_action_at < staleCutoff && !TERMINAL.has((c.bills.status ?? "").toLowerCase()) && c.bills.active !== false);
+const bucketC = activeCampaigns.filter((c) => c.bills && isTerminalStatus(c.bills.status));
+const bucketD = activeCampaigns.filter((c) => c.bills && c.bills.last_action_at && c.bills.last_action_at < staleCutoff && !isTerminalStatus(c.bills.status) && c.bills.active !== false);
 
 report.buckets.A_orphanedNoBillLink = { count: bucketA.length };
 report.buckets.B_billInactive = { count: bucketB.length };
@@ -86,7 +86,7 @@ const { data: actionAlerts } = await sb
 const staleAlerts = (actionAlerts ?? []).filter((a) => {
   if (!a.bills) return a.bill_id !== null;
   if (a.bills.active === false) return true;
-  if (TERMINAL.has((a.bills.status ?? "").toLowerCase())) return true;
+  if (isTerminalStatus(a.bills.status)) return true;
   if (a.bills.last_action_at && a.bills.last_action_at < staleCutoff) return true;
   return false;
 });

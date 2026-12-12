@@ -11,7 +11,7 @@
 // the 104th (2025-26). That is how 12 Illinois kratom rows came to show
 // bingo, FOIA and Chicago cultural-district bills (found 2026-11-06).
 
-import { deriveStatusFromAction, statusFromLegiscanCode, terminalStatusFromAction } from "./bill-status.mjs";
+import { TERMINAL_RANK as RANK, deriveStatusFromAction, statusFromLegiscanCode, terminalStatusFromAction } from "./bill-status.mjs";
 
 /** The year range written in a label: "2019-2020", "2021", "2025_26". */
 export function labelYears(label) {
@@ -103,8 +103,6 @@ export function sortedHistory(detail) {
     .filter((h) => h?.date && h?.action)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
-
-const RANK = { enacted: 3, vetoed: 2, dead: 1 };
 
 /**
  * A bill's status from its own LegiScan record, for rebuilding a row whose
