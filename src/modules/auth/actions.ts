@@ -16,6 +16,7 @@ import { classifySignUp, isEmailCapacityError } from "./signup-outcome";
 import { queueSignupAfterEmailCap } from "./signup-queue";
 import { CAPTCHA_FAILED_HINT, CAPTCHA_FAILED_MESSAGE, captchaTokenFrom, isCaptchaError } from "@/lib/captcha";
 
+import { isStance } from "@/lib/kratom-stance";
 /** Same answer everywhere the Turnstile check fails (src/lib/captcha.ts). */
 const CAPTCHA_FAILED = { error: CAPTCHA_FAILED_MESSAGE, hint: CAPTCHA_FAILED_HINT, errorCode: "captcha_failed" } as const;
 
@@ -851,7 +852,7 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
   // only 'pro' / 'anti' / 'neutral' / NULL are accepted. Empty string
   // from the select means 'prefer not to say' → store NULL.
   const stanceRaw = ((formData.get("seven_oh_stance") as string) || "").trim();
-  const sevenOhStance = ["pro", "anti", "neutral"].includes(stanceRaw) ? stanceRaw : null;
+  const sevenOhStance = isStance(stanceRaw) ? stanceRaw : null;
 
   // Username is required (3–30 chars, lowercase letters/digits/_).
   // Existing users without one get this on first profile save.

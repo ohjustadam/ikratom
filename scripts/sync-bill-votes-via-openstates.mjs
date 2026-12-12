@@ -57,6 +57,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { synthesizeRollCallId, openStatesVoteKey, optionToCode, nameMapFromRows, voterResolver } from "./lib/openstates-votes.mjs";
 
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 const args = process.argv.slice(2);
 const arg = (n, fallback = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : fallback; };
 const flag = (n) => args.includes(n);
@@ -260,7 +261,7 @@ if (SPECIFIC) {
     .from("bills")
     .select("id, state, bill_number, session_id")
     .eq("active", true)
-    .in("kratom_relevance", ["anti", "pro"])
+    .in("kratom_relevance", [...TRACKED_RELEVANCE])
     .not("session_id", "is", null)
     .order("last_action_at", { ascending: false, nullsFirst: false });
   if (!FORCE) {

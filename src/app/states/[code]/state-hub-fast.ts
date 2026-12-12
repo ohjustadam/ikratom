@@ -6,6 +6,7 @@ import type { VoteWatchRow } from "./VotesComing";
 import { newsAboutState } from "@/lib/news-state-filter";
 import { BillRow, MeetingRow, PastMeetingRow, AlertRow, CampaignRow, BriefingRow, HubFast } from "./state-hub-types";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 /**
  * The hub's public reads, in TWO snapshots with different lifetimes
  * (2026-10-13). What moves by the hour (bills, meetings, alerts, news, the
@@ -40,7 +41,7 @@ export async function loadStateHubFast(codeUpper: string): Promise<SnapshotLoad<
       // wall-clock window hid live carryover bills.
       .eq("state", codeUpper)
       .eq("active", true)
-      .in("kratom_relevance", ["anti", "pro"])
+      .in("kratom_relevance", [...TRACKED_RELEVANCE])
       .neq("status", "dead")
       .order("last_action_at", { ascending: false, nullsFirst: false })
       .limit(40),

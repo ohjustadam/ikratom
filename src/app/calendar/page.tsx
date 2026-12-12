@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { CalendarView } from "./CalendarView";
 import { etYmd, type CalendarSnapshot } from "./types";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const metadata = {
   alternates: { canonical: "/calendar" },
   title: "Community Calendar — every public kratom event",
@@ -70,7 +71,7 @@ const getCalendarData = unstable_cache(
       supabase.from("bills")
         .select("id, state, bill_number, title, last_action, last_action_at, kratom_relevance, status")
         .eq("active", true)
-        .in("kratom_relevance", ["anti", "pro"])
+        .in("kratom_relevance", [...TRACKED_RELEVANCE])
         .not("last_action_at", "is", null)
         .gte("last_action_at", new Date(now.getTime() - 14 * 86_400_000).toISOString())
         .order("last_action_at", { ascending: false })
@@ -97,7 +98,7 @@ const getCalendarData = unstable_cache(
       // (0029); look 1yr out like elections since laws are dated months ahead.
       supabase.from("bills")
         .select("id, state, bill_number, title, effective_date, kratom_relevance")
-        .in("kratom_relevance", ["anti", "pro"])
+        .in("kratom_relevance", [...TRACKED_RELEVANCE])
         .not("effective_date", "is", null)
         .gte("effective_date", etYmd(now))
         .lte("effective_date", etYmd(electionHorizon))
@@ -106,7 +107,7 @@ const getCalendarData = unstable_cache(
       // repeals (0209). Sparse (most bans are permanent); 1-yr horizon like effective.
       supabase.from("bills")
         .select("id, state, bill_number, title, sunset_date, kratom_relevance")
-        .in("kratom_relevance", ["anti", "pro"])
+        .in("kratom_relevance", [...TRACKED_RELEVANCE])
         .not("sunset_date", "is", null)
         .gte("sunset_date", etYmd(now))
         .lte("sunset_date", etYmd(electionHorizon))

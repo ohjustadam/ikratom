@@ -38,6 +38,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { reconcileLocality } from "./lib/geo-resolver.mjs";
 
+import { STUB_BILL_MARK } from "./lib/dated-expiry.mjs";
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const arg = (n, fallback = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : fallback; };
@@ -148,7 +149,7 @@ function rowFromExtraction(state, ex, sourceUrl, sourceContext) {
   return {
     state,
     bill_number: ex.billNumber,
-    title: `[${state}] ${ex.billNumber} — auto-extracted from kratom-related coverage`,
+    title: `[${state}] ${ex.billNumber} — ${STUB_BILL_MARK}`,
     summary: sourceContext ? `Auto-extracted from coverage. Original context: "${sourceContext.slice(0, 400)}"` : null,
     status: "introduced",
     last_action: null,

@@ -97,6 +97,18 @@ const RETIRED: Retired[] = [
     sample: "const re = new RegExp(`(^|[^a-z])${esc}(?!\\\\s+city\\\\b)(?=[^a-z]|$)`);",
   },
   {
+    rule: "which stances a bill can hold, and which ones count",
+    home: "scripts/lib/kratom-stance.mjs",
+    re: /\[\s*"(?:anti|pro|neutral)",\s*"(?:anti|pro|neutral)"(?:,\s*"(?:anti|pro|neutral)")?\s*\]/,
+    sample: '.eq("active", true).in("kratom_relevance", ["anti", "pro"])',
+  },
+  {
+    rule: "the mark on a bill a news story created",
+    home: "scripts/lib/dated-expiry.mjs",
+    re: /auto-extracted from kratom-related coverage/,
+    sample: 'export const STUB_MARK = "auto-extracted from kratom-related coverage";',
+  },
+  {
     rule: "the wrong-state gate",
     home: "scripts/lib/geo-resolver.mjs",
     re: /function\s+reconcileLocality\b/,

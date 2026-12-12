@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { STATE_NAMES } from "@/lib/state-names";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const metadata = {
   alternates: { canonical: "/states" },
   title: "All 50 states",
@@ -34,7 +35,7 @@ const getStateStats = unstable_cache(
     const since30d = new Date(now.getTime() - 30 * 86_400_000).toISOString();
 
     const [bills, meetings, alerts] = await Promise.all([
-      supabase.from("bills").select("state").eq("active", true).in("kratom_relevance", ["anti", "pro"]),
+      supabase.from("bills").select("state").eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE]),
       supabase.from("municipal_meetings").select("state")
         .eq("moderation_status", "approved")
         .gte("meeting_at", now.toISOString()).lte("meeting_at", horizon),

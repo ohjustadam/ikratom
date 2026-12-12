@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { requireOwner } from "../require-owner";
 import { createClient } from "@/lib/supabase/server";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 // Generic on purpose: metadata is sent even when the page 404s.
 export const metadata = {
   title: "iKratom",
@@ -34,7 +35,7 @@ export default async function PartnershipPage() {
       .from("bills")
       .select("id", { count: "exact", head: true })
       .eq("active", true)
-      .in("kratom_relevance", ["anti", "pro"]),
+      .in("kratom_relevance", [...TRACKED_RELEVANCE]),
     supabase.from("legislators").select("id", { count: "exact", head: true }),
     supabase
       .from("policy_alerts")
