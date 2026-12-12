@@ -7,17 +7,21 @@ import { readFileSync } from "node:fs";
  * expireTime) re-renders from the last good copy when Supabase is failing,
  * instead of rendering empty sections. These pin that wiring.
  */
-const read = (p: string) => readFileSync(new URL(`../src/app/${p}/page.tsx`, import.meta.url), "utf8");
+const readFile = (rel: string) => readFileSync(new URL(`../src/app/${rel}`, import.meta.url), "utf8");
+const read = (p: string) => readFile(`${p}/page.tsx`);
 
-const PAGES = [
-  { path: "bills/[id]", kind: "bill-public", ttl: "900", load: "loadBillPublic" },
+// `loaderFile`: where the loader lives when it was split out of page.tsx (the
+// cached getter stays in page.tsx, so the wiring check below still reads it).
+const PAGES: { path: string; kind: string; ttl: string; load: string; loaderFile?: string }[] = [
+  { path: "bills/[id]", kind: "bill-public", ttl: "900", load: "loadBillPublic", loaderFile: "bills/[id]/bill-data.ts" },
   { path: "alerts/[id]", kind: "alert-public", ttl: "0", load: "loadAlertPublic" },
   { path: "research/[id]", kind: "research-paper", ttl: "1800", load: "loadResearchPaper" },
   { path: "news/[id]", kind: "news-article", ttl: "900", load: "loadNewsArticle" },
 ];
 
-describe.each(PAGES)("/$path", ({ path, kind, ttl, load }) => {
+describe.each(PAGES)("/$path", ({ path, kind, ttl, load, loaderFile }) => {
   const src = read(path);
+  const loaderSrc = loaderFile ? readFile(loaderFile) : src;
 
   it("reads through publicSnapshot under unstable_cache", () => {
     expect(src).toMatch(new RegExp(`publicSnapshot<\\w+>\\("${kind}", "v1", id, ${ttl}, \\(\\) => ${load}\\(id\\)\\)`));
@@ -25,19 +29,19 @@ describe.each(PAGES)("/$path", ({ path, kind, ttl, load }) => {
   });
 
   it("throws on a failing database instead of rendering 'not found'", () => {
-    const body = src.slice(src.indexOf(`async function ${load}`));
+    const body = loaderSrc.slice(loaderSrc.indexOf(`async function ${load}`));
     expect(body).toMatch(/if \((\w+\.)?error[^)]*\) throw new Error/);
     // ...and a genuinely missing row returns null data, which is never stored.
     expect(body).toMatch(/return \{ data: (null|data \?\? null), cacheable: (false|true) \}/);
   });
 
   it("marks partial reads not cacheable", () => {
-    expect(src).toMatch(/cacheable: /);
+    expect(loaderSrc).toMatch(/cacheable: /);
   });
 });
 
 it("bills: a missing row (PGRST116 from .single()) is not-found, not an outage", () => {
-  const src = read("bills/[id]");
+  const src = readFile("bills/[id]/bill-data.ts");
   expect(src).toMatch(/billRes\.error && billRes\.error\.code !== "PGRST116"\) throw/);
 });
 
