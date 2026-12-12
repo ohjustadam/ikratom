@@ -351,6 +351,11 @@ export async function toggleReaction(input: {
   const { targetType, targetId, reaction } = input;
   if (!["thread", "post"].includes(targetType)) return { error: "Invalid target." };
   if (!["upvote", "helpful"].includes(reaction)) return { error: "Invalid reaction." };
+  if (typeof targetId !== "string" || !/^[0-9a-f-]{36}$/i.test(targetId)) return { error: "Invalid target." };
+  // A reaction is a user-driven write like any other: bound it per member.
+  if (!(await checkRateLimit(`forum:react:user:${user.id}`, 200, 3600))) {
+    return { error: "You're reacting very quickly. Slow down and try again soon." };
+  }
 
   // Toggle: try delete first, if 0 rows then insert
   const { data: deleted } = await supabase

@@ -580,6 +580,18 @@ export async function acknowledgeLeaderRules() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sign in." };
+  // Leaders (and the staff above them) only. This writes an audit row, so an
+  // open door here would let any member fill the admin audit log.
+  const { data: prof } = await supabase
+    .from("profiles")
+    .select("is_advocate_leader, is_admin, is_owner, leader_acknowledged_at")
+    .eq("id", user.id)
+    .single();
+  if (!(prof?.is_advocate_leader || prof?.is_admin || prof?.is_owner)) {
+    return { error: "Leader role required." };
+  }
+  // Already confirmed: nothing to write, nothing to audit twice.
+  if (prof.leader_acknowledged_at) return { ok: true };
   const { error } = await supabase
     .from("profiles")
     .update({
