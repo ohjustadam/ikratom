@@ -109,7 +109,7 @@ scripts/           # Maintenance scripts (sync, enrich, translate, etc.)
 ## Conventions
 
 - **Server components by default.** Add `"use client"` only for interactivity.
-- **Components ≤ ~100 lines.** Split if larger.
+- **Components (`src/**/*.tsx`): new files ≤ 300 lines, aim for ~150.** Split into section components if larger. The files already over 300 are listed in `tests/component-size-baseline.json` and may not grow more than 20 lines past their entry; `tests/component-size.test.ts` enforces both. After you split or shrink one, run `npm run size:baseline` so its entry drops for good (it only ever lowers).
 - **Money/dates:** `timestamptz` in DB, ISO strings in TS, `toLocaleString()` for display.
 - **All tables flat.** No nested JSON if you can avoid it. CSV-exportable.
 - **Email templates** use `{{variable}}` placeholders, rendered server-side before mailto: link.

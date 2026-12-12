@@ -59,6 +59,7 @@ export default async function AdminPage() {
     { count: actionCount },
     { count: pendingCallCount },
     queues,
+    { count: addressReportCount },
   ] = await Promise.all([
     createServiceRoleClient().from("profiles").select("id", { count: "exact", head: true }),
     supabase.from("campaigns").select("id", { count: "exact", head: true })
@@ -72,6 +73,7 @@ export default async function AdminPage() {
     supabase.from("campaign_actions").select("id", { count: "exact", head: true }),
     supabase.from("call_sessions").select("id", { count: "exact", head: true }).eq("moderation_status", "pending_review"),
     getAdminQueueCounts(),
+    supabase.from("official_address_corrections").select("id", { count: "exact", head: true }).eq("status", "open"),
   ]);
 
   // Build the inbox row: queue cards that have a backlog, sorted desc.
@@ -117,6 +119,12 @@ export default async function AdminPage() {
       title: `Sync discrepancies (${queues.syncDiscrepancies})`,
       body: "Bills where AI fact-check disagrees with our DB.",
       count: queues.syncDiscrepancies,
+    });
+    if (can("edit_legislators") && (addressReportCount ?? 0) > 0) inbox.push({
+      href: "/admin/address-reports",
+      title: `Address reports (${addressReportCount})`,
+      body: "Members report an official whose auto-reply asks to be written at another address.",
+      count: addressReportCount ?? 0,
     });
     if (can("review_local_rep_requests") && queues.localRepRequests > 0) inbox.push({
       href: "/admin/local-rep-requests",

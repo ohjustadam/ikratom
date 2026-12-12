@@ -2,7 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { rewordUseAdmissions } from "@/lib/use-admission";
+import { rewordUseAdmissions, dropBanTiming } from "@/lib/use-admission";
+import { dropSynthAsKratom } from "@/lib/kratom-conflation";
 import { getSafeMode } from "./safe-mode";
 
 /**
@@ -39,6 +40,9 @@ Your job:
   6. Match the user's tone — if their story is clinical, stay clinical; if heartfelt, stay heartfelt
   7. NEVER fabricate facts. Only use what the user wrote.
   8. NEVER mention you're an AI or that this is rewritten
+  9. "Kratom" means the natural leaf. NEVER write that kratom includes, covers or means 7-OH products,
+     concentrates, pseudoindoxyl, or synthetic or semi-synthetic analogues: those are different products,
+     and the letter's case depends on that line. Keep any contrast the template draws between them.
 
 Output STRICT JSON:
 {
@@ -100,7 +104,7 @@ export async function personalizeCampaignBody(input: {
     // resident" if it never sees it (Paul, 10-27). The template's own place names stay.
     `  State: ${banned ? "(withheld for the member's safety)" : profile.state ?? "(not provided)"}`,
     banned
-      ? `  Years used kratom before the ban: ${profile.kratom_years ?? "(not provided)"}`
+      ? `  Years used kratom (in the past): ${profile.kratom_years ?? "(not provided)"}`
       : `  Years using kratom: ${profile.kratom_years ?? "(not provided)"}`,
     `  Advocate type: ${profile.advocate_type ?? "(consumer)"}`,
     `  What's at stake if banned: ${(profile as { lose_if_banned?: string | null }).lose_if_banned ?? "(not provided)"}`,
@@ -122,8 +126,9 @@ export async function personalizeCampaignBody(input: {
       : []),
     ...(banned
       ? [
-          `SAFETY: kratom is banned in ${banned}, where this user lives. Write about their kratom use ONLY in the`,
-          "past tense, as life before the ban. Never say or imply they use, buy or have kratom now.",
+          `SAFETY: kratom is banned in ${banned}, where this user lives. Write about their kratom use ONLY in plain`,
+          "past tense, e.g. \"I used kratom for four years\". Do NOT tie their use to the ban: never write \"before the",
+          "ban\", \"until the ban\" or \"before it was banned\". Never say or imply they use, buy or have kratom now.",
           "Do NOT add where the user lives (no state, city or region), even if their story mentions it. Keep any",
           "place names already in the template exactly as they are.",
           "",
@@ -161,10 +166,17 @@ export async function personalizeCampaignBody(input: {
     if (typeof personalized !== "string" || personalized.length < 100) {
       return { error: "The AI writer sent back an incomplete letter. Your letter is unchanged: tap Personalize again." };
     }
+    // Belt and braces: models don't always obey. Lines counting synthetics as
+    // kratom go (PJ round 5, bug 6); in safe mode, current use is reworded and
+    // "before the ban" comes off (bug 7). The campaign's own wording stays.
+    let letter = dropSynthAsKratom(personalized, input.campaignBody);
+    if (banned) letter = dropBanTiming(rewordUseAdmissions(letter), input.campaignBody);
+    if (letter.length < 100) {
+      return { error: "The AI writer sent back an incomplete letter. Your letter is unchanged: tap Personalize again." };
+    }
     return {
       ok: true,
-      // Belt and braces: models don't always obey the tense instruction.
-      personalized_body: banned ? rewordUseAdmissions(personalized) : personalized,
+      personalized_body: letter,
       what_changed: whatChanged ?? "Tailored to your voice.",
       provider: r.provider,
     };

@@ -86,7 +86,7 @@ export default async function SubmitHubPage() {
           href="/account/email-presets"
           emoji="✉"
           title="Save an email tone preset"
-          body="Up to 5 reusable templates you can pick from when sending campaign actions."
+          body="Optional: up to 5 pieces of your own wording to copy into letters."
         />
         <SubmitCard
           href="/account/vendor"

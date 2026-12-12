@@ -53,7 +53,7 @@ supabase/
 - Server components by default; `"use client"` only for interactivity
 - Tailwind classes directly; avoid custom CSS
 - Money/dates: timestamptz in DB, ISO strings in TS
-- Keep components under ~100 lines
+- New components (`src/**/*.tsx`) ≤ 300 lines, aim for ~150; existing big ones can't grow (`tests/component-size.test.ts`, baseline in `tests/component-size-baseline.json`; after splitting one run `npm run size:baseline`)
 - All DB tables flat (no nested JSON), CSV-exportable
 - Email templates use `{{variable}}` placeholders rendered server-side before the letter is sent or the `mailto:` link is built
 

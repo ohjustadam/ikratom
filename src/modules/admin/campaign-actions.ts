@@ -255,3 +255,53 @@ export async function setCampaignActive(id: string, active: boolean) {
 
   return { ok: true };
 }
+
+/**
+ * "Start a new round" (PJ round 5, idea 6): every member who already sent this
+ * campaign can send it again. Sends from before now stop counting toward the
+ * "already sent" lock (src/modules/campaigns/resend-cooldown.ts). For a fresh
+ * push, such as a federal campaign after a new DEA order. Admins on any
+ * campaign, leaders on their own, like editing it.
+ */
+export async function startCampaignRound(id: string): Promise<{ ok: true; startedAt: string } | { error: string }> {
+  const ctx = await getCreatorContext({ require: "author_campaigns" });
+  if (!ctx.ok) return { error: "Sign in as an admin or advocate leader to manage campaigns." };
+  const mfaErr = ctx.isLeader && !ctx.isAdmin && !ctx.isOwner
+    ? requireMfaEnrolled(ctx)
+    : requireMfaForMutation(ctx);
+  if (mfaErr) return { error: mfaErr };
+  if (!/^[0-9a-f-]{36}$/i.test(String(id ?? ""))) return { error: "Missing id." };
+  if (!(await checkRateLimit(`campaign:new-round:${ctx.userId}`, 10, 86_400))) {
+    return { error: "Too many new rounds today. Try again tomorrow." };
+  }
+
+  const supabase = await createClient();
+  const { data: prev } = await supabase
+    .from("campaigns")
+    .select("slug, created_by, round_started_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (!prev) return { error: "Campaign not found." };
+  if (!canEditCampaign(ctx.permissions, ctx.userId, prev.created_by as string | null)) {
+    return { error: "You can start a new round only on campaigns you wrote. Ask an admin for this one." };
+  }
+
+  const startedAt = new Date().toISOString();
+  const { data: row, error } = await supabase
+    .from("campaigns")
+    .update({ round_started_at: startedAt })
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+  if (error) return { error: error.message };
+  // RLS that refuses an update returns no row and no error.
+  if (!row) return { error: "You can't change this campaign." };
+
+  await recordAdminAction({
+    action: "campaign_new_round",
+    targetType: "campaign",
+    targetId: id,
+    details: { slug: prev.slug, previous_round_started_at: prev.round_started_at ?? null },
+  });
+  return { ok: true, startedAt };
+}
