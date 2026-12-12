@@ -34,6 +34,7 @@ vi.mock("@/modules/campaigns/drain-lease", () => ({ ensureDrainLeaseRow: async (
 vi.mock("@/modules/campaigns/drive-queue", () => ({ driveMemberQueue: async (...a: unknown[]) => { h.driven.push(a); } }));
 vi.mock("@/modules/campaigns/safe-mode", () => ({ getSafeMode: async () => null }));
 
+import { LOCKED_MESSAGE } from "../src/modules/campaigns/resend-cooldown";
 import {
   enqueueCampaignSend, cancelBatch, setProviderTier, checkLetter, continueMySend, getSendAllowance,
 } from "../src/modules/campaigns/send-batch-actions";
@@ -137,14 +138,16 @@ describe("enqueueCampaignSend: refused before anything is queued", () => {
   });
 
   it("when none of the ids are in the campaign's scope", async () => {
+    // Nothing in scope reads as "nothing left to send" (LOCKED_MESSAGE): the
+    // refusal is what matters here, and that nothing is queued.
     const out = await enqueueCampaignSend({ ...ok(), legislatorIds: [OUTSIDER] });
-    expect(out).toEqual({ ok: false, error: "Everyone selected has already been contacted for this campaign." });
+    expect(out).toEqual({ ok: false, error: LOCKED_MESSAGE });
     nothingQueued();
   });
 
   it("when every sendable official was already written to for this campaign", async () => {
     seed("campaign_actions", [L1, L2].map((l) => ({ user_id: USER_ID, campaign_id: "camp-1", legislator_id: l, sent_at: new Date().toISOString() })));
-    expect(await enqueueCampaignSend(ok())).toEqual({ ok: false, error: "Everyone selected has already been contacted for this campaign." });
+    expect(await enqueueCampaignSend(ok())).toEqual({ ok: false, error: LOCKED_MESSAGE });
     nothingQueued();
   });
 });

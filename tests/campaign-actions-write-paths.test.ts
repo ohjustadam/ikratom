@@ -45,6 +45,7 @@ vi.mock("@/modules/campaigns/letter-blocks", () => ({ screenLetterFrom: async ()
 
 import { logCampaignAction, sendCampaignViaGmail, getMyCampaignProgress } from "../src/modules/campaigns/actions";
 import { EmailTokenRevokedError } from "../src/lib/email/user-send";
+import { LOCKED_MESSAGE } from "../src/modules/campaigns/resend-cooldown";
 
 const CAMPAIGN = "camp-1";
 const L1 = "leg-1";
@@ -116,7 +117,7 @@ describe("logCampaignAction: refused before any write", () => {
   it("when this campaign already went to that official inside the cooldown", async () => {
     seed("campaign_actions", [{ user_id: USER_ID, campaign_id: CAMPAIGN, legislator_id: L1, sent_at: new Date().toISOString() }]);
     const out = await logCampaignAction(ok);
-    expect(out).toMatchObject({ error: expect.stringMatching(/Already sent this campaign/) });
+    expect(out).toEqual({ error: LOCKED_MESSAGE });
     expect(wrote("campaign_actions")).toEqual([]);
   });
 
@@ -221,7 +222,7 @@ describe("sendCampaignViaGmail: refused before any mail or write", () => {
 
   it("when everyone selected is inside the resend cooldown", async () => {
     seed("campaign_actions", [L1, L2].map((l) => ({ user_id: USER_ID, campaign_id: CAMPAIGN, legislator_id: l, sent_at: new Date().toISOString() })));
-    expect(await sendCampaignViaGmail(ok)).toMatchObject({ error: expect.stringMatching(/already sent this campaign/) });
+    expect(await sendCampaignViaGmail(ok)).toEqual({ error: LOCKED_MESSAGE });
     nothingWent();
   });
 
@@ -309,6 +310,45 @@ describe("sendCampaignViaGmail: the send", () => {
     expect(out).toMatchObject({ ok: true, sent: 1 });
     expect(mail.sent).toHaveLength(1);
     expect((inserted("campaign_actions").legislator_id)).toBe(L1);
+  });
+});
+
+describe("the resend lock reopens (resend-cooldown.ts)", () => {
+  const DAY = 86_400_000;
+  const sentAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const locked = (days: number) => seed("campaign_actions", [{ user_id: USER_ID, campaign_id: CAMPAIGN, legislator_id: L1, sent_at: sentAgo(days) }]);
+  const tryLog = () => logCampaignAction({ campaignId: CAMPAIGN, legislatorIds: [L1], method: "call" });
+
+  it("stays locked for a recent send", async () => {
+    locked(3);
+    expect(await tryLog()).toEqual({ error: LOCKED_MESSAGE });
+  });
+
+  it("opens again after 60 days", async () => {
+    locked(61);
+    expect(await tryLog()).toEqual({ count: 1, skipped: 0 });
+  });
+
+  it("opens when a campaign admin starts a new round after the send", async () => {
+    locked(10);
+    world.db.tables.campaigns[0].round_started_at = sentAgo(2);
+    expect(await tryLog()).toEqual({ count: 1, skipped: 0 });
+  });
+
+  it("opens when the official's email was fixed after the send", async () => {
+    locked(10);
+    world.db.tables.legislators.find((l) => l.id === L1)!.email_changed_at = sentAgo(2);
+    expect(await tryLog()).toEqual({ count: 1, skipped: 0 });
+  });
+
+  it("opens when the campaign's bill moved after the send, but only once the send is a week old", async () => {
+    seed("bills", [{ id: "bill-1", last_action_at: sentAgo(1) }]);
+    world.db.tables.campaigns[0].bill_id = "bill-1";
+    locked(3);
+    expect(await tryLog()).toEqual({ error: LOCKED_MESSAGE });
+    world.db.tables.campaign_actions = [];
+    locked(9);
+    expect(await tryLog()).toEqual({ count: 1, skipped: 0 });
   });
 });
 
