@@ -123,6 +123,8 @@ export async function muteUserFromChat(input: {
 
   const userId = (input.userId ?? "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return { error: "Invalid user id." };
+  // A moderator's note, not an essay: it lands in the history row and the audit log.
+  const reason = input.reason ? String(input.reason).trim().slice(0, 500) : null;
 
   let until: string | null;
   let durationHours: number | null;
@@ -158,7 +160,7 @@ export async function muteUserFromChat(input: {
       user_id: userId,
       muted_by: ctx.userId,
       duration_hours: durationHours,
-      reason: input.reason ?? null,
+      reason,
     });
   }
 
@@ -166,7 +168,7 @@ export async function muteUserFromChat(input: {
     action: until ? "mod.chat_mute" : "mod.chat_unmute",
     targetType: "user",
     targetId: userId,
-    details: until ? { until, reason: input.reason ?? null } : { reason: input.reason ?? null },
+    details: until ? { until, reason } : { reason },
   });
   revalidatePath("/admin/lounge");
   return { ok: true, until };
@@ -186,6 +188,12 @@ export async function clearOldLoungeMessages(hoursOld = 24, room = "lounge") {
   if (!ctx.ok) return { error: "Admins only." };
   const mfaErr = requireMfaForMutation(ctx);
   if (mfaErr) return { error: mfaErr };
+
+  // NaN or a negative number would skip the age cutoff below and delete the
+  // whole room, so anything that is not a plain count of hours is refused.
+  if (typeof hoursOld !== "number" || !Number.isFinite(hoursOld) || hoursOld < 0) {
+    return { error: "Hours must be 0 or more." };
+  }
 
   const supabase = await createClient();
   const cutoff = hoursOld > 0
@@ -352,19 +360,31 @@ export async function releaseHeldMessage(formData: FormData): Promise<void> {
     .maybeSingle();
   if (!row || row.status !== "pending") return;
 
+  // Claim it before posting: the update only matches while it is still
+  // pending, so a double submit lets exactly one caller through.
+  const { data: claimed } = await admin
+    .from("chat_moderation_queue")
+    .update({ status: "released", reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("id");
+  if (!claimed || claimed.length === 0) return;
+
   // Post it (service-role bypasses the insert-own RLS) as the original author.
   const { error: insErr } = await admin
     .from("chat_messages")
     .insert({ user_id: row.user_id, room: row.room, body: row.body });
   if (insErr) {
     console.error("releaseHeldMessage: insert failed", insErr.message);
+    // Put it back so a moderator can try again; a claimed-but-unposted
+    // message would otherwise vanish from the queue.
+    await admin
+      .from("chat_moderation_queue")
+      .update({ status: "pending", reviewed_by: null, reviewed_at: null })
+      .eq("id", id);
     return;
   }
 
-  await admin
-    .from("chat_moderation_queue")
-    .update({ status: "released", reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() })
-    .eq("id", id);
   await recordAdminAction({ action: "mod.chat_release", details: { held_id: id } });
   revalidatePath("/admin/lounge");
 }

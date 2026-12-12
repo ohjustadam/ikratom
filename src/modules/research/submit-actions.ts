@@ -213,11 +213,17 @@ export async function submitResearchPaper(rawUrl: string): Promise<SubmitResult>
     { auth: { persistSession: false } },
   );
 
-  const { data: existing } = await admin
+  // The URL goes into a PostgREST filter string, where a bare comma or
+  // parenthesis is syntax: quote it (backslash-escaping \ and ") so a URL with
+  // a comma still matches itself instead of breaking the query. limit(1), not
+  // maybeSingle(): the full text and the PDF may be two different rows.
+  const quoted = `"${url.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  const { data: found } = await admin
     .from("research_papers")
     .select("id, title")
-    .or(`full_text_url.eq.${url},pdf_url.eq.${url}`)
-    .maybeSingle();
+    .or(`full_text_url.eq.${quoted},pdf_url.eq.${quoted}`)
+    .limit(1);
+  const existing = found?.[0];
   if (existing) return { ok: true, paperId: existing.id, isDuplicate: true };
 
   // Fetch the page once. We parse all the standard academic meta tags
