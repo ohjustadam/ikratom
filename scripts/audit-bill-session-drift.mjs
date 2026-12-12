@@ -33,7 +33,7 @@
 import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { createLegiscanClient } from "./lib/legiscan-budget.mjs";
-import { deriveStatusFromAction, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { TERMINAL_RANK as RANK, deriveStatusFromAction, terminalStatusFromAction } from "./lib/bill-status.mjs";
 import {
   actionInSession, normBillNumber, sessionsForLabel, sortedHistory, statusFromOwnLegiscanBill,
 } from "./lib/bill-session.mjs";
@@ -250,7 +250,6 @@ async function masterList(sessionId) {
   return masterLists.get(sessionId);
 }
 const KRATOM_RE = /kratom|mitragyn/i;
-const RANK = { enacted: 3, vetoed: 2, dead: 1 };
 const actionKey = (date, text) => `${date}|${String(text ?? "").slice(0, 800)}`;
 
 /** Work out the repair for one row, writing nothing. */

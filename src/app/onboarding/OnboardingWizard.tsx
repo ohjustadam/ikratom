@@ -10,10 +10,9 @@ import {
   skipOnboarding,
 } from "@/modules/onboarding/actions";
 import { PushSubscribe } from "@/modules/auth/components/PushSubscribe";
+import { US_STATE_CODES } from "@/lib/state-names";
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const STATES = US_STATE_CODES;
 
 const CLASSES: { id: string; label: string; tagline: string; bonus: string }[] = [
   { id: "consumer", label: "Consumer", tagline: "Daily user", bonus: "The base voice — most advocates fall here. Legislators expect to hear from you." },

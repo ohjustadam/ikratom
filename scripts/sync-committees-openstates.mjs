@@ -39,6 +39,7 @@
 import { createClient } from "@supabase/supabase-js";
 import yaml from "js-yaml";
 import { PEOPLE_TARBALL, collectFromTarball } from "./lib/openstates-people.mjs";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -64,12 +65,7 @@ const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PRIORITY_STATES = ["NY", "FL", "TX", "CA", "OH", "MI", "TN", "MO", "PA", "GA"];
-const ALL_STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
-  "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
-  "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
-  "VT","VA","WA","WV","WI","WY",
-];
+const ALL_STATES = US_STATE_CODES;
 
 // Committee name patterns that imply kratom-relevance.
 // Order matters — first match wins (more-specific patterns first).

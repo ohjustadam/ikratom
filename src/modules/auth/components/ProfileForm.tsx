@@ -3,10 +3,9 @@
 import { useState, useTransition } from "react";
 import { updateProfile } from "../actions";
 import type { Profile } from "../types";
+import { US_STATE_CODES } from "@/lib/state-names";
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const STATES = [...US_STATE_CODES];
 
 export function ProfileForm({ profile, email }: { profile: Profile | null; email: string | null }) {
   const [error, setError] = useState<string | null>(null);

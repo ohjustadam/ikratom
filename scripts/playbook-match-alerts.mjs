@@ -22,6 +22,7 @@
  *   node --env-file=.env.local scripts/playbook-match-alerts.mjs --apply --days 3
  */
 import { createClient } from "@supabase/supabase-js";
+import { isTerminalStatus } from "./lib/bill-status.mjs";
 
 const args = process.argv.slice(2);
 const APPLY = args.includes("--apply");
@@ -38,7 +39,7 @@ const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
 // Stub rows minted from news coverage carry no real title or summary; their
 // vectors match each other on boilerplate, not substance.
 const isStub = (b) => /auto-extracted from/i.test(b.title ?? "");
-const LIVE = (s) => !["enacted", "dead", "vetoed", "failed"].includes(String(s ?? ""));
+const LIVE = (s) => !isTerminalStatus(s);
 const label = (b) => `${b.state} ${b.bill_number}`;
 const outcome = (b) => (b.status === "enacted" ? "enacted" : b.status === "dead" ? "died" : `status: ${String(b.status ?? "pending").replace(/_/g, " ")}`);
 
