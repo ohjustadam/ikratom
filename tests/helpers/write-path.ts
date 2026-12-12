@@ -204,6 +204,16 @@ export class FakeDb {
   /** The user the next `auth.getUser()` resolves, set by `signIn`. */
   user: FakeUser | null = null;
   aal: { currentLevel: "aal1" | "aal2"; nextLevel: "aal1" | "aal2" } = { currentLevel: "aal2", nextLevel: "aal2" };
+  /** auth.users as `auth.admin.getUserById` sees them: id → email. */
+  authUsers: Record<string, string> = {};
+  /** Every `auth.admin.*` call (service role only), in order. */
+  authCalls: { fn: "getUserById" | "generateLink" | "updateUserById"; args: unknown[] }[] = [];
+  /** Storage objects: "path" → bytes, as `storage.from(b).download(path)` sees them. */
+  files: Record<string, Uint8Array> = {};
+  /** Every storage `remove` (bucket + paths), in order. */
+  storageRemoved: { bucket: string; paths: string[] }[] = [];
+  /** `auth.admin` function → the error message it returns. */
+  authFail: Partial<Record<"getUserById" | "generateLink" | "updateUserById", string>> = {};
 
   client(actor: Actor) {
     const db = this;
@@ -218,8 +228,34 @@ export class FakeDb {
       auth: {
         getUser: async () => ({ data: { user: actor === "user" ? db.user : null }, error: null }),
         mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: db.aal, error: null }) },
+        admin: {
+          getUserById: async (id: string) => {
+            db.authCalls.push({ fn: "getUserById", args: [id] });
+            const email = db.authUsers[id];
+            if (db.authFail.getUserById || !email) return { data: { user: null }, error: { message: db.authFail.getUserById ?? "not found" } };
+            return { data: { user: { id, email } }, error: null };
+          },
+          generateLink: async (arg: { email: string }) => {
+            db.authCalls.push({ fn: "generateLink", args: [arg] });
+            if (db.authFail.generateLink) return { data: null, error: { message: db.authFail.generateLink } };
+            return { data: { properties: { hashed_token: "hash123", verification_type: "recovery", action_link: "https://x.test/raw" } }, error: null };
+          },
+          updateUserById: async (id: string, attrs: unknown) => {
+            db.authCalls.push({ fn: "updateUserById", args: [id, attrs] });
+            return { data: null, error: db.authFail.updateUserById ? { message: db.authFail.updateUserById } : null };
+          },
+        },
       },
-      storage: { from: () => ({ upload: async () => ({ data: null, error: null }), remove: async () => ({ data: null, error: null }) }) },
+      storage: {
+        from: (bucket: string) => ({
+          upload: async () => ({ data: null, error: null }),
+          remove: async (paths: string[]) => { db.storageRemoved.push({ bucket, paths }); return { data: null, error: null }; },
+          download: async (path: string) => {
+            const f = db.files[path];
+            return f ? { data: new Blob([f as BlobPart]), error: null } : { data: null, error: { message: "Object not found" } };
+          },
+        }),
+      },
     };
   }
 }
@@ -299,6 +335,9 @@ export function grantPermission(userId: string, permission: string, granted = tr
 export function seed(table: string, rows: Row[]) {
   (world.db.tables[table] ??= []).push(...rows.map((r) => ({ ...r })));
 }
+/** `auth.admin.*` calls, optionally one function. */
+export const authCalls = (fn?: "getUserById" | "generateLink" | "updateUserById") =>
+  world.db.authCalls.filter((c) => fn === undefined || c.fn === fn);
 export const rows = (table: string): Row[] => world.db.tables[table] ?? [];
 
 const WRITE_OPS: Op[] = ["insert", "update", "upsert", "delete"];
