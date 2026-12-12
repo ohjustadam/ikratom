@@ -75,7 +75,49 @@ export function deriveStatusFromAction(lastAction) {
   return "introduced";
 }
 
-export const TERMINAL_STATUSES = new Set(["enacted", "vetoed", "dead", "failed"]);
+// THE list of statuses that end a bill. Every "is this bill over?" question in
+// src/ and scripts/ reads it through isTerminalStatus (health check 2026-12-08:
+// eight copies had drifted, three added "withdrawn" and two dropped "failed").
+// No sync writes "failed" or "withdrawn" today (both map to dead), but a hand
+// edit or a new source that writes one still reads as over everywhere.
+export const TERMINAL_STATUSES = new Set(["enacted", "vetoed", "dead", "failed", "withdrawn"]);
+
+/** @param {string | null | undefined} status */
+export function isTerminalStatus(status) {
+  return TERMINAL_STATUSES.has(String(status ?? "").trim().toLowerCase());
+}
+
+// Over without becoming law. A revived action can bring these back
+// (review-dates.mjs shouldRevive); an enacted bill stays a law.
+const STOPPED_STATUSES = new Set(["vetoed", "dead", "failed", "withdrawn"]);
+
+/** @param {string | null | undefined} status */
+export function stoppedWithoutLaw(status) {
+  return STOPPED_STATUSES.has(String(status ?? "").trim().toLowerCase());
+}
+
+// When two signals disagree the stronger outcome wins: dead never beats enacted.
+export const TERMINAL_RANK = Object.freeze({ enacted: 3, vetoed: 2, dead: 1 });
+
+// LegiScan's bill.status codes, the same in the API and in datasets:
+// 1 Introduced, 2 Engrossed, 3 Enrolled, 4 Passed, 5 Vetoed, 6 Failed. 7 and up
+// are progress EVENTS, never a bill.status. 2/3 stay at the conservative
+// in_committee floor and 4 at passed_chamber (enactment needs the action text,
+// #729). Two scripts kept their own map with 6 = "enacted" (a Failed bill read
+// as law) until 2026-12-08; this is now the only one.
+export const LEGISCAN_STATUS_MAP = Object.freeze({
+  1: "introduced",
+  2: "in_committee",
+  3: "in_committee",
+  4: "passed_chamber",
+  5: "vetoed",
+  6: "dead",
+});
+
+/** @param {number | string | null | undefined} code @returns {string | null} */
+export function statusFromLegiscanStatus(code) {
+  return /** @type {Record<number, string>} */ (LEGISCAN_STATUS_MAP)[Number(code)] ?? null;
+}
 
 // Waiting on a signature is not lapsing. New York logs "returned to senate" once
 // the second house passes a bill, and the governor can get it as late as
@@ -118,7 +160,7 @@ export function legiscanSessionFits(lastActionAt, session) {
   return year >= start && year <= end + 1;
 }
 
-const TWIN_RANK = { enacted: 3, vetoed: 2, dead: 1 };
+const TWIN_RANK = TERMINAL_RANK;
 
 // "WY SF 56" and "WY SF 0056" are one bill, and so is a row each sync wrote for
 // it. The same number in another session has a different last action date.

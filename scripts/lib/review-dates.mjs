@@ -5,7 +5,7 @@
  * the review cron applies when it lapses. Keeping it pure + shared so the sync
  * (which stamps review_by) and the review engine (which acts on it) agree.
  */
-import { awaitingGovernor, isOneChamberResolution, terminalStatusFromAction } from "./bill-status.mjs";
+import { awaitingGovernor, isOneChamberResolution, stoppedWithoutLaw, terminalStatusFromAction } from "./bill-status.mjs";
 
 /** Statuses meaning the bill BECAME LAW → keep it active for repeal tracking
  *  even after its session ends. Everything else dies when the session closes. */
@@ -151,7 +151,7 @@ export function shouldRetire(bill, { sineDie, now = Date.now(), graceDays = 21 }
  */
 export function shouldRevive(bill, { sineDie, now = Date.now(), freshDays = 30, retiredOn = null }) {
   const lastAction = bill.last_action_at ? new Date(bill.last_action_at).getTime() : null;
-  const finished = ["dead", "vetoed", "failed"].includes((bill.status ?? "").toLowerCase());
+  const finished = stoppedWithoutLaw(bill.status);
   if (retiredOn && lastAction != null && !finished && lastAction > Date.parse(retiredOn)) return true;
   if (sineDie) return false;
   const reviewBy = bill.review_by ? new Date(bill.review_by).getTime() : null;
