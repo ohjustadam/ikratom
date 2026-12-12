@@ -9,6 +9,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
 // JSON mirror published by the maintainers (raw repo only ships YAML)
 const URL = "https://unitedstates.github.io/congress-legislators/legislators-current.json";
@@ -33,12 +34,7 @@ const people = await res.json();
 
 // We only track 50 states + DC. Territories (AS, GU, MP, PR, VI) have
 // non-voting House delegates — skip them for now.
-const VALID_STATES = new Set([
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA",
-  "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM",
-  "NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA",
-  "WV","WI","WY",
-]);
+const VALID_STATES = new Set(US_STATE_CODES);
 
 const rows = [];
 let skipped = 0;

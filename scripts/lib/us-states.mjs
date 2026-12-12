@@ -1,10 +1,15 @@
 // scripts/lib/us-states.mjs
-// Shared US-state helpers for the .mjs scripts (mirror of src/lib/state-names.ts,
-// which a plain-node script can't import). Core job: corroborate an AI-claimed
-// locality against the article text so we NEVER publish a wrong-state alert
-// (e.g. an Illinois town ordinance the model mislabeled "Rhode Island").
+// THE list of US states (50 + DC) for the site and the scripts alike. The site
+// reads it through src/lib/state-names.ts. Until 2026-12-12 there were 21
+// copies of the name table and 29 of the code list, and they disagreed on
+// whether DC was in and what to call it.
+//
+// Core job beyond the table: mentionedStates() corroborates an AI-claimed
+// locality against article text so we NEVER publish a wrong-state alert. The
+// wrong-state gate itself is reconcileLocality in geo-resolver.mjs.
 
-export const STATE_NAMES = {
+/** Official names, by postal code. @type {Readonly<Record<string, string>>} */
+export const STATE_NAMES = Object.freeze({
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
   CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia",
   FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana",
@@ -16,9 +21,18 @@ export const STATE_NAMES = {
   SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
   VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin",
   WY: "Wyoming",
-};
+});
 
-export const STATE_ABBRS = new Set(Object.keys(STATE_NAMES));
+/** The 51 postal codes, in the table's order. @type {readonly string[]} */
+export const US_STATE_CODES = Object.freeze(Object.keys(STATE_NAMES));
+
+export const STATE_ABBRS = new Set(US_STATE_CODES);
+
+/** Postal code by official name ("District of Columbia" -> "DC"). @type {Readonly<Record<string, string>>} */
+export const STATE_CODE_BY_NAME = Object.freeze(Object.fromEntries(Object.entries(STATE_NAMES).map(([code, name]) => [name, code])));
+
+/** What the site shows: the official name, except DC reads "D.C.". @type {Readonly<Record<string, string>>} */
+export const STATE_LABELS = Object.freeze({ ...STATE_NAMES, DC: "D.C." });
 
 // Longest names first so "West Virginia" matches before "Virginia".
 const NAME_ENTRIES = Object.entries(STATE_NAMES)
@@ -34,40 +48,18 @@ const NAME_ENTRIES = Object.entries(STATE_NAMES)
 export function mentionedStates(text) {
   const out = new Set();
   if (!text) return out;
-  const t = String(text);
+  let t = String(text);
   for (const [name, abbr] of NAME_ENTRIES) {
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // Negative lookahead for "<name> City" — "Kansas City" is in Missouri,
     // not Kansas; "Oklahoma City"/"New York City" are unambiguous but excluding
     // them just means status-quo, never a wrong flag.
-    const re = new RegExp(`(^|[^a-z])${esc}(?!\\s+city\\b)([^a-z]|$)`, "i");
-    if (re.test(t)) out.add(abbr);
+    const re = new RegExp(`(^|[^a-z])${esc}(?!\\s+city\\b)(?=[^a-z]|$)`, "gi");
+    if (!re.test(t)) continue;
+    out.add(abbr);
+    // Blank the match so "West Virginia" is not read again as Virginia (it
+    // was, until 2026-12-12: a WV story labelled VA passed the wrong-state guard).
+    t = t.replace(re, (m, pre) => pre + " ".repeat(m.length - pre.length));
   }
   return out;
-}
-
-/**
- * High-precision wrong-state guard. Returns { locality, corroborated }.
- *
- * We act ONLY on an unambiguous contradiction: the article explicitly names
- * exactly ONE state by its FULL NAME, and that's NOT the AI's claim → trust the
- * explicit text and flag for review. We deliberately IGNORE the noisier signals
- * (the scrape-scope state and 2-letter abbreviations) because syndicated
- * national stories surface under many state-query buckets and abbrevs are noisy
- * in prose — using them produced garbage ("Spokane → NJ"). Everything else is
- * status-quo (trust the AI/ALL). Catching the city-only case (e.g. "Normal" →
- * which state?) needs a city→state gazetteer — see PRODUCT_VISION locality notes.
- * `scopeState` is accepted for caller compatibility but intentionally unused.
- */
-export function reconcileLocality({ aiLocality, text }) {
-  const ai = String(aiLocality ?? "").toUpperCase();
-  if (ai === "FED") return { locality: "FED", corroborated: true };
-  const aiAbbr = STATE_ABBRS.has(ai) ? ai : null;
-  const mentioned = mentionedStates(text);
-
-  if (mentioned.size === 1 && aiAbbr && !mentioned.has(aiAbbr)) {
-    return { locality: [...mentioned][0], corroborated: false };
-  }
-  if (ai === "ALL") return { locality: "ALL", corroborated: true };
-  return { locality: aiAbbr ?? "ALL", corroborated: true };
 }

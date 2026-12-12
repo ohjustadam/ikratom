@@ -15,14 +15,10 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
 const OPENSTATES = "https://v3.openstates.org";
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
-  "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
-  "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
-  "VA","WA","WV","WI","WY","DC",
-];
+const STATES = US_STATE_CODES;
 
 const apiKey = process.env.OPENSTATES_API_KEY;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

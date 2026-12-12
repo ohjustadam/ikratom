@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { US_STATE_CODES } from "@/lib/state-names";
 
 export const metadata = {
   title: "Embed widget for partners",
@@ -6,13 +7,7 @@ export const metadata = {
     "Drop-in widget that turns any kratom-shop page into a recruitment node for kratom advocacy.",
 };
 
-const STATES = [
-  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL",
-  "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME",
-  "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH",
-  "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI",
-  "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
-];
+const STATES = US_STATE_CODES;
 
 export default async function EmbedDemoPage({
   searchParams,
