@@ -17,7 +17,7 @@
  * Harness: tests/helpers/write-path.ts. No network, no database.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { world, resetWorld, signIn, signOut, seed, writes, wrote, rateCallsFor, audited, grantPermission } from "./helpers/write-path";
+import { world, resetWorld, signIn, signOut, seed, writes, rateCallsFor, audited, grantPermission } from "./helpers/write-path";
 
 const h = vi.hoisted(() => ({
   verdicts: {} as Record<string, { disposition: "approve" | "reject" | "unsure"; reason: string; confidence: number }>,

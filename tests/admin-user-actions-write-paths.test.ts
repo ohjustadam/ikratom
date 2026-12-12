@@ -19,7 +19,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  world, resetWorld, signIn, signOut, seed, rows, writes, wrote, rateCallsFor, audited, authCalls, USER_ID,
+  world, resetWorld, signIn, signOut, seed, rows, writes, wrote, rateCallsFor, audited, authCalls,
 } from "./helpers/write-path";
 
 const trust = vi.hoisted(() => ({ result: { ok: true } as { ok: boolean; items?: unknown[] } }));

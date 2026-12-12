@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import {
-  world, resetWorld, signIn, signOut, seed, rows, writes, wrote, audited, redirectedTo, form, USER_ID,
+  world, resetWorld, signIn, signOut, seed, rows, writes, wrote, audited, redirectedTo, form,
 } from "./helpers/write-path";
 import {
   listRecentChatMessages, bulkDeleteChatMessages, muteUserFromChat, unmuteUserFromChat, clearOldLoungeMessages,
@@ -218,6 +218,5 @@ describe("the hold queue", () => {
   it("the held list names authors by @handle", async () => {
     const out = await listHeldChatMessages() as { rows: { username: string | null }[] };
     expect(out.rows[0].username).toBe("pat");
-    expect(USER_ID).toBeTruthy();
   });
 });

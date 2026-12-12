@@ -216,6 +216,8 @@ export class FakeDb {
   authFail: Partial<Record<"getUserById" | "generateLink" | "updateUserById", string>> = {};
 
   client(actor: Actor) {
+    // The returned object outlives this call and needs the db, not its own `this`.
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const db = this;
     return {
       from: (table: string) => new Query(db, actor, table) as never,
