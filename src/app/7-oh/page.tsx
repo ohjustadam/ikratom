@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 type TaperData = { title: string; description: string | null; fullText: string; updated: string | null; states: StateLeaf[] };
 
 const getTaperData = unstable_cache(
-  async (): Promise<TaperData | null> => {
+  async (): Promise<TaperData> => {
     const sb = createAnonClient();
     const [itemRes, statusRes, statesRes] = await Promise.all([
       sb.from("library_items").select("title, description, full_text, published_at").eq("id", TAPER_ITEM_ID).eq("active", true).maybeSingle(),
@@ -39,7 +39,8 @@ const getTaperData = unstable_cache(
       sb.from("states").select("abbr, name"),
     ]);
     const item = itemRes.data as { title: string; description: string | null; full_text: string | null; published_at: string | null } | null;
-    if (!item?.full_text) return null;
+    // Throw rather than return null: a failed read must not be cached as a 404.
+    if (!item?.full_text) throw new Error("7-OH taper text unavailable");
     const status = new Map(
       ((statusRes.data ?? []) as { state: string; admin_leaf_status: string | null; derived_leaf_status: string | null }[]).map((r) => [
         r.state,
@@ -47,7 +48,9 @@ const getTaperData = unstable_cache(
       ]),
     );
     const states = ((statesRes.data ?? []) as { abbr: string; name: string }[])
-      .filter((s) => status.has(s.abbr)) // the 50 states + DC; drops the federal row
+      // The 50 states + DC (drops the federal row). If the status read failed, keep
+      // every state: the box then says the status is unconfirmed instead of going empty.
+      .filter((s) => statusRes.error || status.has(s.abbr))
       .map((s) => ({ code: s.abbr, name: s.name, status: status.get(s.abbr) ?? null }))
       .sort((a, b) => a.name.localeCompare(b.name));
     return { title: item.title, description: item.description, fullText: item.full_text, updated: item.published_at, states };
@@ -57,7 +60,7 @@ const getTaperData = unstable_cache(
 );
 
 export default async function SevenOhPage() {
-  const data = await getTaperData();
+  const data = await getTaperData().catch(() => null);
   if (!data) notFound();
 
   return (
