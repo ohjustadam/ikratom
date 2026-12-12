@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { Markdown } from "@/components/Markdown";
 import { TYPE_ICONS, TYPE_LABELS, type LibraryItemType } from "@/modules/library/types";
@@ -54,6 +54,8 @@ export default async function LibraryItemPage({
     .eq("active", true)
     .single();
   if (!item) notFound();
+  // An item whose url is a path on this site points at a real page (e.g. /7-oh).
+  if (typeof item.url === "string" && /^\/[a-z0-9]/i.test(item.url)) permanentRedirect(item.url);
 
   const typeLabel = TYPE_LABELS[item.type as LibraryItemType] ?? item.type;
   const typeIcon = TYPE_ICONS[item.type as LibraryItemType] ?? "•";
