@@ -108,7 +108,8 @@ describe("safe mode is wired where letters are built", () => {
   });
 
   it("Personalize writes in the past tense and rewords what slips through", () => {
-    expect(personalize).toContain("past tense, as life before the ban");
-    expect(personalize).toMatch(/banned \? rewordUseAdmissions\(personalized\)/);
+    expect(personalize).toContain("Do NOT tie their use to the ban");
+    expect(personalize).not.toContain("as life before the ban");
+    expect(personalize).toMatch(/if \(banned\) letter = dropBanTiming\(rewordUseAdmissions\(letter\)/);
   });
 });

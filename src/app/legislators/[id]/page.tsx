@@ -1,3 +1,4 @@
+import { AddressReportButton } from "@/modules/officials/AddressReportButton";
 import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { readLegislatorRouteId, stateListHref } from "@/lib/legislator-route-id";
@@ -352,6 +353,9 @@ export default async function LegislatorDetailPage({
           {!leg.email && !leg.phone && !leg.website && (
             <li className="text-zinc-500">No public contact info on file. Try the official chamber directory.</li>
           )}
+          <li>
+            <AddressReportButton legislatorId={leg.id} />
+          </li>
         </ul>
       </section>
 

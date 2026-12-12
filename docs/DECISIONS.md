@@ -408,3 +408,11 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 **Why:** the owner sees required 2FA as one of the strongest tools against members who want to abuse the platform, and the patch notes are a reason to turn it on. On 2026-12-04, 6 of 72 accounts had a factor, and 3 of the 22 who signed in during the previous 30 days. Most members will see the "turn on 2-step sign-in" screen until they enroll.
 
 **Don't:** put the pages back on ISR or add `generateMetadata` (a cached render or a title in metadata gives the note to readers without access). The Cloudflare HTML rule may keep `/whats-new`: it bypasses every request with the auth cookie, so it only ever caches the anonymous "sign in" screen. A guard test scans both pages (`tests/patch-notes-2fa-gate.test.ts`).
+
+## One "already sent" rule, by rounds (2026-12-08)
+
+**Decision:** a member's letter to an official locks that official, for that campaign, until the official's email changes, a campaign admin or leader starts a new round (`campaigns.round_started_at`, migration 0347), 60 days pass, or the campaign's bill records a new action once the send is a week old. One-off sends, one-click batches and the "already sent" badges all use `lockedTargets()` in `src/modules/campaigns/resend-cooldown.ts`.
+
+**Why:** PJ's round 5 asked for a second round on a stalled bill and for a federal campaign everyone can send again. Before this, a one-off send locked for 7 days and a batch send locked forever, so after a week the page offered officials the batch then refused. The owner's recommendation was "after 60 days, or as soon as the bill moves", so one-off sends now wait 60 days too unless the bill moves or a new round starts. The week floor under the bill rule stops a bill that moves daily in session from turning a campaign into a daily mailing.
+
+**Don't:** add a second lock in one send path. A brand-new campaign is never blocked by sends on older campaigns: every lock is per `campaign_id`.
