@@ -255,6 +255,9 @@ async function resolveOne(alert) {
   const legiscanStatusRaw = statusFromLegiscanStatus(legiscanBill.status);
   const legiscanStatus = normalizeStatus(legiscanStatusRaw);
   console.log(`  LegiScan: ${legiscanStatusRaw ?? "(unknown code " + legiscanBill.status + ")"}`);
+  // An unknown code proves nothing: a null here would "match" a null DB or AI
+  // status below and could write null into bills.status.
+  if (!legiscanStatus) return { status: "unknown-legiscan-code" };
 
   // CASE 3: LegiScan matches DB → AI was wrong
   // Pre-fix: this compared `legiscanStatus === dbStatus` where dbStatus was
