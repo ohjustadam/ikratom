@@ -48,6 +48,7 @@ import {
 } from "./lib/legiscan-budget.mjs";
 import { matchPerson, collisionFree, personName } from "./lib/legiscan-people.mjs";
 
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -671,7 +672,7 @@ if (SPECIFIC) {
   const { data } = await sb.from("bills").select(BILL_COLS)
     .eq("active", true)
     .eq("scope", "state")
-    .in("kratom_relevance", ["anti", "pro"])
+    .in("kratom_relevance", [...TRACKED_RELEVANCE])
     .order("last_synced_at", { ascending: true, nullsFirst: true });
   bills = data ?? [];
 } else if (VOTES_BACKFILL) {
@@ -682,7 +683,7 @@ if (SPECIFIC) {
   // 2026-12-08: an accurate count on every kratom bill, for every official).
   const { data } = await sb.from("bills").select(BILL_COLS)
     .eq("scope", "state")
-    .in("kratom_relevance", ["anti", "pro"]);
+    .in("kratom_relevance", [...TRACKED_RELEVANCE]);
   const byBill = new Map();
   for (let from = 0; ; from += 1000) {
     const { data: v } = await sb.from("bill_votes").select("id, bill_id, source").order("id").range(from, from + 999);

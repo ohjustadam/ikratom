@@ -16,6 +16,7 @@ import { SmartLinkBox } from "@/components/link-box/SmartLinkBox";
 import { readLocale } from "@/modules/auth/actions-locale";
 import { getMessages } from "@/i18n/messages";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const dynamic = "force-dynamic";
 
 // The brand query "ikratom" lands here. The title leads with the name, the
@@ -106,7 +107,7 @@ const getHomeData = unstable_cache(
       supabase.from("state_status").select("state", { count: "exact", head: true })
         .eq("admin_leaf_status", "banned"),
       supabase.from("bills").select("id", { count: "exact", head: true })
-        .eq("active", true).in("kratom_relevance", ["anti", "pro"])
+        .eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE])
         .gte("last_action_at", `${new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }).slice(0, 4)}-01-01`),
       supabase.from("bills").select("id", { count: "exact", head: true })
         .eq("kratom_relevance", "anti").eq("active", true).eq("scope", "state")

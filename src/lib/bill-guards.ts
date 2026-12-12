@@ -1,3 +1,5 @@
+import { STUB_BILL_MARK } from "../../scripts/lib/dated-expiry.mjs";
+
 /**
  * Guards that stop a bill page contradicting itself (Paul, 2026-10-28).
  *
@@ -70,7 +72,7 @@ export function stripLeafBanClaims(
 }
 
 /** Rows a news story created before anyone checked the bill (see verify-stub-bills.mjs). */
-export const STUB_BILL_MARK = "auto-extracted from kratom-related coverage";
+export { STUB_BILL_MARK };
 
 export function isUnverifiedStub(title: string | null | undefined): boolean {
   return !!title && title.includes(STUB_BILL_MARK);

@@ -23,6 +23,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
 
@@ -254,7 +255,7 @@ const { data: bills } = await sb
   .from("bills")
   .select("id, state, bill_number, title, summary_long, kratom_relevance, scope, bill_text_versions, last_action_at")
   .eq("active", true)
-  .in("kratom_relevance", ["anti", "pro"])
+  .in("kratom_relevance", [...TRACKED_RELEVANCE])
   .limit(2000);
 
 console.log(`Scanning ${bills?.length ?? 0} active anti/pro bills…\n`);

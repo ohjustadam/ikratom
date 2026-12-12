@@ -3,6 +3,7 @@ import { OgBrand } from "@/lib/og-brand";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { STATE_NAMES } from "@/lib/state-names";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const runtime = "nodejs";
 export const alt = "iKratom — state kratom policy hub";
 export const size = { width: 1200, height: 630 };
@@ -36,7 +37,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   const [bills, meetings, alerts] = await Promise.all([
     sb.from("bills").select("id", { count: "exact", head: true })
       .eq("state", codeUpper).eq("active", true)
-      .in("kratom_relevance", ["anti", "pro"]),
+      .in("kratom_relevance", [...TRACKED_RELEVANCE]),
     sb.from("municipal_meetings").select("id", { count: "exact", head: true })
       .eq("state", codeUpper).eq("moderation_status", "approved")
       .gte("meeting_at", now.toISOString()).lte("meeting_at", horizon),

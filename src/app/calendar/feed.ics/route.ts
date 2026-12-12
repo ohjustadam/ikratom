@@ -27,6 +27,7 @@ import { createAnonClient } from "@/lib/supabase/anon";
 import { buildIcalDocument, type IcalEvent } from "@/lib/ical";
 import { outcomeLabel, watchTitle } from "@/lib/local-votes";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const dynamic = "force-dynamic";
 // Cache at the edge for 10 minutes — calendar clients revalidate every
 // few hours anyway, this just protects against subscribe-flood traffic.
@@ -85,7 +86,7 @@ export async function GET(req: NextRequest) {
     sb.from("bills")
       .select("id, state, bill_number, title, last_action, last_action_at, kratom_relevance, status")
       .eq("active", true)
-      .in("kratom_relevance", ["anti", "pro"])
+      .in("kratom_relevance", [...TRACKED_RELEVANCE])
       .not("last_action_at", "is", null)
       .gte("last_action_at", new Date(now.getTime() - 14 * 86_400_000).toISOString())
       .order("last_action_at", { ascending: false })
@@ -106,14 +107,14 @@ export async function GET(req: NextRequest) {
       .order("starts_at", { ascending: true }),
     sb.from("bills")
       .select("id, state, bill_number, title, effective_date, kratom_relevance")
-      .in("kratom_relevance", ["anti", "pro"])
+      .in("kratom_relevance", [...TRACKED_RELEVANCE])
       .not("effective_date", "is", null)
       .gte("effective_date", etYmd(now))
       .lte("effective_date", etYmd(electionHorizon))
       .order("effective_date", { ascending: true }),
     sb.from("bills")
       .select("id, state, bill_number, title, sunset_date, kratom_relevance")
-      .in("kratom_relevance", ["anti", "pro"])
+      .in("kratom_relevance", [...TRACKED_RELEVANCE])
       .not("sunset_date", "is", null)
       .gte("sunset_date", etYmd(now))
       .lte("sunset_date", etYmd(electionHorizon))

@@ -25,6 +25,7 @@ import { createClient } from "@supabase/supabase-js";
 import { aiRouter, listAvailableProviders } from "./lib/ai-router.mjs";
 import { US_STATE_CODES } from "./lib/us-states.mjs";
 
+import { STANCE_VALUES } from "./lib/kratom-stance.mjs";
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
 const STATE = arg("--state") ?? "NY";
@@ -174,7 +175,7 @@ const { data: bills } = await sb.from("bills")
   .select("id, bill_number, title, kratom_relevance")
   .eq("state", STATE_CODE)
   .eq("active", true)
-  .in("kratom_relevance", ["anti", "pro", "neutral"]);
+  .in("kratom_relevance", [...STANCE_VALUES]);
 const billsById = new Map((bills ?? []).map(b => [b.id, b]));
 const billIds = (bills ?? []).map(b => b.id);
 

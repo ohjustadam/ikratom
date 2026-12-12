@@ -8,9 +8,10 @@ import { requireMfaForMutation } from "./mfa";
 import { recordAdminAction } from "@/lib/audit";
 import { normalizeLocality } from "@/lib/locality";
 
+import { STANCE_VALUES } from "@/lib/kratom-stance";
 const VALID_SCOPES = ["federal", "state", "county", "municipal"] as const;
 type Scope = (typeof VALID_SCOPES)[number];
-const VALID_RELEVANCE = ["pro", "anti", "neutral", "unknown"] as const;
+const VALID_RELEVANCE = [...STANCE_VALUES, "unknown"] as const;
 const VALID_STATUS = ["introduced", "committee", "passed_chamber", "enacted", "dead"] as const;
 
 const cap = (s: string, n: number) => s.slice(0, n).trim();

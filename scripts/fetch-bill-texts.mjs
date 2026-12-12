@@ -20,6 +20,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 import { legiscanCallsThisMonth, remainingFor } from "./lib/legiscan-budget.mjs";
 
+import { STANCE_VALUES } from "./lib/kratom-stance.mjs";
 const KEY = process.env.LEGISCAN_API_KEY;
 if (!KEY) { console.log("fetch-bill-texts: LEGISCAN_API_KEY empty — nothing to do."); process.exit(0); }
 
@@ -71,7 +72,7 @@ if (allowance <= 0) { console.log("fetch-bill-texts: LegiScan month budget past 
 const { data: rows, error } = await sb.from("bills")
   .select("id, state, bill_number, legiscan_bill_id, summary, bill_text_versions")
   .eq("scope", "state")
-  .in("kratom_relevance", ["anti", "pro", "neutral"])
+  .in("kratom_relevance", [...STANCE_VALUES])
   .not("legiscan_bill_id", "is", null)
   .is("bill_text_versions", null)
   .order("last_action_at", { ascending: false, nullsFirst: false })

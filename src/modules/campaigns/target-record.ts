@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { buildRecords, type RecordBill, type RecordEntry, type SponsorRow, type VoteRow } from "@/lib/kratom-record";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 /**
  * The kratom record of a campaign's officials, for the recipient chips:
  * bills sponsored and recorded votes, each bill tagged with the axis its text
@@ -40,10 +41,10 @@ async function load(idList: string): Promise<[string, RecordEntry[]][]> {
     const [v, s] = await Promise.all([
       sb.from("bill_vote_members")
         .select(`legislator_id, vote_text, vote_value, bill_votes!inner(vote_date, motion, bills!inner(${BILL}))`)
-        .in("legislator_id", chunk).in("bill_votes.bills.kratom_relevance", ["pro", "anti"]).limit(5000),
+        .in("legislator_id", chunk).in("bill_votes.bills.kratom_relevance", [...TRACKED_RELEVANCE]).limit(5000),
       sb.from("bill_sponsors")
         .select(`legislator_id, classification, bills!inner(${BILL})`)
-        .in("legislator_id", chunk).in("bills.kratom_relevance", ["pro", "anti"]).limit(5000),
+        .in("legislator_id", chunk).in("bills.kratom_relevance", [...TRACKED_RELEVANCE]).limit(5000),
     ]);
     // Throw, so a failed read is never cached as "nobody has a record".
     if (v.error) throw v.error;

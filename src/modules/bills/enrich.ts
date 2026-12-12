@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runAiStructured } from "@/lib/ai/jobs";
 import type { StructuredSchema } from "@/lib/ai/types";
 
+import { STANCE_VALUES, isStance } from "@/lib/kratom-stance";
 /**
  * Server-side bill enrichment via the AI router.
  *
@@ -42,7 +43,7 @@ const SCHEMA: StructuredSchema = {
   properties: {
     summary_ai: { type: "string", description: "Exactly 2 short sentences in plain English describing what this bill does." },
     advocacy_callout: { type: "string", description: "Exactly 1 sentence on why kratom advocates should care." },
-    stance: { type: "string", enum: ["pro", "anti", "neutral"], description: "Position relative to natural-leaf kratom." },
+    stance: { type: "string", enum: [...STANCE_VALUES], description: "Position relative to natural-leaf kratom." },
     confidence: { type: "number", description: "0.00 to 1.00 confidence in the stance classification." },
   },
   required: ["summary_ai", "advocacy_callout", "stance", "confidence"],
@@ -108,7 +109,7 @@ export async function enrichBillShallow(
 
   const out = result.data;
   // Sanity: clamp + validate stance + confidence
-  const stance = ["pro", "anti", "neutral"].includes(out.stance) ? out.stance : "neutral";
+  const stance = isStance(out.stance) ? out.stance : "neutral";
   const confidence = Math.max(0, Math.min(1, Number(out.confidence) || 0));
 
   // Only update kratom_relevance when we're confident; otherwise keep

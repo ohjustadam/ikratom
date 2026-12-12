@@ -6,6 +6,7 @@ import { publicSnapshot } from "@/lib/public-snapshots";
 import { STATE_NAMES } from "@/lib/state-names";
 import { buildRecords, statusWord, type RecordEntry, type SponsorRow, type VoteRow } from "@/lib/kratom-record";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 /**
  * /record/[state] — every sitting state legislator's kratom record: the bills
  * they sponsored and how they voted, from the official record. Records, not
@@ -37,10 +38,10 @@ async function loadRecord(state: string) {
   const [votesRes, sponsRes] = await Promise.all([
     sb.from("bill_vote_members")
       .select(`legislator_id, vote_text, vote_value, bill_votes!inner(vote_date, motion, bills!inner(${BILL}, kratom_relevance))`)
-      .in("legislator_id", ids).in("bill_votes.bills.kratom_relevance", ["pro", "anti"]).limit(5000),
+      .in("legislator_id", ids).in("bill_votes.bills.kratom_relevance", [...TRACKED_RELEVANCE]).limit(5000),
     sb.from("bill_sponsors")
       .select(`legislator_id, classification, bills!inner(${BILL}, kratom_relevance)`)
-      .in("legislator_id", ids).in("bills.kratom_relevance", ["pro", "anti"]).limit(5000),
+      .in("legislator_id", ids).in("bills.kratom_relevance", [...TRACKED_RELEVANCE]).limit(5000),
   ]);
   type RawVote = { legislator_id: string; vote_text: string | null; vote_value: string | null; bill_votes: { vote_date: string | null; motion: string | null; bills: VoteRow["bill"] } };
   type RawSpons = { legislator_id: string; classification: string | null; bills: SponsorRow["bill"] };

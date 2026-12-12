@@ -24,6 +24,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { OLLAMA_NUM_THREAD } from "./lib/ollama-options.mjs";
 
+import { isStance } from "./lib/kratom-stance.mjs";
 const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
 const args = process.argv.slice(2);
 const modelIdx = args.indexOf("--model");
@@ -115,8 +116,7 @@ async function enrichOne(bill) {
 
   const summaryAi = typeof parsed.summary_ai === "string" ? parsed.summary_ai.slice(0, 1000) : null;
   const callout = typeof parsed.advocacy_callout === "string" ? parsed.advocacy_callout.slice(0, 500) : null;
-  const validStance = new Set(["pro", "anti", "neutral"]);
-  const stance = validStance.has(parsed.stance) ? parsed.stance : null;
+  const stance = isStance(parsed.stance) ? parsed.stance : null;
   const confidence = typeof parsed.confidence === "number"
     ? Math.max(0, Math.min(1, parsed.confidence))
     : 0;

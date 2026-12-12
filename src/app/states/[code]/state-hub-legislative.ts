@@ -5,6 +5,7 @@ import { publishedStance } from "@/lib/published-stance";
 import { StateClusterRow, StateOperator, ThreatStats, HubLegislative, emptyThreatStats } from "./state-hub-types";
 import { loadStateHubFast } from "./state-hub-fast";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export async function loadStateHubLegislative(codeUpper: string): Promise<SnapshotLoad<HubLegislative>> {
   const supabase = createServiceRoleClient();
   const [stateLegs, stateStances, stateSponsors, stateKratomCommittees, clustersRes, opBillsRes] = await Promise.all([
@@ -25,7 +26,7 @@ export async function loadStateHubLegislative(codeUpper: string): Promise<Snapsh
       .select("legislator_id, classification, bills!inner(state, kratom_relevance, active)")
       .eq("bills.state", codeUpper)
       .eq("bills.active", true)
-      .in("bills.kratom_relevance", ["anti", "pro"]),
+      .in("bills.kratom_relevance", [...TRACKED_RELEVANCE]),
     supabase
       .from("legislator_committees")
       .select("legislator_id, role, legislators!inner(state)")

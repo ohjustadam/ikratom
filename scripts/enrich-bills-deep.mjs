@@ -32,6 +32,7 @@ import { createClient } from "@supabase/supabase-js";
 // pdf-parse v2 exports a PDFParse class via CJS — bridge with createRequire
 import { createRequire } from "module";
 import { OLLAMA_NUM_THREAD } from "./lib/ollama-options.mjs";
+import { isStance } from "./lib/kratom-stance.mjs";
 const requireCjs = createRequire(import.meta.url);
 const { PDFParse } = requireCjs("pdf-parse");
 
@@ -233,7 +234,7 @@ for (const bill of bills) {
       advocacy_callout: typeof r.advocacy_callout === "string" ? r.advocacy_callout.slice(0, 500) : null,
       targets_natural_leaf: !!r.targets_natural_leaf,
       targets_synthetic_only: !!r.targets_synthetic_only,
-      kratom_relevance: ["pro", "anti", "neutral"].includes(r.stance) ? r.stance : "neutral",
+      kratom_relevance: isStance(r.stance) ? r.stance : "neutral",
       relevance_confidence: typeof r.confidence === "number" ? Math.max(0, Math.min(1, r.confidence)) : 0.5,
       deep_analyzed_at: new Date().toISOString(),
       enriched_at: new Date().toISOString(),

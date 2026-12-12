@@ -34,6 +34,7 @@ import {
   planBillPosts,
 } from "./lib/forum-bill-updates.mjs";
 
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -110,7 +111,7 @@ const { data, error } = await sb
   .from("bills")
   .select("id, state, bill_number, scope, status, last_action, last_action_at, title, kratom_relevance, forum_thread_id, forum_update_key")
   .eq("active", true)
-  .in("kratom_relevance", ["anti", "pro"])
+  .in("kratom_relevance", [...TRACKED_RELEVANCE])
   .in("scope", ["state", "federal"])
   .gte("relevance_confidence", 0.6)
   .order("last_action_at", { ascending: false, nullsFirst: false })

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
+import { STANCE_VALUES } from "@/lib/kratom-stance";
 /**
  * User-defined saved searches with alert delivery.
  *
@@ -34,7 +35,7 @@ export type SavedSearch = {
   created_at: string;
 };
 
-const VALID_RELEVANCE = new Set(["anti", "pro", "neutral"]);
+const VALID_RELEVANCE = new Set<string>(STANCE_VALUES);
 const VALID_SCOPE = new Set(["state", "federal"]);
 const VALID_METHODS = new Set(["push", "email", "both", "in_app"]);
 

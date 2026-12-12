@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const metadata = {
   alternates: { canonical: "/status" },
   title: "iKratom · live platform status",
@@ -105,7 +106,7 @@ const getStatusSnapshot = unstable_cache(
       antiBillsInCommittee,
     ] = await Promise.all([
       supabase.from("bills").select("state", { count: "exact", head: true })
-        .eq("active", true).in("kratom_relevance", ["anti", "pro"]),
+        .eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE]),
       supabase.from("municipal_meetings").select("state", { count: "exact", head: true })
         .eq("moderation_status", "approved")
         .gte("meeting_at", new Date(now).toISOString())
@@ -126,7 +127,7 @@ const getStatusSnapshot = unstable_cache(
       supabase.from("profiles").select("*", { count: "exact", head: true }),
       // Distinct-state coverage: pull just the `state` column (small) to
       // count distinct states with an active anti/pro bill.
-      supabase.from("bills").select("state").eq("active", true).in("kratom_relevance", ["anti", "pro"]),
+      supabase.from("bills").select("state").eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE]),
       supabase.from("municipal_meetings").select("state").eq("moderation_status", "approved")
         .gte("meeting_at", new Date(now).toISOString()).lte("meeting_at", horizon90d),
       // Distinct states with a stance draft. Capped at 2000 (was 20000):

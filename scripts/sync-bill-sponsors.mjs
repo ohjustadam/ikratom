@@ -21,6 +21,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 
+import { STANCE_VALUES } from "./lib/kratom-stance.mjs";
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
 const STATE = arg("--state");
@@ -183,7 +184,7 @@ const targets = STATE ? [STATE.toUpperCase()] : null;
 let query = sb.from("bills")
   .select("id, state, bill_number, source_url")
   .eq("active", true)
-  .in("kratom_relevance", ["anti", "pro", "neutral"])
+  .in("kratom_relevance", [...STANCE_VALUES])
   .order("last_action_at", { ascending: false, nullsFirst: false })
   .limit(LIMIT);
 if (targets) query = query.in("state", targets);

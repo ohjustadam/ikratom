@@ -31,11 +31,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { legiscanCallsThisMonth, remainingFor } from "./lib/legiscan-budget.mjs";
 
+import { STUB_BILL_MARK } from "./lib/dated-expiry.mjs";
 const APPLY = process.argv.includes("--apply");
 const SOURCE = "verify_stub_bills";
 const KEY = process.env.LEGISCAN_API_KEY?.trim();
 
-export const STUB_MARK = "auto-extracted from kratom-related coverage";
+export const STUB_MARK = STUB_BILL_MARK;
 export const KRATOM_TEXT = /\b(kratom|mitragyn\w*|hydroxymitragyn\w*|7-?OH\b|pseudoindoxyl|speciosa)/i;
 
 /** "H.B. 332" and "HB332" are the same bill. */
