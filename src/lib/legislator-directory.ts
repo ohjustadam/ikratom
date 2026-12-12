@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAnonClient } from "@/lib/supabase/anon";
 import type { Legislator } from "@/lib/legislators";
+import { voteDirection } from "@/lib/vote-tally";
 
 /**
  * The public read-set behind `/legislators`, cached per state (and per place).
@@ -26,7 +27,7 @@ export const DIRECTORY_COLS =
   "id,state,role,district,full_name,party,email,phone,office_address,website,portrait_url,level,locality,body,title";
 
 export type LocalPlace = { locality: string; level: string; n: number };
-export type VoteAgg = Record<string, { restrict: number; total: number }>;
+export type VoteAgg = Record<string, { restrict: number; protect: number; total: number }>;
 export type StateDirectory = {
   states: { abbr: string; name: string }[];
   statewide: Legislator[];
@@ -46,12 +47,12 @@ export async function voteAggregate(sb: SupabaseClient, ids: string[]): Promise<
   const agg: VoteAgg = {};
   if (ids.length === 0) return agg;
   type Bill = { kratom_relevance: string | null };
-  type BV = { bills: Bill[] | Bill | null };
+  type BV = { motion: string | null; bills: Bill[] | Bill | null };
   type Row = { legislator_id: string | null; vote_value: number | null; bill_votes: BV[] | BV | null };
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb
       .from("bill_vote_members")
-      .select("legislator_id, vote_value, bill_votes!inner(bills!inner(kratom_relevance))")
+      .select("legislator_id, vote_value, bill_votes!inner(motion, bills!inner(kratom_relevance))")
       .in("legislator_id", ids)
       .order("id")
       .range(from, from + 999);
@@ -62,9 +63,12 @@ export async function voteAggregate(sb: SupabaseClient, ids: string[]): Promise<
       const bv = Array.isArray(r.bill_votes) ? r.bill_votes[0] : r.bill_votes;
       const b = bv ? (Array.isArray(bv.bills) ? bv.bills[0] : bv.bills) : null;
       if (!b) continue;
-      const cur = agg[r.legislator_id] ?? { restrict: 0, total: 0 };
+      const cur = agg[r.legislator_id] ?? { restrict: 0, protect: 0, total: 0 };
       cur.total++;
-      if ((r.vote_value === 1 && b.kratom_relevance === "anti") || (r.vote_value === 2 && b.kratom_relevance === "pro")) cur.restrict++;
+      // Only a vote on the bill itself has a direction (lib/vote-tally.ts).
+      const d = voteDirection(bv?.motion, r.vote_value, b.kratom_relevance);
+      if (d === "restrict") cur.restrict++;
+      else if (d === "protect") cur.protect++;
       agg[r.legislator_id] = cur;
     }
     if (rows.length < 1000) break;

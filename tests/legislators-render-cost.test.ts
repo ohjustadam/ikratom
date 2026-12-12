@@ -83,18 +83,19 @@ describe("legislator directory", () => {
 
   it("tallies restrict votes, paging in a stable order past 1000 rows", async () => {
     const { voteAggregate } = await import("../src/lib/legislator-directory");
-    const anti = { bills: { kratom_relevance: "anti" } };
-    const pro = { bills: [{ kratom_relevance: "pro" }] };
+    const anti = { motion: "Third Reading Final Passage", bills: { kratom_relevance: "anti" } };
+    const pro = { motion: "Do Pass", bills: [{ kratom_relevance: "pro" }] };
     voteRows = [
       ...Array.from({ length: 1000 }, () => ({ legislator_id: "A", vote_value: 1, bill_votes: anti })), // yea on anti = restrict
-      { legislator_id: "A", vote_value: 2, bill_votes: anti }, // nay on anti
+      { legislator_id: "A", vote_value: 2, bill_votes: anti }, // nay on anti = protect
+      { legislator_id: "A", vote_value: 1, bill_votes: { motion: "Amendment 3 adopted", bills: { kratom_relevance: "anti" } } }, // amendment: no direction
       { legislator_id: "B", vote_value: 2, bill_votes: [pro] }, // nay on pro = restrict
       { legislator_id: null, vote_value: 1, bill_votes: anti },
       { legislator_id: "C", vote_value: 1, bill_votes: null },
     ];
     const { createAnonClient } = await import("@/lib/supabase/anon");
     const agg = await voteAggregate(createAnonClient() as never, ["A", "B", "C"]);
-    expect(agg).toEqual({ A: { restrict: 1000, total: 1001 }, B: { restrict: 1, total: 1 } });
+    expect(agg).toEqual({ A: { restrict: 1000, protect: 1, total: 1002 }, B: { restrict: 1, protect: 0, total: 1 } });
     expect(calls).toEqual([
       "bill_vote_members.order(id)", "bill_vote_members.range(0)",
       "bill_vote_members.order(id)", "bill_vote_members.range(1000)",

@@ -265,6 +265,30 @@ jobs:
           OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-committees-openstates.mjs --max-minutes 80
 
+  sync-bill-votes-backfill:
+    needs: budget
+    if: needs.budget.outputs.run == 'true'
+    # Roll calls and member votes for every pro or anti state kratom bill
+    # whose record is not whole (owner 2026-12-08: an accurate vote count on
+    # every kratom bill, tied to every official). LegiScan, "nonessential"
+    # tier of the monthly budget; a bill found with no roll calls waits 30
+    # days before it is asked again, so steady state is a few dozen calls.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Backfill kratom roll calls
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          LEGISCAN_API_KEY: ${{ secrets.LEGISCAN_API_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bills-via-legiscan.mjs --votes-backfill --max-minutes 40
+
   sync-nonprofit-990s:
     needs: budget
     if: needs.budget.outputs.run == 'true'

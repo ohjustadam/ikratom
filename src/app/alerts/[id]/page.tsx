@@ -10,6 +10,7 @@ import { EnablePushNudge } from "@/components/EnablePushNudge";
 import { SignedInDraftPanel } from "./SignedInDraftPanel";
 import { YourRepDecidingThisBill } from "@/app/bills/[id]/YourRepDecidingThisBill";
 import { bestSourceUrl, publisherFromUrl } from "@/lib/source-link";
+import { alertActionLive, alertEventOver, isShortNotice } from "../../../../scripts/lib/dated-expiry.mjs";
 
 export const revalidate = 900;
 
@@ -168,9 +169,20 @@ export default async function AlertDetailPage({ params }: Props) {
   // so we never land on a non-canonical copy), keeping users in-app.
   const internalNewsHref = linkedNews ? `/news/${linkedNews.duplicate_of ?? linkedNews.id}` : null;
 
+  // Dated alerts stop shouting once their day is over (PJ round 5: a Dec. 1
+  // meeting stayed CRITICAL / Action required after it). Rule shared with the
+  // ticker: scripts/lib/dated-expiry.mjs. Rendered at most 15 minutes stale (ISR).
+  const nowMs = Date.now();
+  const eventOver = alertEventOver(a, nowMs);
+  const actionLive = alertActionLive(a, {
+    now: nowMs,
+    campaignActive: linkedCampaign ? linkedCampaign.active : undefined,
+  });
+  const shortNotice = !eventOver && isShortNotice(a);
   const sevEmoji = a.severity === "critical" ? "🚨" : a.severity === "alert" ? "⚠️" : "👁️";
   const sevLabel = a.severity?.toUpperCase() ?? "WATCH";
   const sevTone =
+    eventOver ? "border-zinc-800 bg-zinc-950/40 text-zinc-400" :
     a.severity === "critical" ? "border-red-700/50 bg-red-950/15 text-red-300" :
     a.severity === "alert" ? "border-amber-700/40 bg-amber-950/15 text-amber-300" :
     "border-zinc-800 bg-zinc-950/40 text-zinc-300";
@@ -185,7 +197,7 @@ export default async function AlertDetailPage({ params }: Props) {
   // last_action_at) as an ISO string; rehydrate to a Date here.
   const realEventDate: Date | null = realEventDateStr ? new Date(realEventDateStr) : null;
   const eventAgeDays = realEventDate
-    ? Math.floor((Date.now() - realEventDate.getTime()) / 86_400_000)
+    ? Math.floor((nowMs - realEventDate.getTime()) / 86_400_000)
     : null;
   const isStale = eventAgeDays !== null && eventAgeDays > 7;
 
@@ -250,7 +262,7 @@ export default async function AlertDetailPage({ params }: Props) {
       <header className="mt-2 mb-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`rounded border px-3 py-1 text-xs font-bold uppercase tracking-wider ${sevTone}`}>
-            {sevEmoji} {sevLabel}
+            {eventOver ? "" : `${sevEmoji} `}{sevLabel}
           </span>
           <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[11px] uppercase text-zinc-300">
             {KIND_LABEL[a.kind] ?? a.kind}
@@ -260,7 +272,17 @@ export default async function AlertDetailPage({ params }: Props) {
               📍 {a.locality}
             </span>
           )}
-          {a.action_required && (
+          {eventOver && (
+            <span className="rounded bg-zinc-900 px-2 py-0.5 text-[11px] font-bold uppercase text-zinc-400">
+              🕓 Past event
+            </span>
+          )}
+          {shortNotice && (
+            <span className="rounded bg-amber-950/40 px-2 py-0.5 text-[11px] font-bold uppercase text-amber-300" title="Posted less than a day before the event">
+              ⏱ Short notice
+            </span>
+          )}
+          {actionLive && (
             <span className="rounded bg-emerald-950/40 px-2 py-0.5 text-[11px] font-bold uppercase text-emerald-300 animate-pulse">
               ⚡ action required
             </span>
@@ -272,7 +294,7 @@ export default async function AlertDetailPage({ params }: Props) {
           {occurs && (
             <> · Occurs {occurs.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</>
           )}
-          {expires && expires.getTime() > Date.now() && (
+          {expires && expires.getTime() > nowMs && (
             <> · Expires {expires.toLocaleString(undefined, { month: "short", day: "numeric" })}</>
           )}
           {a.public_byline && (

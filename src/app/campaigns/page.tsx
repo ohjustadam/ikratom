@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { CampaignBrowser } from "./CampaignBrowser";
+import { campaignHiddenReason } from "../../../scripts/lib/dated-expiry.mjs";
 
 export const metadata = { alternates: { canonical: "/campaigns" }, title: "Campaigns" };
 /**
@@ -47,12 +48,12 @@ type EnrichedCampaign = {
 // biggest egress saver on this page. Service-role client because the data is
 // public and unstable_cache can't use the cookie-bound request client.
 const getCampaignData = unstable_cache(
-  async (): Promise<{ campaigns: EnrichedCampaign[]; counts: Record<string, number> }> => {
+  async (): Promise<{ campaigns: EnrichedCampaign[]; counts: Record<string, number>; members: Record<string, number> }> => {
     const supabase = createServiceRoleClient();
 
     const { data: campaigns } = await supabase
       .from("campaigns")
-      .select("id, slug, title, blurb, state, target_locality, bill_id, mobilization_type, auto_generated, created_at, active, is_standing")
+      .select("id, slug, title, blurb, state, target_locality, bill_id, mobilization_type, auto_generated, created_at, ends_at, active, is_standing")
       .eq("active", true)
       .order("created_at", { ascending: false });
 
@@ -61,41 +62,49 @@ const getCampaignData = unstable_cache(
       (campaigns ?? []).map((c) => c.bill_id).filter(Boolean) as string[],
     ));
 
-    const [{ data: actionRows }, { data: billRows }, { data: alertRows }] = await Promise.all([
-      // Per-campaign action counts (for social proof)
+    const [{ data: sendRows }, { data: billRows }, { data: alertRows }] = await Promise.all([
+      // Per-campaign letters + distinct members (social proof), counted in the
+      // database (0348): a row read stopped at 1000 of 1,627 sends, and a row
+      // is a letter, not a member.
       ids.length > 0
-        ? supabase.from("campaign_actions").select("campaign_id").in("campaign_id", ids)
-        : Promise.resolve({ data: [] as { campaign_id: string }[] }),
+        ? supabase.rpc("campaign_send_counts", { ids })
+        : Promise.resolve({ data: [] as { campaign_id: string; members: number; letters: number }[] }),
       // Pull linked-bill metadata for scope (state/federal/municipal/county)
       // and stance (anti/pro/neutral). Used to drive filter chips so the
       // user can tell at a glance what kind of action each campaign is.
       billIds.length > 0
-        ? supabase.from("bills").select("id, scope, kratom_relevance, status").in("id", billIds)
-        : Promise.resolve({ data: [] as { id: string; scope: string | null; kratom_relevance: string | null; status: string | null }[] }),
+        ? supabase.from("bills").select("id, scope, title, kratom_relevance, status").in("id", billIds)
+        : Promise.resolve({ data: [] as { id: string; scope: string | null; title: string | null; kratom_relevance: string | null; status: string | null }[] }),
       // Pull linked-alert severity so urgent campaigns can rise to the top.
       ids.length > 0
-        ? supabase.from("policy_alerts").select("campaign_id, severity").in("campaign_id", ids).eq("moderation_status", "approved")
-        : Promise.resolve({ data: [] as { campaign_id: string; severity: string }[] }),
+        ? supabase.from("policy_alerts").select("campaign_id, severity, occurs_at").in("campaign_id", ids).eq("moderation_status", "approved")
+        : Promise.resolve({ data: [] as { campaign_id: string; severity: string; occurs_at: string | null }[] }),
     ]);
 
     const counts: Record<string, number> = {};
-    for (const r of actionRows ?? []) {
-      counts[r.campaign_id] = (counts[r.campaign_id] ?? 0) + 1;
+    const members: Record<string, number> = {};
+    for (const r of (sendRows ?? []) as { campaign_id: string; members: number; letters: number }[]) {
+      counts[r.campaign_id] = r.letters;
+      members[r.campaign_id] = r.members;
     }
 
-    const billMeta: Record<string, { scope: string | null; kratom_relevance: string | null; status: string | null }> = {};
+    const billMeta: Record<string, { scope: string | null; title: string | null; kratom_relevance: string | null; status: string | null }> = {};
     for (const b of billRows ?? []) {
       billMeta[(b as { id: string }).id] = {
         scope: (b as { scope: string | null }).scope,
+        title: (b as { title: string | null }).title,
         kratom_relevance: (b as { kratom_relevance: string | null }).kratom_relevance,
         status: (b as { status: string | null }).status,
       };
     }
 
     const campaignToSeverity: Record<string, string> = {};
+    const eventDates: Record<string, string[]> = {};
     for (const r of alertRows ?? []) {
       const cid = (r as { campaign_id: string }).campaign_id;
       const sev = (r as { severity: string }).severity;
+      const at = (r as { occurs_at: string | null }).occurs_at;
+      if (at) (eventDates[cid] ??= []).push(at);
       // Keep the highest severity per campaign
       const existing = campaignToSeverity[cid];
       if (!existing || sevRank(sev) > sevRank(existing)) {
@@ -103,8 +112,21 @@ const getCampaignData = unstable_cache(
       }
     }
 
+    // A campaign whose dated event is over, or whose end date has passed,
+    // leaves the list and the urgency sort (PJ round 5: a May 12 vote still
+    // listed as Critical in December). The janitor retires the same rows
+    // daily; filtering here too means the list is right the moment the date
+    // passes. Rule: scripts/lib/dated-expiry.mjs.
+    const now = Date.now();
+    const listed = (campaigns ?? []).filter((c) => !campaignHiddenReason({
+      campaign: c,
+      bill: c.bill_id ? billMeta[c.bill_id] ?? null : null,
+      eventDates: eventDates[c.id] ?? [],
+      now,
+    }));
+
     // Decorate the campaigns with derived fields the browser uses for chips
-    const enriched: EnrichedCampaign[] = (campaigns ?? []).map((c) => {
+    const enriched: EnrichedCampaign[] = listed.map((c) => {
       const bm = c.bill_id ? billMeta[c.bill_id] : null;
       const scope: "state" | "federal" | "municipal" | "county" | "unknown" =
         bm?.scope === "municipal" ? "municipal" :
@@ -136,15 +158,16 @@ const getCampaignData = unstable_cache(
       };
     });
 
-    return { campaigns: enriched, counts };
+    return { campaigns: enriched, counts, members };
   },
-  ["campaigns-index"],
+  // v2: the cached value gained `members` (0348); an old entry must not be read as the new shape.
+  ["campaigns-index-v2"],
   { revalidate: 600, tags: ["campaigns-index"] },
 );
 
 export default async function CampaignsPage() {
-  const { campaigns: enriched, counts } = await getCampaignData();
-  return <CampaignBrowser campaigns={enriched} actionCounts={counts} />;
+  const { campaigns: enriched, counts, members } = await getCampaignData();
+  return <CampaignBrowser campaigns={enriched} actionCounts={counts} memberCounts={members} />;
 }
 
 function sevRank(s: string): number {

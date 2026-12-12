@@ -12,8 +12,13 @@
  *   node --env-file=.env.local scripts/audit-stale-campaigns.mjs
  *   node --env-file=.env.local scripts/audit-stale-campaigns.mjs --months 12
  *   node --env-file=.env.local scripts/audit-stale-campaigns.mjs --json
+ *
+ * G (PJ round 5, 2026-12-06): every active campaign the list shows as
+ * Critical, with whether it should go and why — the same rule the list and
+ * expire-rotating-campaigns.mjs use (scripts/lib/dated-expiry.mjs).
  */
 import { createClient } from "@supabase/supabase-js";
+import { campaignEventOver, campaignHiddenReason } from "./lib/dated-expiry.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag, dflt) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : dflt; };
@@ -36,7 +41,7 @@ function log(...x) { if (!JSON_OUT) console.log(...x); }
 
 const { data: activeCampaigns } = await sb
   .from("campaigns")
-  .select("id, slug, title, state, bill_id, auto_generated, review_state, created_at, starts_at, ends_at, bills:bill_id(id, bill_number, state, status, active, kratom_relevance, last_action_at, last_synced_at)")
+  .select("id, slug, title, state, bill_id, auto_generated, is_standing, review_state, created_at, starts_at, ends_at, bills:bill_id(id, bill_number, state, status, active, kratom_relevance, last_action_at, last_synced_at, scope, title)")
   .eq("active", true);
 log(`Total active campaigns: ${activeCampaigns.length}`);
 report.totalActiveCampaigns = activeCampaigns.length;
@@ -103,6 +108,37 @@ conflated.sort((a, b) => b.bill_count - a.bill_count);
 report.buckets.F_statesWithCompetingActiveAntiBills = { count: conflated.length, breakdown: conflated };
 log(`\nF. States with multiple active anti bills: ${conflated.length}`);
 if (!JSON_OUT) for (const s of conflated.slice(0, SAMPLE)) log(`   ${s.state}: ${s.bill_count} active anti bills`);
+
+// G. Critical campaigns: should they go?
+const SEV = { critical: 4, alert: 3, watch: 2, routine: 1 };
+const sevBy = new Map();
+const eventsBy = new Map();
+const activeIds = activeCampaigns.map((c) => c.id);
+for (let i = 0; i < activeIds.length; i += 200) {
+  const { data: al } = await sb.from("policy_alerts").select("campaign_id, severity, occurs_at")
+    .in("campaign_id", activeIds.slice(i, i + 200)).eq("moderation_status", "approved");
+  for (const a of al ?? []) {
+    if ((SEV[a.severity] ?? 0) > (SEV[sevBy.get(a.campaign_id)] ?? 0)) sevBy.set(a.campaign_id, a.severity);
+    if (a.occurs_at) eventsBy.set(a.campaign_id, [...(eventsBy.get(a.campaign_id) ?? []), a.occurs_at]);
+  }
+}
+const critical = [];
+for (const c of activeCampaigns.filter((x) => sevBy.get(x.id) === "critical")) {
+  const args = { campaign: c, bill: c.bills, eventDates: eventsBy.get(c.id) ?? [], now: now.getTime() };
+  const retire = campaignEventOver(args);
+  const hidden = campaignHiddenReason(args);
+  const { count: sends } = await sb.from("campaign_actions").select("id", { count: "exact", head: true }).eq("campaign_id", c.id);
+  const { data: last } = await sb.from("campaign_actions").select("sent_at").eq("campaign_id", c.id).order("sent_at", { ascending: false }).limit(1);
+  critical.push({
+    slug: c.slug, state: c.state, title: c.title.slice(0, 80), sends: sends ?? null, last_send: last?.[0]?.sent_at?.slice(0, 10) ?? null,
+    verdict: retire ? "retire" : hidden ? "hide" : "keep",
+    reason: retire ? `${retire.kind} ${retire.at.slice(0, 10)}` : hidden ? `${hidden.kind} ${hidden.at.slice(0, 10)}` : "live",
+  });
+}
+report.buckets.G_criticalCampaigns = { count: critical.length, rows: critical };
+log(`
+G. Critical campaigns: ${critical.length} (retire = janitor Pass 5; hide = off the list, kept for links until quiet)`);
+for (const r of critical) log(`   ${r.verdict.padEnd(6)} [${r.state ?? "--"}] ${r.title} — ${r.reason}; ${r.sends ?? "?"} sends, last ${r.last_send ?? "never"}`);
 
 if (JSON_OUT) console.log(JSON.stringify(report, null, 2));
 else {

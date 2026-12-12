@@ -42,6 +42,21 @@ describe("buildTicker", () => {
     expect(text).not.toMatch(/boil advisory|Stale kratom|old campaign|Past, TX/);
   });
 
+  it("drops an alert once its event day is over, and flags short notice (PJ round 5)", () => {
+    // NH: posted Nov. 30 22:18 UTC for the Dec. 1 BMA meetings.
+    const nh = { id: "nh", title: "Joyce Craig, Hackett Hill and kratom ban highlight Dec. 1 BMA meetings", locality: "Manchester, NH", severity: "critical", created_at: "2026-11-30T22:18:00Z", occurs_at: "2026-12-01T12:00:00Z" };
+    const before = buildTicker({ campaigns: [], alerts: [nh], meetings: [] }, Date.parse("2026-12-01T15:00:00Z"));
+    expect(before).toEqual([expect.objectContaining({ kind: "breaking", label: "Short notice", href: "/alerts/nh" })]);
+    expect(buildTicker({ campaigns: [], alerts: [nh], meetings: [] }, Date.parse("2026-12-02T15:00:00Z"))).toEqual([]);
+  });
+
+  it("drops an expired alert and a campaign past its end date", () => {
+    const at = Date.parse("2026-12-08T18:00:00Z");
+    const alerts = [{ id: "e", title: "Kratom hearing", locality: "TX", severity: "alert", created_at: "2026-12-06T00:00:00Z", expires_at: "2026-12-07T00:00:00Z" }];
+    const campaigns = [{ slug: "ended", title: "Kratom vote campaign", state: "TX", created_at: "2026-12-01T00:00:00Z", ends_at: "2026-12-05T00:00:00Z" }];
+    expect(buildTicker({ campaigns, alerts, meetings: [] }, at)).toEqual([]);
+  });
+
   it("caps the crawl length", () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, title: `Kratom item ${i}`, locality: "TX", severity: "alert", created_at: daysAgo(1) }));
     expect(buildTicker({ campaigns: [], alerts: many, meetings: [] }, NOW)).toHaveLength(14);

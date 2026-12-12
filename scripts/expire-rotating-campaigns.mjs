@@ -8,17 +8,21 @@
  * alone is NOT a death signal — a state may have no users yet — so the quiet
  * gate protects a still-relevant campaign from being auto-retired.
  *
- * Scope: only ORPHAN rotating campaigns (bill_id IS NULL — pure news/solidarity).
- * Bill-linked campaigns are governed by their bill's status via
+ * Scope: rotating campaigns NOT tied to a legislature's bill — pure news/
+ * solidarity orphans, plus those linked to a local-ordinance row or a news stub
+ * (isRealBill in scripts/lib/dated-expiry.mjs), whose status never updates.
+ * Campaigns on a real state/federal bill are governed by that bill's status via
  * cleanup-stale-active-campaigns.mjs; we don't double-judge them here.
  *
  * Two passes (dry-run default; --apply to commit):
  *   1. STAMP — set ends_at = created + 90d on auto_generated, non-standing,
  *      active campaigns missing an ends_at (gives every rotating campaign a
- *      visible timeout date).
- *   2. RETIRE — deactivate orphan rotating campaigns that are >90d old AND have
- *      had 0 actions in the last 60d. Sets active=false + review_reason. Never
- *      touches is_standing, manual, or bill-linked campaigns.
+ *      visible timeout date). Not on a real bill's campaign: it lives as long
+ *      as its bill. 1b UNSTAMP clears that stamp where an older run put it
+ *      (NJ A 1203 and MI HB 4969 read "ended" in August with the bills alive).
+ *   2. RETIRE — deactivate rotating campaigns (not on a real bill) that are
+ *      >90d old AND have had 0 actions in the last 60d. Sets active=false +
+ *      review_reason. Never touches is_standing or manual campaigns.
  *   3. RECONCILE — deactivate orphans whose source alerts (policy_alerts.
  *      campaign_id) were ALL rejected by moderation (justification gone),
  *      regardless of age. Engagement guard: keep any that ever had an action.
@@ -28,12 +32,20 @@
  *      bill-linked one lives as long as its bill, so neither is touched here.
  *      (2026-10-31: a member found the Massachusetts emergency-ban campaign
  *      still listed as critical two months after the ban took effect.)
+ *   5. EVENT OVER — deactivate rotating campaigns (not on a real bill) whose
+ *      dated event has passed: the latest occurs_at among their approved
+ *      alerts, or an ends_at that came from the event rather than the shelf
+ *      stamp. Recent sends do NOT keep them: a letter about a vote that already
+ *      happened can't change it. (PJ round 5, 2026-12-06: a May 12 council vote
+ *      and a September special session still listed as Critical in December.)
+ *      Rule: campaignEventOver in scripts/lib/dated-expiry.mjs.
  *
  *   node --env-file=.env.local scripts/expire-rotating-campaigns.mjs           # dry-run
  *   node --env-file=.env.local scripts/expire-rotating-campaigns.mjs --apply
  *   node --env-file=.env.local scripts/expire-rotating-campaigns.mjs --apply --shelf-days 90 --quiet-days 60
  */
 import { createClient } from "@supabase/supabase-js";
+import { campaignEventOver, isRealBill, isShelfStamp } from "./lib/dated-expiry.mjs";
 
 const args = process.argv.slice(2);
 const APPLY = args.includes("--apply");
@@ -49,11 +61,14 @@ const quietCut = new Date(now - QUIET_DAYS * 86_400_000).toISOString();
 
 console.log(`${APPLY ? "🔧 APPLY" : "🔍 DRY-RUN"} — rotating-campaign expiry (shelf ${SHELF_DAYS}d, quiet ${QUIET_DAYS}d)\n`);
 
+const BILL = "bills:bill_id(scope, title)";
+
 // ── Pass 1: stamp ends_at on rotating campaigns missing one ──────────
-const { data: needStamp } = await sb.from("campaigns")
-  .select("id, created_at")
+const { data: stampRows } = await sb.from("campaigns")
+  .select(`id, created_at, ${BILL}`)
   .eq("active", true).eq("auto_generated", true).eq("is_standing", false).is("ends_at", null);
-console.log(`Pass 1 — stamp ends_at: ${needStamp?.length ?? 0} rotating campaigns missing a timeout date`);
+const needStamp = (stampRows ?? []).filter((c) => !isRealBill(c.bills));
+console.log(`Pass 1 — stamp ends_at: ${needStamp.length} rotating campaigns missing a timeout date`);
 if (APPLY) {
   let stamped = 0;
   for (const c of needStamp ?? []) {
@@ -64,21 +79,39 @@ if (APPLY) {
   console.log(`  → stamped ${stamped}`);
 }
 
-// ── Pass 2: retire orphan rotating campaigns that are old AND quiet ──
-const { data: candidates } = await sb.from("campaigns")
-  .select("id, slug, state, title, created_at")
+// ── Pass 1b: take the shelf stamp off real bills' campaigns ──────────
+const { data: stamped1b } = await sb.from("campaigns")
+  .select(`id, slug, created_at, ends_at, ${BILL}`)
   .eq("active", true).eq("auto_generated", true).eq("is_standing", false)
-  .is("bill_id", null).lt("created_at", shelfCut);
-console.log(`\nPass 2 — retire old+quiet orphans: ${candidates?.length ?? 0} orphan rotating campaigns older than ${SHELF_DAYS}d`);
+  .not("bill_id", "is", null).not("ends_at", "is", null);
+const unstamp = (stamped1b ?? []).filter((c) => isRealBill(c.bills) && isShelfStamp(c.created_at, c.ends_at));
+console.log(`\nPass 1b — clear shelf stamps on real bills' campaigns: ${unstamp.length}`);
+for (const c of unstamp) console.log(`     ${c.slug} (was ${c.ends_at.slice(0, 10)})`);
+let unstamped = 0;
+if (APPLY) {
+  for (const c of unstamp) {
+    const { data, error } = await sb.from("campaigns").update({ ends_at: null }).eq("id", c.id).eq("ends_at", c.ends_at).select("id");
+    if (error) console.error(`  ${c.slug}: ${error.message}`);
+    unstamped += data?.length ?? 0;
+  }
+  console.log(`  → cleared ${unstamped}`);
+}
 
-// which of them had ANY action in the quiet window
-const ids = (candidates ?? []).map((c) => c.id);
+// ── Pass 2: retire orphan rotating campaigns that are old AND quiet ──
+const { data: oldRows } = await sb.from("campaigns")
+  .select(`id, slug, state, title, created_at, ${BILL}`)
+  .eq("active", true).eq("auto_generated", true).eq("is_standing", false)
+  .lt("created_at", shelfCut);
+const candidates = (oldRows ?? []).filter((c) => !isRealBill(c.bills));
+console.log(`\nPass 2 — retire old+quiet rotating campaigns: ${candidates.length} not on a real bill, older than ${SHELF_DAYS}d`);
+
+// which of them had ANY action in the quiet window. One capped read per
+// campaign: a chunked row read stops at PostgREST's 1000 rows, and a busy
+// campaign cut off there would look quiet and be retired. A failed read keeps it.
 const recentlyActive = new Set();
-for (let i = 0; i < ids.length; i += 200) {
-  const chunk = ids.slice(i, i + 200);
-  if (!chunk.length) break;
-  const { data } = await sb.from("campaign_actions").select("campaign_id").in("campaign_id", chunk).gte("sent_at", quietCut);
-  for (const r of data ?? []) recentlyActive.add(r.campaign_id);
+for (const c of candidates) {
+  const { data, error } = await sb.from("campaign_actions").select("campaign_id").eq("campaign_id", c.id).gte("sent_at", quietCut).limit(1);
+  if (error || (data?.length ?? 0) > 0) recentlyActive.add(c.id);
 }
 const toRetire = (candidates ?? []).filter((c) => !recentlyActive.has(c.id));
 console.log(`  ${recentlyActive.size} still active in last ${QUIET_DAYS}d (kept) · ${toRetire.length} old+quiet → retire`);
@@ -91,7 +124,7 @@ if (APPLY && toRetire.length) {
     const chunk = toRetire.slice(i, i + 100).map((c) => c.id);
     const { data, error } = await sb.from("campaigns")
       .update({ active: false, review_reason: `auto-retired: rotating campaign >${SHELF_DAYS}d old + ${QUIET_DAYS}d quiet (expire-rotating-campaigns)`, reviewed_at: new Date().toISOString() })
-      .in("id", chunk).eq("active", true).eq("is_standing", false).is("bill_id", null).select("id");
+      .in("id", chunk).eq("active", true).eq("is_standing", false).select("id");
     if (error) { console.error(`  chunk failed: ${error.message}`); continue; }
     retired += data?.length ?? 0;
   }
@@ -162,10 +195,47 @@ if (APPLY && ended?.length) {
   console.log(`  → retired ${endedOff}`);
 }
 
+// ── Pass 5: rotating campaigns whose dated event is over ─────────────
+const { data: liveRows } = await sb.from("campaigns")
+  .select(`id, slug, state, title, created_at, ends_at, is_standing, ${BILL}`)
+  .eq("active", true).eq("auto_generated", true).eq("is_standing", false);
+const rotating = (liveRows ?? []).filter((c) => !isRealBill(c.bills));
+const eventsByCamp = new Map();
+const rotIds = rotating.map((c) => c.id);
+for (let i = 0; i < rotIds.length; i += 200) {
+  const chunk = rotIds.slice(i, i + 200);
+  const { data: al } = await sb.from("policy_alerts").select("campaign_id, occurs_at")
+    .in("campaign_id", chunk).eq("moderation_status", "approved").not("occurs_at", "is", null);
+  for (const a of al ?? []) {
+    if (!eventsByCamp.has(a.campaign_id)) eventsByCamp.set(a.campaign_id, []);
+    eventsByCamp.get(a.campaign_id).push(a.occurs_at);
+  }
+}
+const eventOver = rotating
+  .map((c) => ({ c, why: campaignEventOver({ campaign: c, bill: c.bills, eventDates: eventsByCamp.get(c.id) ?? [], now }) }))
+  .filter((x) => x.why);
+console.log(`\nPass 5 — dated event over: ${eventOver.length}`);
+for (const { c, why } of eventOver) {
+  // Exact count per campaign: a chunked row read stops at PostgREST's 1000 rows.
+  const { count: sends } = await sb.from("campaign_actions").select("id", { count: "exact", head: true }).eq("campaign_id", c.id);
+  console.log(`     [${c.state ?? "--"}] ${(c.title || c.slug).slice(0, 60)} (${why.kind} ${why.at.slice(0, 10)}, ${sends ?? "?"} sends)`);
+}
+let eventOff = 0;
+if (APPLY) {
+  for (const { c, why } of eventOver) {
+    const { data, error } = await sb.from("campaigns")
+      .update({ active: false, review_reason: `auto-retired: its dated event is over (${why.kind} ${why.at.slice(0, 10)}) (expire-rotating-campaigns Pass 5)`, reviewed_at: new Date().toISOString() })
+      .eq("id", c.id).eq("active", true).eq("is_standing", false).select("id");
+    if (error) console.error(`  ${c.slug}: ${error.message}`);
+    eventOff += data?.length ?? 0;
+  }
+  console.log(`  → retired ${eventOff}`);
+}
+
 if (APPLY) {
   try {
     await sb.from("scraper_runs").insert({ source: "expire_rotating_campaigns", started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(),
-      status: "success", rows_updated: retired + reconciled + endedOff, notes: `stamped=${needStamp?.length ?? 0} retired=${retired} reconciled=${reconciled} ended=${endedOff} kept_active=${recentlyActive.size}` });
+      status: "success", rows_updated: retired + reconciled + endedOff + eventOff + unstamped, notes: `stamped=${needStamp.length} unstamped=${unstamped} retired=${retired} reconciled=${reconciled} ended=${endedOff} event_over=${eventOff} kept_active=${recentlyActive.size}` });
   } catch { /* best-effort */ }
 } else {
   console.log(`\n(dry-run — re-run with --apply to commit.)`);

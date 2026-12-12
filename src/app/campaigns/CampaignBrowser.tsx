@@ -62,9 +62,11 @@ const STATES_50 = [
 export function CampaignBrowser({
   campaigns,
   actionCounts,
+  memberCounts,
 }: {
   campaigns: Campaign[];
-  actionCounts: Record<string, number>;
+  actionCounts: Record<string, number>;   // letters sent
+  memberCounts: Record<string, number>;   // distinct members who sent
 }) {
   // The three per-user values used to be server props, which forced /campaigns
   // to open a cookie-bound Supabase client and made the whole route uncacheable.
@@ -303,6 +305,7 @@ export function CampaignBrowser({
               key={c.id}
               c={c}
               actions={actionCounts[c.id] ?? 0}
+              members={memberCounts[c.id] ?? 0}
               isMine={!!userState && c.state === userState}
               sent={history?.[c.id] ?? null}
             />
@@ -313,8 +316,8 @@ export function CampaignBrowser({
   );
 }
 
-function CampaignCard({ c, actions, isMine, sent }: {
-  c: Campaign; actions: number; isMine: boolean; sent: { last: string; sends: number } | null;
+function CampaignCard({ c, actions, members, isMine, sent }: {
+  c: Campaign; actions: number; members: number; isMine: boolean; sent: { last: string; sends: number } | null;
 }) {
   const sev = c.severity;
   const isCritical = sev === "critical";
@@ -368,9 +371,10 @@ function CampaignCard({ c, actions, isMine, sent }: {
               enacted
             </span>
           )}
-          {actions > 0 && (
-            <span className="ml-auto text-[10px] text-zinc-500">
-              {actions.toLocaleString()} sent
+          {/* Other members' sends, never "you sent" (PJ round 5: "1 sent" under Not sent yet read as his own). */}
+          {members > 0 && (
+            <span className="ml-auto text-[10px] text-zinc-500" title={`${actions.toLocaleString()} ${actions === 1 ? "letter" : "letters"} sent by members`}>
+              {members.toLocaleString()} {members === 1 ? "member" : "members"} sent
             </span>
           )}
         </div>

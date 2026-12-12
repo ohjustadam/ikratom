@@ -180,7 +180,7 @@ if (!(await checkOllama())) process.exit(1);
 
 let q = supabase
   .from("bills")
-  .select("id, state, bill_number, title, status, last_action, session_id, deep_analyzed_at")
+  .select("id, state, bill_number, title, status, last_action, session_id, deep_analyzed_at, relevance_confidence")
   .eq("active", true)
   .eq("scope", "state")
   .limit(LIMIT);
@@ -238,6 +238,12 @@ for (const bill of bills) {
       deep_analyzed_at: new Date().toISOString(),
       enriched_at: new Date().toISOString(),
     };
+    // A person set this bill's relevance (confidence 1.0: seeds, corrections
+    // like ND HB 1628 on 2026-12-08): keep their label and confidence.
+    if (Number(bill.relevance_confidence ?? 0) >= 1) {
+      delete update.kratom_relevance;
+      delete update.relevance_confidence;
+    }
 
     const { error: upErr } = await supabase.from("bills").update(update).eq("id", bill.id);
     if (upErr) {

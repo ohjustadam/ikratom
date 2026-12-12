@@ -40,7 +40,7 @@ export function LegislatorBrowser({
   initialTab?: "all" | "local";
   myRepIds: string[];
   isSignedIn: boolean;
-  voteAgg: Record<string, { restrict: number; total: number }>;
+  voteAgg: Record<string, { restrict: number; protect: number; total: number }>;
 }) {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<Role>(initialTab ?? "all");
@@ -329,7 +329,7 @@ function RoleSection({
   title: string;
   legislators: Legislator[];
   myRepSet: Set<string>;
-  voteAgg: Record<string, { restrict: number; total: number }>;
+  voteAgg: Record<string, { restrict: number; protect: number; total: number }>;
 }) {
   return (
     <section>
@@ -351,7 +351,7 @@ function Grid({
 }: {
   legislators: Legislator[];
   myRepSet: Set<string>;
-  voteAgg: Record<string, { restrict: number; total: number }>;
+  voteAgg: Record<string, { restrict: number; protect: number; total: number }>;
 }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -362,7 +362,7 @@ function Grid({
   );
 }
 
-function Card({ legislator: l, mine, agg }: { legislator: Legislator; mine: boolean; agg?: { restrict: number; total: number } }) {
+function Card({ legislator: l, mine, agg }: { legislator: Legislator; mine: boolean; agg?: { restrict: number; protect: number; total: number } }) {
   const partyColor = PARTY_COLOR[l.party ?? ""] ?? "bg-zinc-900 text-zinc-400 border-zinc-800";
 
   // Detect federal contact-form (URL) vs real email
@@ -415,6 +415,7 @@ function Card({ legislator: l, mine, agg }: { legislator: Legislator; mine: bool
             <p className="mt-1 text-[10px] text-zinc-500">
               🗳 {agg.total} kratom vote{agg.total === 1 ? "" : "s"}
               {agg.restrict > 0 ? <span className="text-red-300"> · voted to restrict {agg.restrict}×</span> : null}
+              {agg.protect > 0 ? <span className="text-emerald-300"> · {agg.restrict > 0 ? "to" : "voted to"} protect access {agg.protect}×</span> : null}
             </p>
           )}
         </div>

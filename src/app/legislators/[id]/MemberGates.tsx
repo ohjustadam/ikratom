@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useChromeMe } from "@/components/chrome/ChromeProvider";
 import type { MemberIntelPayload } from "@/app/api/legislators/[id]/member/route";
+import { motionKind, voteDirection } from "@/lib/vote-tally";
 
 /**
  * The two member-only regions of a legislator page, moved client-side.
@@ -88,6 +89,7 @@ export type VoteSummary = {
   rollcalls: number;
   missedVotes: number;
   restrictCount: number;
+  protectCount: number;
 };
 
 export function MemberVotingRecord({
@@ -98,7 +100,7 @@ export function MemberVotingRecord({
   summary: VoteSummary;
 }) {
   const { data, signedIn } = useMemberIntel(legislatorId);
-  const { fullName, participated, rollcalls, missedVotes, restrictCount } = summary;
+  const { fullName, participated, rollcalls, missedVotes, restrictCount, protectCount } = summary;
 
   // Signed out (and the first paint for everyone): the public teaser. These
   // counts are computed server-side from public roll-call data, so they render
@@ -108,7 +110,7 @@ export function MemberVotingRecord({
       <p className="text-xs text-zinc-400">
         {fullName} voted in {participated} of {rollcalls} recorded kratom roll-call{rollcalls === 1 ? "" : "s"}
         {missedVotes > 0 ? <> · missed {missedVotes}</> : null}
-        {restrictCount > 0 ? <> · voted to restrict kratom {restrictCount}×</> : null}.{" "}
+        <Direction restrict={restrictCount} protect={protectCount} />.{" "}
         {signedIn ? null : (
           <>
             <a href="/signup" className="text-emerald-400 hover:underline">Create a free account</a> to see how they voted on each bill.
@@ -123,15 +125,17 @@ export function MemberVotingRecord({
       {rollcalls > 0 && (
         <p className="mb-3 text-xs text-zinc-300">
           Voted in <strong className="text-zinc-100">{participated}</strong> of {rollcalls} recorded kratom roll-call{rollcalls === 1 ? "" : "s"}
-          {missedVotes > 0 ? <span className="text-amber-300"> · missed {missedVotes} (absent / did not vote)</span> : null}.
+          {missedVotes > 0 ? <span className="text-amber-300"> · missed {missedVotes} (absent / did not vote)</span> : null}
+          <Direction restrict={restrictCount} protect={protectCount} />.
+          {restrictCount + protectCount > 0 ? <span className="block text-[10px] text-zinc-500">Restrict and protect count votes on the bill itself, not amendments or procedural motions.</span> : null}
         </p>
       )}
       <ul className="space-y-1.5">
         {data.votes.map((v) => {
           const absent = v.vote_value === 3 || v.vote_value === 4;
-          const restrictive = (v.vote_value === 1 && v.bill.kratom_relevance === "anti") || (v.vote_value === 2 && v.bill.kratom_relevance === "pro");
-          const supportive = (v.vote_value === 2 && v.bill.kratom_relevance === "anti") || (v.vote_value === 1 && v.bill.kratom_relevance === "pro");
-          const tone = absent ? "bg-amber-950/50 text-amber-300" : restrictive ? "bg-red-900/60 text-red-100" : supportive ? "bg-emerald-900/60 text-emerald-100" : "bg-zinc-800 text-zinc-300";
+          const dir = voteDirection(v.motion, v.vote_value, v.bill.kratom_relevance);
+          const kind = motionKind(v.motion);
+          const tone = absent ? "bg-amber-950/50 text-amber-300" : dir === "restrict" ? "bg-red-900/60 text-red-100" : dir === "protect" ? "bg-emerald-900/60 text-emerald-100" : "bg-zinc-800 text-zinc-300";
           const label = v.vote_value === 1 ? "Yea" : v.vote_value === 2 ? "Nay" : v.vote_value === 4 ? "Absent" : v.vote_value === 3 ? "Did not vote" : (v.vote_text ?? "—");
           return (
             <li key={v.voteId} className="rounded border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-[11px]">
@@ -141,6 +145,7 @@ export function MemberVotingRecord({
                 {v.bill.kratom_relevance === "pro" && <span className="rounded bg-emerald-950/40 px-1.5 py-0.5 text-emerald-300">Pro</span>}
                 {v.chamber && <span className="font-mono uppercase text-zinc-500">{v.chamber}</span>}
                 {v.motion && <span className="text-zinc-400">{v.motion}</span>}
+                {(kind === "amendment" || kind === "procedural") && <span className="rounded border border-zinc-700 px-1 text-[10px] uppercase text-zinc-500">{kind}</span>}
                 <span className={`ml-auto rounded px-1.5 py-0.5 font-mono font-bold ${tone}`}>{label}</span>
                 {v.passed === true && <span className="font-bold text-emerald-300">PASSED</span>}
                 {v.passed === false && <span className="text-zinc-500">failed</span>}
@@ -150,6 +155,17 @@ export function MemberVotingRecord({
           );
         })}
       </ul>
+    </>
+  );
+}
+
+/** " · voted to restrict kratom N× · to protect access M×", counting votes on the bill itself. */
+function Direction({ restrict, protect }: { restrict: number; protect: number }) {
+  if (!restrict && !protect) return null;
+  return (
+    <>
+      {restrict > 0 ? <span className="text-red-300"> · voted to restrict kratom {restrict}×</span> : null}
+      {protect > 0 ? <span className="text-emerald-300"> · {restrict > 0 ? "to" : "voted to"} protect access {protect}×</span> : null}
     </>
   );
 }
