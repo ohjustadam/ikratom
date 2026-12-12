@@ -14,23 +14,6 @@ export type BriefingLeg = {
 export const TRADE_COLS = "id, transaction_date, filing_date, transaction_type, ticker, asset_description, asset_type, amount_range, amount_lower, amount_upper, owner, is_kratom_adjacent, kratom_relevance_note, ptr_link, chamber";
 
 /**
- * The public half of a briefing, cached per legislator (2026-10-09 egress fix).
- *
- * WHY: one robots.txt-ignoring crawler made 100% of origin hits on
- * /legislators/* (Cloudflare analytics, 2026-10-09), and this page ran ~15
- * queries on every render. Everything here is identical for every viewer, so
- * it is now read once per legislator per 6 hours.
- *
- * ANONYMOUS client, same contract as ../page.tsx: RLS makes the snapshot
- * exactly what a logged-out visitor may see. Verified 2026-10-09 that anon and
- * the service role see identical rows on every table read here except
- * news_items (anon = active only, which is all this page shows). Stances are
- * NOT in here: RLS shows them to verified members only, so they stay a
- * per-viewer read in the page. Do NOT swap in the service-role client.
- * Shares the "legislator-detail" tag, so whatever refreshes the profile page
- * refreshes this too.
- */
-/**
  * Active bills sitting in a committee, per STATE (up to 200, about 50 KB).
  * Every legislator in a state shares this list, so a crawler sweeping a
  * state's briefings reads it once instead of once per legislator.
@@ -53,6 +36,23 @@ export const getStateCommitteeBills = unstable_cache(
   { revalidate: 21600, tags: ["legislator-detail"] },
 );
 
+/**
+ * The public half of a briefing, cached per legislator (2026-10-09 egress fix).
+ *
+ * WHY: one robots.txt-ignoring crawler made 100% of origin hits on
+ * /legislators/* (Cloudflare analytics, 2026-10-09), and this page ran ~15
+ * queries on every render. Everything here is identical for every viewer, so
+ * it is now read once per legislator per 6 hours.
+ *
+ * ANONYMOUS client, same contract as ../page.tsx: RLS makes the snapshot
+ * exactly what a logged-out visitor may see. Verified 2026-10-09 that anon and
+ * the service role see identical rows on every table read here except
+ * news_items (anon = active only, which is all this page shows). Stances are
+ * NOT in here: RLS shows them to verified members only, so they stay a
+ * per-viewer read in briefing-ctx-1.ts. Do NOT swap in the service-role client.
+ * Shares the "legislator-detail" tag, so whatever refreshes the profile page
+ * refreshes this too.
+ */
 export async function loadBriefingPublic(id: string) {
     const sb = createAnonClient();
     const { data: legRaw, error: legErr } = await sb

@@ -2,6 +2,8 @@ import type { ClusterInvolvement, VotingRecord, VoteMemberJoined, NewsMentionIte
 import type { BriefingStage1 } from "./briefing-ctx-1";
 export function briefingCtx2(prev: BriefingStage1) {
   const { pub, votingRaw, newsMentionsRaw, primary } = prev;
+  // Coordinated operations this legislator primary-sponsors bills for (see
+  // briefing-types.ts); multi-cluster involvement is the strongest network signal.
   const clusterInvolvement: ClusterInvolvement[] = [];
   if (primary.length > 0) {
     try {
