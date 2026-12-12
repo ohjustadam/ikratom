@@ -1,6 +1,8 @@
-import { TERMINAL_STATUSES, companionMovedOn } from "../../scripts/lib/bill-status.mjs";
+// The rules live in scripts/lib/bill-status.mjs so the sync scripts and the site
+// share one copy (docs/DECISIONS.md, "Business rules live in scripts/lib").
+import { TERMINAL_STATUSES, companionMovedOn, isTerminalStatus, stoppedWithoutLaw } from "../../scripts/lib/bill-status.mjs";
 
-export { companionMovedOn };
+export { companionMovedOn, isTerminalStatus, stoppedWithoutLaw };
 
 // Canonical bill-status display labels + filter grouping.
 //
