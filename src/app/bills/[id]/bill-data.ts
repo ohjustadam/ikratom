@@ -25,7 +25,7 @@ import {
 // Only the public read-set is snapshotted here — ONE cached cookieless
 // service-role read-set per bill id (the #827/#831/#832 egress pattern) instead
 // of ~20 live DB reads on every visit/crawl. Per-viewer reads stay on the
-// request-bound cookie client in the page body, uncached.
+// request-bound cookie client (bill-page-data.ts and the /api/bills/[id]/viewer route), uncached.
 //
 // Service-role bypasses RLS, so every public-visibility filter the cookie
 // client relied on is re-applied here EXPLICITLY: approved policy_alerts +
