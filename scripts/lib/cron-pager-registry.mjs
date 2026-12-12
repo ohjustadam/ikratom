@@ -122,6 +122,9 @@ export const REGISTRY = [
       // The never-restricted-again failsafe: daily egress budget check that
       // pages the owner at 50/75/90% of the free-tier 5GB (2026-07-16 incident).
       "egress_watchdog",
+      // Read-only count of contradictions in production data (2026-12-12):
+      // pages when one rises. Silent = accuracy debt grows unseen again.
+      "check_data_invariants",
      ].map((source) => ({ source, interval_hours: 36, system: "gh-daily", cadence: "daily" })),
 
   // weekly
