@@ -33,6 +33,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { aiRouter, listAvailableProviders } from "./lib/ai-router.mjs";
 import { statusMismatch } from "./lib/briefing-status-check.mjs";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -830,12 +831,7 @@ async function generateOne(state) {
   return { state, status: "ok", id: row.id, provider: finalProvider, chars: body.length, revisions };
 }
 
-const STATE_LIST = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
-  "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
-  "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
-  "VT","VA","WA","WV","WI","WY",
-];
+const STATE_LIST = US_STATE_CODES;
 
 console.log(`Providers available: ${listAvailableProviders().join(", ")}\n`);
 

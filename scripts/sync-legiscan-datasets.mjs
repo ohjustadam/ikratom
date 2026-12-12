@@ -31,6 +31,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createRequire } from "node:module";
 import { isTerminalStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 const require = createRequire(import.meta.url);
 const yauzl = require("yauzl");
 
@@ -47,7 +48,7 @@ const DRY = args.includes("--dry-run");
 if (!STATE && !ALL) { console.error("Usage: --state XX | --all  [--since YYYY] [--dry-run]"); process.exit(1); }
 
 const KW = /\b(kratom|mitragyn|mitragyna speciosa|7-?hydroxy|7-?oh\b|hydroxymitragynine)\b/i;
-const ALL_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC"];
+const ALL_STATES = US_STATE_CODES;
 
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const t0 = Date.now();
