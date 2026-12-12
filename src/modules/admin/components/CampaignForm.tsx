@@ -6,10 +6,9 @@ import {
   createCampaign,
   updateCampaign,
 } from "@/modules/admin/campaign-actions";
+import { US_STATE_CODES } from "@/lib/state-names";
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const STATES = US_STATE_CODES;
 
 const ROLES = [
   { v: "state_senate", label: "State Senate" },

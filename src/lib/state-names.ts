@@ -1,17 +1,23 @@
 /**
- * 2-letter code → display name for all 50 states + DC. Shared so per-state
- * surfaces (/states/[code], /my-district, …) don't each keep their own copy.
+ * The US state table for the site: one copy, in scripts/lib/us-states.mjs, so
+ * the cron scripts and every page agree (docs/DECISIONS.md, "Business rules
+ * live in scripts/lib"). Never paste the table into a page.
  */
-export const STATE_NAMES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
-  CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "D.C.",
-  FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana",
-  IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
-  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri",
-  MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
-  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota",
-  OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island",
-  SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
-  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin",
-  WY: "Wyoming",
-};
+import {
+  STATE_CODE_BY_NAME as CODE_BY_NAME,
+  STATE_LABELS,
+  STATE_NAMES as OFFICIAL,
+  US_STATE_CODES as CODES,
+} from "../../scripts/lib/us-states.mjs";
+
+/** Code to display name for all 50 states + DC (DC reads "D.C."). */
+export const STATE_NAMES: Record<string, string> = STATE_LABELS;
+
+/** Code to official name (DC reads "District of Columbia"), for search queries and sentences. */
+export const STATE_OFFICIAL_NAMES: Record<string, string> = OFFICIAL;
+
+/** Official name to code. */
+export const STATE_CODE_BY_NAME: Record<string, string> = CODE_BY_NAME;
+
+/** The 51 postal codes, in the table's order. */
+export const US_STATE_CODES: readonly string[] = CODES;

@@ -38,6 +38,7 @@
  * out (auto_pushed_count set) is refused.
  */
 import { createClient } from "@supabase/supabase-js";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
@@ -68,12 +69,7 @@ const USER_FACING_KINDS = new Set([
   "ag_action",        // state AG action
 ]);
 
-const STATE_CODES = new Set([
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
-  "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
-  "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
-  "VT","VA","WA","WV","WI","WY",
-]);
+const STATE_CODES = new Set(US_STATE_CODES);
 
 /**
  * Extract the relevant state code from policy_alerts.locality.

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extractBillDates } from "@/lib/bill-dates";
 import { upsertBillSponsors } from "@/lib/bill-sponsors";
+import { STATE_OFFICIAL_NAMES as STATE_NAMES } from "@/lib/state-names";
 
 /**
  * Daily auto-sync cron — wakes once per day, refreshes news + bills.
@@ -23,20 +24,6 @@ import { upsertBillSponsors } from "@/lib/bill-sponsors";
 // so we always finish within the cap, even if some scopes get skipped.
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-const STATE_NAMES = {
-  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
-  CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"District of Columbia",
-  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",
-  IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
-  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
-  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
-  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",
-  OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
-  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",
-  VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",
-  WY:"Wyoming",
-} as const;
 
 type State = keyof typeof STATE_NAMES;
 

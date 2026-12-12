@@ -78,6 +78,30 @@ const RETIRED: Retired[] = [
     re: /vote_value\s*===?\s*[12]\s*&&.*kratom_relevance|kratom_relevance\s*===?\s*"(?:anti|pro)"\s*&&.*vote_value/,
     sample: '(r.vote_value === 1 && b.kratom_relevance === "anti")',
   },
+  {
+    rule: "the US state name table",
+    home: "scripts/lib/us-states.mjs",
+    re: /\bAL\s*:\s*"Alabama"|"?Alabama"?\s*:\s*"AL"/,
+    sample: '  AL: "Alabama", AK: "Alaska", AZ: "Arizona",',
+  },
+  {
+    rule: "the list of US state codes",
+    home: "scripts/lib/us-states.mjs",
+    re: /"AL",\s*"AK",\s*"AZ"/,
+    sample: 'const STATES = ["AL","AK","AZ","AR","CA"];',
+  },
+  {
+    rule: "which state names a text spells out",
+    home: "scripts/lib/us-states.mjs",
+    re: /\(\?!\\\\s\+city\\\\b\)/,
+    sample: "const re = new RegExp(`(^|[^a-z])${esc}(?!\\\\s+city\\\\b)(?=[^a-z]|$)`);",
+  },
+  {
+    rule: "the wrong-state gate",
+    home: "scripts/lib/geo-resolver.mjs",
+    re: /function\s+reconcileLocality\b/,
+    sample: "export function reconcileLocality({ aiLocality, text }) {",
+  },
 ];
 
 describe("centralized rules stay centralized", () => {

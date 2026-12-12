@@ -5,6 +5,7 @@ import { useMyCampaignHistory, SentBadge } from "./MySendHistory";
 
 import { useMemo } from "react";
 import { useSessionFilters } from "@/lib/session-filters";
+import { US_STATE_CODES } from "@/lib/state-names";
 
 type Scope = "state" | "federal" | "municipal" | "county" | "unknown";
 type Stance = "anti" | "pro" | "neutral" | "unknown";
@@ -53,11 +54,7 @@ const FILTER_ALLOWED = {
 const SEV_RANK: Record<string, number> = { critical: 4, alert: 3, watch: 2, routine: 1 };
 
 // State picker — every state with non-zero campaigns shows up here.
-const STATES_50 = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME",
-  "MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI",
-  "SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const STATES_50 = US_STATE_CODES;
 
 export function CampaignBrowser({
   campaigns,
