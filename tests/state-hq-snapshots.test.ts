@@ -78,7 +78,10 @@ describe("motionKind / voteDirection", () => {
 });
 
 describe("wiring", () => {
-  const page = readFileSync(new URL("../src/app/states/[code]/page.tsx", import.meta.url), "utf8");
+  // The hub loaders and the getStateHub snapshot wiring were split out of page.tsx
+  // (size guard), so the wiring is read across the page and its hub files.
+  const read = (p: string) => readFileSync(new URL(`../src/app/states/[code]/${p}`, import.meta.url), "utf8");
+  const page = ["page.tsx", "state-hub-fast.ts", "state-hub-legislative.ts"].map(read).join("\n");
   const officials = readFileSync(new URL("../src/app/states/[code]/StateOfficials.tsx", import.meta.url), "utf8");
   const data = readFileSync(new URL("../src/app/states/[code]/state-officials-data.ts", import.meta.url), "utf8");
 

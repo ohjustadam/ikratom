@@ -60,7 +60,6 @@
     "src/app/research/[id]/page.tsx": 325,
     "src/app/research/submit/SubmitResearchForm.tsx": 453,
     "src/app/states/[code]/briefing/page.tsx": 356,
-    "src/app/states/[code]/page.tsx": 1267,
     "src/app/status/page.tsx": 550,
     "src/components/AudioReader.tsx": 375,
     "src/components/InviteFriends.tsx": 346,
