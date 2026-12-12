@@ -324,6 +324,23 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/score-before-the-vote.mjs
+      - name: Count contradictions in production data (read-only)
+        # scripts/check-data-invariants.mjs: bills whose status fights their
+        # last action, votes credited before a term, campaigns past their end,
+        # alerts on another state's bill. Changes nothing; pages on a rise.
+        continue-on-error: true
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Owner phone + inbox (scripts/lib/owner-alert.mjs). Unset = skipped.
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          OWNER_SMS_EMAIL: ${{ secrets.OWNER_SMS_EMAIL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          RESEND_FROM_NAME: ${{ secrets.RESEND_FROM_NAME }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/check-data-invariants.mjs
 
   egress-watchdog:
     # The "never restricted again" failsafe (2026-07-16 incident): reads the
