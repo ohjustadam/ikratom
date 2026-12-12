@@ -111,7 +111,7 @@ async function count() {
     vote_before_term: early.slice(0, 5).map((v) => `${v.name} ${v.state ?? ""}: vote ${v.vote_date}, term from ${v.term_start_date}`),
     campaign_past_end: pastEnd.slice(0, 5).map((c) => `${c.slug} (ended ${String(c.ends_at).slice(0, 10)})`),
     alert_bill_wrong_state: wrongState.slice(0, 5).map((a) => `${a.locality} alert on ${a.bill_state} ${a.bill_number}: ${String(a.title ?? "").slice(0, 60)}`),
-    leaf_derived_banned_vs_admin: leafVsAdmin.map((r) => `${r.state}: admin ${r.admin_leaf_status}, derived banned`),
+    leaf_derived_banned_vs_admin: leafVsAdmin.slice(0, 10).map((r) => `${r.state}: admin ${r.admin_leaf_status}, derived banned`),
   };
   return { counts, samples };
 }
@@ -153,6 +153,10 @@ if (DRY) {
       console.log(`  paged the owner: ${JSON.stringify(r)}`);
     }
     const total = Object.values(result.counts).reduce((a, b) => a + b, 0);
-    return { rowsAdded: total, notes: JSON.stringify({ counts: result.counts, risen, samples: result.samples }).slice(0, 4000) };
+    // The next run parses these notes for its baseline, so they must stay
+    // whole JSON: drop the samples rather than cut the string.
+    let notes = JSON.stringify({ counts: result.counts, risen, samples: result.samples });
+    if (notes.length > 4000) notes = JSON.stringify({ counts: result.counts, risen });
+    return { rowsAdded: total, notes };
   });
 }
