@@ -1,3 +1,4 @@
+import { AddressReportButton } from "@/modules/officials/AddressReportButton";
 import { notFound, redirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { readLegislatorRouteId, stateListHref } from "@/lib/legislator-route-id";
@@ -14,6 +15,7 @@ import { httpUrlOrNull } from "@/modules/compose/send-links";
 import { SeatTurnoverBanner } from "./SeatTurnoverBanner";
 import type { SeatElection } from "@/lib/seat-turnover";
 import { ThreatScorePair } from "@/components/ThreatScorePair";
+import { voteDirection } from "@/lib/vote-tally";
 
 const APP_URL = process.env.APP_URL ?? "https://www.ikratom.org";
 
@@ -224,9 +226,13 @@ export default async function LegislatorDetailPage({
     votes.push({ voteId: bv.id, chamber: bv.chamber, motion: bv.motion, passed: bv.passed, vote_date: bv.vote_date, vote_value: r.vote_value, vote_text: r.vote_text, bill: b });
   }
   votes.sort((a, z) => (z.vote_date ?? "").localeCompare(a.vote_date ?? ""));
-  let restrictCount = 0;
+  // Only a vote on the bill itself has a direction: a yes on an amendment to a
+  // ban can be a vote to soften it (see voteDirection).
+  let restrictCount = 0, protectCount = 0;
   for (const v of votes) {
-    if ((v.vote_value === 1 && v.bill.kratom_relevance === "anti") || (v.vote_value === 2 && v.bill.kratom_relevance === "pro")) restrictCount++;
+    const d = voteDirection(v.motion, v.vote_value, v.bill.kratom_relevance);
+    if (d === "restrict") restrictCount++;
+    else if (d === "protect") protectCount++;
   }
   // Attendance / participation. Honest by construction: each row is a roll-call
   // this legislator was a recorded member of, so tenure is handled implicitly
@@ -347,6 +353,9 @@ export default async function LegislatorDetailPage({
           {!leg.email && !leg.phone && !leg.website && (
             <li className="text-zinc-500">No public contact info on file. Try the official chamber directory.</li>
           )}
+          <li>
+            <AddressReportButton legislatorId={leg.id} />
+          </li>
         </ul>
       </section>
 
@@ -489,7 +498,7 @@ export default async function LegislatorDetailPage({
           </div>
           <MemberVotingRecord
             legislatorId={leg.id}
-            summary={{ fullName: leg.full_name, participated, rollcalls, missedVotes, restrictCount }}
+            summary={{ fullName: leg.full_name, participated, rollcalls, missedVotes, restrictCount, protectCount }}
           />
         </section>
       )}

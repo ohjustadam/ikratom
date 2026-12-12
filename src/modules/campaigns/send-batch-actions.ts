@@ -26,6 +26,7 @@ import { getSafeMode } from "./safe-mode";
 import { driveMemberQueue } from "./drive-queue";
 import { ensureDrainLeaseRow } from "./drain-lease";
 import { screenLetterFrom } from "./letter-blocks";
+import { LOCKED_MESSAGE, lockedTargets } from "./resend-cooldown";
 import { isMailbox } from "@/lib/mailbox";
 
 /** Hard ceiling on one batch. Not a security boundary — scope is. */
@@ -166,19 +167,15 @@ export async function enqueueCampaignSend(input: {
   const sendable = inScope.filter((l) => isMailbox(l.email));
   const skippedNoEmail = inScope.length - sendable.length;
 
-  // Never write to the same office twice for one campaign — across ANY prior
-  // batch or one-off send, not just this one.
-  const { data: priorActions } = await admin
-    .from("campaign_actions")
-    .select("legislator_id")
-    .eq("user_id", user.id)
-    .eq("campaign_id", campaign.id);
-  const alreadySent = new Set((priorActions ?? []).map((a) => a.legislator_id));
+  // One letter per office per campaign round, across ANY prior batch or
+  // one-off send. An office reopens after an email fix, a new round, 60 days
+  // or a bill action (./resend-cooldown, the same rule as one-off sends).
+  const { locked: alreadySent } = await lockedTargets(admin, user.id, campaign.id);
   const fresh = sendable.filter((l) => !alreadySent.has(l.id));
   const skippedAlreadySent = sendable.length - fresh.length;
 
   if (fresh.length === 0) {
-    return { ok: false, error: "Everyone selected has already been contacted for this campaign." };
+    return { ok: false, error: LOCKED_MESSAGE };
   }
 
   // Refuse a letter that would go out with "{{...}}" in it. Rendered for the

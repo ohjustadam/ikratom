@@ -14,7 +14,6 @@ import { RetryDistrictsButton } from "@/components/RetryDistrictsButton";
 import { EmailOfficialButton } from "@/modules/compose/EmailOfficialButton";
 import { SendBatchPanel } from "./SendBatchPanel";
 import { UseAdmissionWarning } from "./UseAdmissionWarning";
-import { findUseAdmissions } from "@/lib/use-admission";
 import { checkLetter } from "../send-batch-actions";
 import { EmailSafetyNote } from "@/components/EmailSafetyNote";
 import { makeRecordNonce, recordAddress, withRecordBcc } from "@/lib/send-record";
@@ -96,11 +95,9 @@ export function CampaignAction({
 }) {
   const [subject, setSubject] = useState(initialSubject);
   const [body, setBody] = useState(initialBody);
-  // Safe mode opens the editor when the letter already says "I use kratom",
-  // so the warning (which lives in the editor) can't be missed.
-  const [editing, setEditing] = useState(
-    () => !!safeModeState && findUseAdmissions(`${initialSubject}\n${initialBody}`).length > 0,
-  );
+  // The message box opens expanded (PJ round 5, idea 1): members proofread
+  // what goes out over their name, and safe mode's warning lives in here.
+  const [editing, setEditing] = useState(true);
   const [sentVia, setSentVia] = useState<SendMethod | null>(null);
   const [copied, setCopied] = useState(false);
   // B9: the external compose paths BCC a send-record copy unless the member opts out.
@@ -658,7 +655,8 @@ export function CampaignAction({
             You&apos;ve sent this campaign to all your legislators
           </h2>
           <p className="mt-2 text-sm text-zinc-400">
-            To prevent spam, we don&apos;t allow re-sending the same campaign to the same officials within 7 days.
+            One letter per official per round keeps inboxes open to us. You can write to them again in 60 days,
+            as soon as the bill moves, or when the campaign starts a new round.
             {lastSentAt && <> Last sent {timeAgo(lastSentAt)}.</>}
           </p>
           <Link

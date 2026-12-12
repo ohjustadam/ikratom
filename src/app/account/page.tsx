@@ -247,14 +247,14 @@ export default async function AccountPage({
             <LinkCard
               href="/account/templates"
               title="My templates"
-              body="See every active campaign rendered with your info filled in — so you know what gets sent before you click."
+              body="A preview of every active campaign with your details filled in. It only shows letters, so it can’t change anything you send."
               cta="Preview templates"
             />
 
             <LinkCard
               href="/account/email-presets"
               title="Email tone presets"
-              body="Save up to 5 named templates you can pick from when sending campaign actions."
+              body="Optional: save up to 5 pieces of your own wording to copy into letters. Changing one never changes a letter already sent."
               cta="Manage email presets"
             />
 

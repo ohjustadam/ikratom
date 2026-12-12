@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { startLeaderTourReplay } from "./LeaderTourController";
+import { OPEN_SETUP_REFRESHER } from "@/modules/onboarding/SetupRefresher";
 import { driver } from "driver.js";
 import "driver.js/dist/driver.css";
 
@@ -35,6 +36,13 @@ export function TutorialReplay({ isLeader }: { isLeader: boolean }) {
         >
           <span>▶</span> Community + DMs intro
         </a>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(OPEN_SETUP_REFRESHER))}
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-emerald-500 hover:text-emerald-300"
+        >
+          <span>▶</span> Sending letters: setup + refresher
+        </button>
         {isLeader && (
           <button
             type="button"

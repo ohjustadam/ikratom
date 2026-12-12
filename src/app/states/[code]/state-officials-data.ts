@@ -60,7 +60,7 @@ async function loadStateOfficials(state: string): Promise<SnapshotLoad<StateOffi
       chunk(officials.map((o) => o.id), VOTE_ID_CHUNK).map((ids) =>
         supabase
           .from("bill_vote_members")
-          .select("legislator_id, vote_value, bill_votes!inner(bills!inner(kratom_relevance))")
+          .select("legislator_id, vote_value, bill_votes!inner(motion, bills!inner(kratom_relevance))")
           .in("legislator_id", ids),
       ),
     ),
@@ -79,7 +79,7 @@ async function loadStateOfficials(state: string): Promise<SnapshotLoad<StateOffi
 
 /** Bump "v1" if StateOfficialsData's shape changes. */
 export const getStateOfficials = unstable_cache(
-  (state: string) => publicSnapshot("state-officials", "v1", state, 6 * 3600, () => loadStateOfficials(state)),
+  (state: string) => publicSnapshot("state-officials", "v2", state, 6 * 3600, () => loadStateOfficials(state)),
   ["state-officials"],
   { revalidate: 3600, tags: ["state-hub"] },
 );

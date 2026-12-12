@@ -49,10 +49,12 @@ export default async function TemplatesPage() {
       <header className="mt-2 mb-6">
         <h1 className="text-3xl font-bold">My templates</h1>
         <p className="mt-2 text-sm text-zinc-400">
-          Every active campaign, rendered with your info filled in. This is what
-          gets sent if you click send today. To customize the message for a specific
-          campaign, click through and use the &ldquo;Edit message&rdquo; button on the
-          campaign page.
+          A preview: every active campaign with your details filled in, so you can see what a letter says
+          before you send it. To change a letter, open the campaign and edit the message there.
+        </p>
+        <p className="mt-2 rounded-md border border-emerald-800/40 bg-emerald-950/10 p-2 text-xs text-emerald-200">
+          Nothing here can break your emails. This page only shows letters; it doesn&apos;t save or send anything,
+          and letters you already sent stay exactly as they went out.
         </p>
       </header>
 
