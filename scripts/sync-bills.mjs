@@ -14,6 +14,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { deriveStatusFromAction } from "./lib/bill-status.mjs";
 import { US_STATE_CODES } from "./lib/us-states.mjs";
+import { existingTwin, progressPatch } from "./lib/bill-twins.mjs";
 
 const STATES = US_STATE_CODES;
 
@@ -228,21 +229,46 @@ async function syncState(state) {
       dedupedMap.set(key, r);
     }
   }
-  const deduped = Array.from(dedupedMap.values());
+  const candidates = Array.from(dedupedMap.values());
+
+  // A bill LegiScan already filed under its own session id ("2250") must not
+  // get a second row under OpenStates' label ("222", "2025-2026"): that is how
+  // 279 twin pairs formed, and NJ S 2271's twin sat "in committee" after the
+  // bill moved (PJ round 6, 2026-12-11). Such a bill only lends its newer
+  // progress to the existing row (scripts/lib/bill-twins.mjs).
+  const [{ data: existing, error: exErr }, { data: sessions }] = await Promise.all([
+    supabase.from("bills").select("id, state, bill_number, session_id, status, last_action_at").eq("state", state).in("scope", ["state", "federal"]),
+    supabase.from("legislative_sessions").select("state, legiscan_session_id, session_name, year_start, year_end, special").eq("state", state),
+  ]);
+  if (exErr) {
+    console.log(`DB ERROR — ${exErr.message}`);
+    return { state, count: 0, error: exErr.message };
+  }
+  const deduped = [];
+  let routed = 0;
+  for (const r of candidates) {
+    const twin = existingTwin(r, existing ?? [], sessions ?? []);
+    if (!twin) { deduped.push(r); continue; }
+    routed++;
+    const patch = progressPatch(twin, r);
+    if (!patch) continue;
+    const { error: upErr } = await supabase.from("bills").update(patch).eq("id", twin.id);
+    if (upErr) console.log(`\n    ✗ ${r.bill_number}: ${upErr.message}`);
+  }
 
   // Upsert by (state, bill_number, session_id) — matches the mig-0243 unique
   // index. Bills update over time as they progress, but a new session's bill of
   // the same number lands as its own row.
-  const { error } = await supabase
-    .from("bills")
-    .upsert(deduped, { onConflict: "state,bill_number,session_id" });
+  const { error } = deduped.length
+    ? await supabase.from("bills").upsert(deduped, { onConflict: "state,bill_number,session_id" })
+    : { error: null };
 
   if (error) {
     console.log(`DB ERROR — ${error.message}`);
     return { state, count: 0, error: error.message };
   }
-  console.log(`${deduped.length} bill(s)`);
-  return { state, count: deduped.length };
+  console.log(`${candidates.length} bill(s)${routed ? ` (${routed} already filed under another session label)` : ""}`);
+  return { state, count: candidates.length };
 }
 
 // ---------- main ----------
