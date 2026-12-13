@@ -671,6 +671,23 @@ What runs now:
 
 The shared rules and their tests: `scripts/lib/vote-watch.mjs`, `tests/vote-watch.test.ts`.
 
+## State bill moves and hearings (2026-12-11, PJ round 6)
+
+On 2026-12-10 New Jersey's S2271 ("CJ's Law") passed the Senate Law and Public
+Safety Committee and members heard nothing. LegiScan stored the action within a
+day, but the bill-action trigger (0076/0196) knew none of NJ's words for it:
+"Reported from Senate Committee", "Reported out of Assembly Committee",
+"Approved P.L.". Migration 0351 added them.
+
+| Piece | Where | What it does |
+|---|---|---|
+| NJ daily pull | `scripts/sync-nj-bill-history.mjs`, cron-daily after the LegiScan sweep (`sync_nj_bill_history`) | Reads NJ's keyless `billDetail/billHistory/<BILL>/<SESSION YEAR>` for every active NJ bill and writes new actions to `bill_actions` (source `nj_leg`). The trigger raises the alert; `push-critical-alerts.mjs` tells NJ members within the hour, through the fan-out. `last_action` and status follow a bill that moved in the last 21 days. |
+| Forward-only status | `promoteStatus` in `scripts/lib/bill-status.mjs` | A sync only moves a bill forward on the ladder. LegiScan's code 1 says "introduced" for a bill NJ shows reported from committee, and a flip back pings subscribers. LegiScan's sync uses it too. |
+| Hearing heads-up | `scripts/lib/bill-hearings.mjs`, table `bill_hearings` (0351) | NJ: committee agendas 21 days out (`calendarEvents` + `liveProceedings/billsOnAgenda`). All states: LegiScan `getBill`'s `calendar`, read by `sync-bills-via-legiscan.mjs` at no extra query cost. Key `<state>:<bill>:<date>`, so a hearing reported by both sources, or on both twin rows, alerts once. Alert: `bill_event`, severity `alert`, approved, `action_required` false (no auto-campaign), only on active anti/pro bills, only while the hearing is still ahead. |
+
+Tests: `tests/bill-hearings.test.ts` (fixtures are NJ's and LegiScan's real
+answers for S2271 on 2026-12-11), `tests/bill-status.test.ts`.
+
 Traps found building it:
 - `resolveLocality`'s no-evidence fallback returns `corroborated: true` with
   confidence "low". Pin on confidence "high" only.

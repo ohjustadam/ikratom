@@ -1612,7 +1612,7 @@ jobs:
     # Best on fresh data, still correct on yesterday's — never skip.
     if: ${{ !cancelled() && needs.budget.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -1620,6 +1620,20 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci --omit=dev --no-audit --no-fund
+      # New Jersey straight from its legislature (PJ round 6, 2026-12-11): S2271
+      # passed a committee on 12-10 and members heard nothing. Free, keyless API.
+      # Here (after legiscan-wide-pass) so its actions dedupe against LegiScan's
+      # and the committee backfill below reads NJ's newest last_action; the
+      # 0076 trigger raises the alert and the hourly push-critical-alerts tells
+      # NJ members. Also reads the committee agendas 21 days out for "hearing
+      # set" heads-ups. Silence is caught via the sync_nj_bill_history source.
+      - name: NJ bill history + committee agendas (keyless njleg API)
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-nj-bill-history.mjs --max-minutes 8
       - name: Backfill current_committee_name from bills.last_action
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
