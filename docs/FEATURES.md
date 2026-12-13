@@ -407,6 +407,30 @@ derived 7-OH status said "banned" because of it.
 - **Still to check:** 20 inactive rows whose label doesn't fit their last action
   (FL, IN, KS, LA, ME, MI, MN, MS and GA HB 181, which may just be an effective
   date). Several read "enacted". Also merge the four twin pairs.
+- **Twin rows, one bill in one session (PJ round 6, 2026-12-11).** LegiScan
+  labels a session by its own id ("2250" is NJ 2026-27) and the OpenStates
+  sweep by assembly or years ("222", "2025-2026"). The bills key includes
+  `session_id`, so one bill under both labels became two rows (279 pairs), and
+  members saw whichever stalled: NJ "CJ's Law" S 2271 left committee on Dec 10
+  while its twin read "in committee". `scripts/lib/bill-twins.mjs` decides
+  twins (same state, number and `matchSession` session). The safe merge needs
+  one LegiScan row, one OpenStates row, the same title, and no disagreement
+  about a final outcome. `scripts/merge-bill-twins.mjs [--apply]` backs both
+  rows and everything pointing at them up to JSON, then calls
+  `merge_bill_twin(keep, drop)` (migration 0350), one transaction per pair.
+  Campaigns, news and alerts follow the bill. Actions, sponsors and roll calls
+  move only where the kept row lacks them, because the two sources word them
+  differently and moving both would double every step and vote. The sweep
+  now lends newer progress to the existing row instead of inserting a twin.
+  `check-data-invariants.mjs` counts the pairs left (`bill_twin_pairs`); the
+  held ones (different titles, both rows from LegiScan, a final status in
+  dispute) need a person. Run 2026-12-12 (owner's yes): 208 pairs merged (NJ
+  S 2271 and A 1203, then 206 more), 71 held: 30 titles differ, 34 both
+  LegiScan, 7 final status in dispute. Backups in `private/bill-twin-backups/`.
+- **LegiScan code 1 is not "introduced" (2026-12-11).** The code stays 1 until a
+  bill passes a chamber, so S 2271 read "introduced" after clearing one
+  committee and going to the next. While the code says 1, an action that
+  `deriveStatusFromAction` reads as committee makes the status "committee".
 
 ---
 
@@ -702,6 +726,30 @@ Traps found building it:
 ---
 
 # History: merge-window notes
+
+## Recent wins (2026-12-12, PJ round 6)
+
+A compact strip on the home page (under the hero) and on /campaigns shows the
+three newest wins; `/wins` lists the last 12 months by local votes, state ban
+bills and new state laws. Every line links its source, and bills also link our
+own page. What counts is in `docs/DECISIONS.md` ("What counts as a recent
+win"); the rules are `src/lib/recent-wins.ts`, read through
+`src/lib/recent-wins-data.ts` (anon client, R2 snapshot `recent-wins/v1` 1 h,
+`unstable_cache` 15 min), so no page reads cookies for it.
+
+Local wins need `local_vote_outcomes.measure_kind` and `instead_of_ban`
+(migration 0352). The extractor sets `measure_kind` from the headline;
+`instead_of_ban` is set by hand from sources. The first such row is Dawson
+County, GA: a ban was proposed for a Dec 3 hearing, and the board adopted
+counsel's revised ordinance 3-0 (age and display rules, license penalties).
+
+Why the pipeline missed Dawson: Google News had both Dawson County News
+stories, but no query matched them. The state queries need the state's name in
+the text and a paywalled lead never says "Georgia"; the national local queries
+need "city council", "ordinance" or "county commission"; and the broad local
+phrasings hit Google's 100-item cap over a year. `sync-news-rss.mjs` now also
+asks `"kratom" county` and `"kratom" city` over the last 7 days in the FED
+scope. The extractor also reads "tightens" and "commissioners" headlines.
 
 ## The 2026-11-25 merge window
 
