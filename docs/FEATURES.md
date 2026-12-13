@@ -424,7 +424,9 @@ derived 7-OH status said "banned" because of it.
   now lends newer progress to the existing row instead of inserting a twin.
   `check-data-invariants.mjs` counts the pairs left (`bill_twin_pairs`); the
   held ones (different titles, both rows from LegiScan, a final status in
-  dispute) need a person.
+  dispute) need a person. Run 2026-12-12 (owner's yes): 208 pairs merged (NJ
+  S 2271 and A 1203, then 206 more), 71 held: 30 titles differ, 34 both
+  LegiScan, 7 final status in dispute. Backups in `private/bill-twin-backups/`.
 - **LegiScan code 1 is not "introduced" (2026-12-11).** The code stays 1 until a
   bill passes a chamber, so S 2271 read "introduced" after clearing one
   committee and going to the next. While the code says 1, an action that
