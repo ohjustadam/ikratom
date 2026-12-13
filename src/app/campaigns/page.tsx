@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { CampaignBrowser } from "./CampaignBrowser";
+import { RecentWinsStrip } from "@/components/RecentWinsStrip";
 import { campaignHiddenReason } from "../../../scripts/lib/dated-expiry.mjs";
 
 export const metadata = { alternates: { canonical: "/campaigns" }, title: "Campaigns" };
@@ -167,7 +168,15 @@ const getCampaignData = unstable_cache(
 
 export default async function CampaignsPage() {
   const { campaigns: enriched, counts, members } = await getCampaignData();
-  return <CampaignBrowser campaigns={enriched} actionCounts={counts} memberCounts={members} />;
+  return (
+    <>
+      {/* Recent wins (PJ round 6), above the campaign list. */}
+      <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
+        <RecentWinsStrip />
+      </div>
+      <CampaignBrowser campaigns={enriched} actionCounts={counts} memberCounts={members} />
+    </>
+  );
 }
 
 function sevRank(s: string): number {

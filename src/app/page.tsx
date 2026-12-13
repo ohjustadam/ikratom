@@ -12,6 +12,7 @@ import { HomeCommunityStrip } from "@/components/HomeCommunityStrip";
 import { StateLegalMap } from "@/components/StateLegalMap";
 import { HomeOnboarding } from "@/components/HomeOnboarding";
 import { HomeDonateBand } from "@/components/HomeDonateBand";
+import { RecentWinsStrip } from "@/components/RecentWinsStrip";
 import { SmartLinkBox } from "@/components/link-box/SmartLinkBox";
 import { readLocale } from "@/modules/auth/actions-locale";
 import { getMessages } from "@/i18n/messages";
@@ -260,6 +261,9 @@ export default async function HomePage() {
           </Link>
         </div>
       </section>
+
+      {/* Recent wins (PJ round 6): real outcomes, each with its source; /wins has the list. */}
+      <RecentWinsStrip className="mt-6" />
 
       {/* Featured: the current federal 7-OH action + the new social side, one tap each. */}
       <div className="mt-6 grid gap-3 md:grid-cols-2">

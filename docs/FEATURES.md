@@ -703,6 +703,30 @@ Traps found building it:
 
 # History: merge-window notes
 
+## Recent wins (2026-12-12, PJ round 6)
+
+A compact strip on the home page (under the hero) and on /campaigns shows the
+three newest wins; `/wins` lists the last 12 months by local votes, state ban
+bills and new state laws. Every line links its source, and bills also link our
+own page. What counts is in `docs/DECISIONS.md` ("What counts as a recent
+win"); the rules are `src/lib/recent-wins.ts`, read through
+`src/lib/recent-wins-data.ts` (anon client, R2 snapshot `recent-wins/v1` 1 h,
+`unstable_cache` 15 min), so no page reads cookies for it.
+
+Local wins need `local_vote_outcomes.measure_kind` and `instead_of_ban`
+(migration 0352). The extractor sets `measure_kind` from the headline;
+`instead_of_ban` is set by hand from sources. The first such row is Dawson
+County, GA: a ban was proposed for a Dec 3 hearing, and the board adopted
+counsel's revised ordinance 3-0 (age and display rules, license penalties).
+
+Why the pipeline missed Dawson: Google News had both Dawson County News
+stories, but no query matched them. The state queries need the state's name in
+the text and a paywalled lead never says "Georgia"; the national local queries
+need "city council", "ordinance" or "county commission"; and the broad local
+phrasings hit Google's 100-item cap over a year. `sync-news-rss.mjs` now also
+asks `"kratom" county` and `"kratom" city` over the last 7 days in the FED
+scope. The extractor also reads "tightens" and "commissioners" headlines.
+
 ## The 2026-11-25 merge window
 
 One production build (18:42 UTC, `cbb0ef7b`) carried everything merged since

@@ -20,15 +20,16 @@
  *   node --env-file=.env.local scripts/extract-local-vote-outcomes.mjs --apply
  */
 import { createClient } from "@supabase/supabase-js";
+import { measureKind } from "./lib/local-vote-kind.mjs";
 
 const APPLY = process.argv.includes("--apply");
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
-const PASSED = /\b(votes?\s+to\s+(?:ban|approve|adopt|pass|prohibit|restrict|regulate)|voted\s+to\s+\w+|approv(?:es|ed)|adopt(?:s|ed)|pass(?:es|ed)|enact(?:s|ed)|ban(?:s|ned))\b/i;
+const PASSED = /\b(votes?\s+to\s+(?:ban|approve|adopt|pass|prohibit|restrict|regulate)|voted\s+to\s+\w+|approv(?:es|ed)|adopt(?:s|ed)|pass(?:es|ed)|enact(?:s|ed)|ban(?:s|ned)|tighten(?:s|ed))\b/i;
 const FAILED = /\b(reject(?:s|ed)?|votes?\s+(?:down|against)|fail(?:s|ed)?|defeat(?:s|ed)?|vote[sd]?\s+no\b)\b/i;
 const TABLED = /\b(tabl(?:e|ed|es)|postpon\w*|delay(?:s|ed)?|deferr?\w*|reschedul\w*)\b/i;
 // A decisive vote actually happened (separates "Council bans X" from "Board urges bans").
-const STRONG = /\b(voted?|approv(?:es|ed)|adopt(?:s|ed)|pass(?:es|ed)|enact(?:s|ed)|reject(?:s|ed)|tabl(?:e|ed|es)|defer(?:s|red)?|postpon\w*|defeat(?:s|ed)?)\b/i;
+const STRONG = /\b(voted?|approv(?:es|ed)|adopt(?:s|ed)|pass(?:es|ed)|enact(?:s|ed)|tighten(?:s|ed)|reject(?:s|ed)|tabl(?:e|ed|es)|defer(?:s|red)?|postpon\w*|defeat(?:s|ed)?)\b/i;
 // Advisory / future — NOT an outcome (a board "urges" a ban; a council is "set
 // to vote"). Skipped unless a STRONG decision verb is also present.
 const ADVISORY = /\b(urges?|recommends?|calls?\s+for|pushes?\s+for|seeks?|wants?|propose[sd]?|considers?|weighs?|looking\s+to|to\s+vote|will\s+vote|set\s+to\s+vote|may\s+vote|to\s+decide|to\s+consider|upcoming|scheduled\s+to)\b/i;
@@ -65,7 +66,7 @@ async function main() {
   // Candidate alerts: local vote / ordinance language.
   const { data: alerts, error } = await sb.from("policy_alerts")
     .select("id, title, locality, source_url, occurs_at, created_at, moderation_status")
-    .or("title.ilike.%council vote%,title.ilike.%votes to%,title.ilike.%voted to%,title.ilike.%votes down%,title.ilike.%ordinance%,title.ilike.%city council%,title.ilike.%county commission%,title.ilike.%board of%")
+    .or("title.ilike.%council vote%,title.ilike.%votes to%,title.ilike.%voted to%,title.ilike.%votes down%,title.ilike.%ordinance%,title.ilike.%city council%,title.ilike.%county commission%,title.ilike.%board of%,title.ilike.%commissioners%,title.ilike.%kratom rules%")
     .limit(2000);
   if (error) { console.error(error.message); process.exit(1); }
 
@@ -85,7 +86,7 @@ async function main() {
     const when = a.occurs_at ?? a.created_at;
     rows.push({
       state, locality, vote_date: String(when).slice(0, 10), outcome,
-      measure: title.slice(0, 300), description: null,
+      measure: title.slice(0, 300), measure_kind: measureKind(title), description: null,
       source_url: a.source_url ?? null, policy_alert_id: a.id,
     });
   }
