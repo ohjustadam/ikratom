@@ -29,10 +29,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * hl=en-US gl=US ceid=US:en restricts to US English sources.
  * when:1y captures most of 2026 (we filter for 2026-only after fetching).
  */
-function rssUrl(query) {
+function rssUrl(query, when = "1y") {
   const q = encodeURIComponent(query);
-  return `https://news.google.com/rss/search?q=${q}+when:1y&hl=en-US&gl=US&ceid=US:en`;
+  return `https://news.google.com/rss/search?q=${q}+when:${when}&hl=en-US&gl=US&ceid=US:en`;
 }
+
+// Google News returns at most 100 items per query, and the broad local
+// phrasings ("kratom" county) pass 100 within a month. A year-wide window
+// then drops the newest small-paper stories. Dawson County News (GA,
+// 2026-11-23 "to consider kratom ban", 2026-12-07 "tightens kratom rules")
+// matched none of the year-wide queries: neither names its state or says
+// "ordinance" or "county commission". A 7-day window stays under the cap
+// and catches both; this job runs hourly, so a week is plenty of overlap.
+const RECENT_LOCAL_QUERIES = [`"kratom" county`, `"kratom" city`];
 
 /**
  * Keep only recent items — current year or last year — so Google News
@@ -138,10 +147,14 @@ async function syncScope(scope) {
   process.stdout.write(`  ${scope}: `);
   const items = new Map(); // url → item (dedupe across queries)
 
-  for (const q of queries) {
+  const plan = [
+    ...queries.map((q) => [q, "1y"]),
+    ...(isFed ? RECENT_LOCAL_QUERIES.map((q) => [q, "7d"]) : []),
+  ];
+  for (const [q, when] of plan) {
     let xml;
     try {
-      const res = await fetch(rssUrl(q), { signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(rssUrl(q, when), { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) continue;
       xml = await res.text();
     } catch {
@@ -245,7 +258,7 @@ const mmIdx = rawArgs.indexOf("--max-minutes");
 // telemetry. 0 = unlimited (local/backfill). Uninterrupted-flow hardening 2026-07-06.
 const MAX_MINUTES = mmIdx >= 0 ? parseInt(rawArgs[mmIdx + 1] ?? "0") : 0;
 const MAX_RUN_MS = MAX_MINUTES > 0 ? MAX_MINUTES * 60_000 : Infinity;
-const arg = rawArgs.find((a, i) => a !== "--max-minutes" && i !== mmIdx + 1)?.toUpperCase();
+const arg = rawArgs.find((a, i) => a !== "--max-minutes" && !(mmIdx >= 0 && i === mmIdx + 1))?.toUpperCase();
 let targets;
 if (!arg) {
   targets = ["FED", ...Object.keys(STATE_NAMES)];

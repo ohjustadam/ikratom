@@ -40,7 +40,8 @@
  *   node --env-file=.env.local scripts/sync-bills-via-legiscan.mjs --bill <uuid>
  */
 import { createClient } from "@supabase/supabase-js";
-import { isTerminalStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { deriveStatusFromAction, isTerminalStatus, promoteStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { hearingsFromLegiscanCalendar, recordHearings } from "./lib/bill-hearings.mjs";
 import { sessionMismatch } from "./lib/bill-session.mjs";
 import { billNumberKey } from "./lib/bill-number.mjs";
 import {
@@ -475,6 +476,7 @@ async function syncOne(bill) {
   }
 
   await syncVotes(bill, detail);
+  await syncHearings(bill, detail);
 
   // SORT before picking "last" — LegiScan's history array is NOT guaranteed
   // chronological (AB 1088's came back out of order, leaving last_action_at a
@@ -509,6 +511,16 @@ async function syncOne(bill) {
   let lsStatus = actionTerminal && !isTerminalStatus(lsCodeStatus)
     ? actionTerminal
     : lsCodeStatus;
+  // LegiScan's code stays 1 ("Introduced") until a bill passes a chamber, so a
+  // bill that cleared one committee and went to the next still read
+  // "introduced" (NJ S 2271, reported out of Senate Law and Public Safety on
+  // 2026-12-10, PJ round 6). While the code says introduced, the latest action
+  // says whether it is in committee. Code 1 still means it hasn't passed a
+  // chamber, so "amendment passed" wording never lifts it past committee.
+  if (lsStatus === "introduced") {
+    const latest = sortedHistory[sortedHistory.length - 1]?.action ?? bill.last_action;
+    if (latest && deriveStatusFromAction(latest) === "committee") lsStatus = "committee";
+  }
   // NEVER downgrade a terminal DB status on a quiet sync: if the DB already
   // says enacted/vetoed/dead and neither the action text nor the numeric code
   // asserts a terminal state, keep the DB value (mirror of the backfill's
@@ -590,6 +602,10 @@ async function syncOne(bill) {
     patch.current_committee_updated_at = parsedCommitteeUpdatedAt;
     console.log(`  ↳ committee: ${bill.current_committee_name ?? '(null)'} → ${parsedCommitteeName}`);
   }
+  // Forward only (promoteStatus): code 1 reads "introduced" for a bill another
+  // source (NJ's own history) has seen reported from committee, and a flip back
+  // pings every subscriber with a status change that never happened.
+  if (lsStatus) lsStatus = promoteStatus(bill.status, lsStatus);
   if (lsStatus && lsStatus !== bill.status) {
     console.log(`  ↳ status: ${bill.status ?? '(null)'} → ${lsStatus}`);
     patch.status = lsStatus;
@@ -618,9 +634,28 @@ async function syncOne(bill) {
   return "ok";
 }
 
+/**
+ * Upcoming hearings from getBill's `calendar` (already fetched, no extra
+ * query) → bill_hearings, and one "hearing set" alert per new upcoming
+ * hearing on an active anti/pro bill (scripts/lib/bill-hearings.mjs).
+ */
+let hearingStats = { added: 0, alerted: 0 };
+async function syncHearings(bill, detail) {
+  const hearings = hearingsFromLegiscanCalendar(detail.calendar, bill.state);
+  if (hearings.length === 0) return;
+  try {
+    const r = await recordHearings(sb, { bill, hearings, source: "legiscan", dry: DRY });
+    hearingStats.added += r.added;
+    hearingStats.alerted += r.alerted;
+    for (const l of r.lines) console.log(`  ↳ ${l}`);
+  } catch (e) {
+    console.log(`  ⚠ hearings: ${e.message?.slice(0, 120)}`);
+  }
+}
+
 // ---- main ----
 const runStart = Date.now();
-const BILL_COLS = "id, state, bill_number, kratom_relevance, status, last_action, legiscan_bill_id, session_id, current_committee_name, legiscan_change_hash, legiscan_searched_at";
+const BILL_COLS = "id, state, bill_number, title, active, kratom_relevance, status, last_action, legiscan_bill_id, session_id, current_committee_name, legiscan_change_hash, legiscan_searched_at, official_url, source_url";
 
 async function record(status, notes, rowsUpdated = 0) {
   try {
@@ -773,6 +808,7 @@ await record(
     : fail > 0 ? (ok > 0 ? "partial" : "error")
     : (ok + unchanged + final + skip === 0 ? "empty" : "success"),
   `${ok} synced, ${unchanged} unchanged, ${final} final, ${skip} skipped, ${fail} failed, ${waiting} waiting to re-search` +
+    `${hearingStats.added ? ` · ${hearingStats.added} hearings, ${hearingStats.alerted} alerted` : ""}` +
     `${stoppedEarly ? " · stopped at time budget" : ""}${outOfBudget ? " · stopped at LegiScan budget" : ""} · legiscan_calls=${client.calls}`,
   ok,
 );

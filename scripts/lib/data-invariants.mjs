@@ -6,6 +6,7 @@
 
 import { stoppedWithoutLaw, terminalStatusFromAction } from "./bill-status.mjs";
 import { STATE_ABBRS } from "./us-states.mjs";
+import { emailRank } from "./legislator-contacts.mjs";
 
 const DAY = 86_400_000;
 
@@ -17,6 +18,8 @@ export const INVARIANTS = Object.freeze({
   campaign_past_end: "active campaigns past their end date",
   alert_bill_wrong_state: "alerts about a bill from a different state",
   leaf_derived_banned_vs_admin: "states an admin marked legal/KCPA/protected whose derived leaf status says banned",
+  legislator_email_wrong_district: "officials whose district-numbered inbox (district07@, rep42@, sd12@) names another district",
+  bill_twin_pairs: "bills stored twice in one session (LegiScan and OpenStates labels), see scripts/merge-bill-twins.mjs",
 });
 
 /**
@@ -92,6 +95,39 @@ export function leafDerivedBannedAgainstAdmin(rows) {
   const permits = new Set(["legal", "kcpa", "protected"]);
   return (rows ?? []).filter((r) =>
     String(r.derived_leaf_status ?? "").toLowerCase() === "banned" && permits.has(String(r.admin_leaf_status ?? "").toLowerCase()));
+}
+
+// A seat's inbox, not the person's: "district07@senate.virginia.gov",
+// "rep42@ohiohouse.gov", "sd12@ohiosenate.gov", "hse81@legis.la.gov",
+// "h76@iga.in.gov". After redistricting or a move to another seat the old
+// address reaches someone else or bounces.
+const DISTRICT_INBOX = /^(?:district|dist|rep|sen|senator|sd|hd|ad|hse|house|assembly|h|s)[._-]?0*(\d{1,3})$/i;
+
+/**
+ * The district a seat inbox names, or null for a personal address. Only an
+ * official domain counts (emailRank 2): "jas2nm@gmail.com" is a person.
+ * @param {string | null | undefined} email
+ */
+export function districtInboxNumber(email) {
+  const [local, domain] = String(email ?? "").trim().split("@");
+  if (!local || !domain || emailRank(email) < 2) return null;
+  const m = local.match(DISTRICT_INBOX);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * VA Sen. Aaron Rouse moved from District 7 to 22 in 2024 and kept
+ * "district07@senate.virginia.gov" here; PJ's letter bounced (2026-12-11).
+ * Flags an official whose seat inbox names a district other than theirs.
+ * A district with no number in it (at-large) is never flagged.
+ * @param {Array<{ email?: string | null, district?: string | null }>} rows
+ */
+export function districtEmailMismatches(rows) {
+  return (rows ?? []).filter((r) => {
+    const inbox = districtInboxNumber(r.email);
+    const seat = String(r.district ?? "").match(/\d+/)?.[0];
+    return inbox != null && seat != null && Number(seat) !== inbox;
+  });
 }
 
 /**

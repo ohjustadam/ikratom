@@ -142,7 +142,7 @@ export function CampaignAction({
   // Geography context. Every campaign is actionable by every user regardless
   // of where they live (owner policy 2026-06-22) — we no longer block out-of-
   // area advocates. We DO still tell them they're not a constituent
-  // (legislators weight constituent mail most), and for role-based state
+  // (legislators weigh constituent mail most), and for role-based state
   // campaigns route them through a picker of the campaign-state's officials
   // (pickableStateReps) rather than auto-blasting a whole legislature.
   const userCityLocality = userCity && userState ? `${userCity}, ${userState}` : null;
@@ -313,7 +313,7 @@ export function CampaignAction({
             You&apos;re not registered in {campaignLocality ?? campaignState}, but this
             campaign welcomes voices from anywhere. Pick which official
             {pickableStateReps.length === 1 ? "" : "s"} you want to contact below —
-            legislators weight constituent mail most, so lead with{" "}
+            legislators weigh constituent mail most, so lead with{" "}
             <em>why this matters to you</em>, even from out of state.
           </p>
           <StateRepPicker
@@ -508,7 +508,7 @@ export function CampaignAction({
         <div className="mb-4 rounded-md border border-purple-900/40 bg-purple-950/20 p-3 text-xs text-purple-200">
           <strong className="text-purple-300">Heads up — you&apos;re not a constituent of {campaignLocality ?? campaignState}.</strong>{" "}
           This campaign accepts out-of-area voices. Your message will go through, but
-          legislators weight emails from constituents most. Lead with your story:{" "}
+          legislators weigh emails from constituents most. Lead with your story:{" "}
           <em>why this issue matters to you</em>, even if you live elsewhere.
         </div>
       )}

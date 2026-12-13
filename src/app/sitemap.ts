@@ -40,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // "people fighting kratom bills" that currently rank competitors.
     { url: `${base}/banned`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${base}/takeback`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${base}/wins`, lastModified: now, changeFrequency: "daily", priority: 0.7 },
     { url: `${base}/people`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     // Intel hub + cluster-coordination surfaces. These are the "smart
     // brain" pages — searches for "kratom lobbying" / "coordinated
