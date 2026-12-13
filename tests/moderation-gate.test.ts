@@ -100,6 +100,15 @@ describe("prompts", () => {
     expect(factcheck).not.toMatch(/needsGrounding/);
   });
 
+  it("the queue checks never spend the members' Groq model", () => {
+    // 2026-12-12: checks on gpt-oss-20b used its whole day, and Personalize and
+    // the screens run on it. Search on 120b; judge Tavily results Groq-only.
+    expect(factcheck).toMatch(/GROQ_SEARCH_MODEL = "openai\/gpt-oss-120b"/);
+    expect(factcheck).not.toMatch(/"openai\/gpt-oss-20b"/);
+    expect(factcheck).not.toMatch(/\bpublicJson\b/);
+    expect(factcheck).toMatch(/await groqJson\(/);
+  });
+
   it("the nightly script uses the shared gate, the item's source, and per-kind prompts", () => {
     const script = readFileSync(new URL("../scripts/clear-review-queues.mjs", import.meta.url), "utf8");
     expect(script).toMatch(/canAutoReject\(d, evidence\)/);

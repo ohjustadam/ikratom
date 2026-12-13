@@ -1,6 +1,7 @@
 import "server-only";
 
 import { complete } from "@/lib/ai/router";
+import { groqJson, webSearch } from "@/lib/ai/public-lane";
 import type { PromptInput } from "@/lib/ai/types";
 
 /**
@@ -9,12 +10,14 @@ import type { PromptInput } from "@/lib/ai/types";
  * (router disables it; platform policy).
  *
  * Search, in order (2026-12-12):
- *   1. Groq gpt-oss with its built-in `browser_search` tool (free tier, ~2-20 s).
+ *   1. Groq gpt-oss-120b with its built-in `browser_search` tool (free, 2-20 s).
  *      Groq meters 8,000 tokens a MINUTE per model and one searched check costs
- *      4-8k, so a check that hits the limit returns `retryAfterMs` and the queue
- *      resolver waits instead of failing. Each model has its own minute budget,
- *      so the second model is tried before giving up.
- *   2. Gemini with Google Search (the only grounding until 2026-12; its key has
+ *      4-8k, so a minute-limit 429 returns `retryAfterMs` and the resolver
+ *      waits. A DAY-limit 429 (the cron jobs spend 120b's 200k by mid-morning)
+ *      moves on. Never the members' model, gpt-oss-20b: see public-lane.ts.
+ *   2. Tavily's free search, judged by Groq alone (groqJson: 120b, then its
+ *      spare model), since an intel tip can hold a member's words.
+ *   3. Gemini with Google Search (the only grounding until 2026-12; its key has
  *      answered 402 "prepayment credits depleted" since then, which turned every
  *      check into "unsure" and made Auto-resolve all do nothing).
  * Called directly, not through the router: the router passed Gemini's
@@ -63,7 +66,7 @@ export const INTEL_SYSTEM =
   "approve = a real kratom-related development; " +
   "unsure = anything else. " + JSON_SPEC;
 
-const GROQ_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
+const GROQ_SEARCH_MODEL = "openai/gpt-oss-120b";
 const GROQ_TIMEOUT_MS = 20_000;
 
 function parseVerdict(text: string): Partial<FactVerdict> | null {
@@ -116,13 +119,34 @@ async function groqSearch(prompt: PromptInput, model: string): Promise<GroqTry> 
       signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
     });
     const body = await res.text();
-    if (res.status === 429) return { limitedMs: retryMs(res, body) };
+    // Only a per-minute limit is worth waiting for; a per-day one lasts hours.
+    if (res.status === 429) return /per day|\(TPD\)|\(RPD\)/i.test(body) ? { failed: "Groq daily limit" } : { limitedMs: retryMs(res, body) };
     if (!res.ok) return { failed: `Groq ${res.status}: ${body.slice(0, 200)}` };
     const text = (JSON.parse(body) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? "";
     return text ? { text } : { failed: "Groq returned no text" };
   } catch (e) {
     return { failed: (e as Error).message };
   }
+}
+
+/** Search with Tavily, then let Groq judge the item against what it found. */
+async function tavilyCheck(kind: "campaign" | "intel", title: string, state: string | null, ctx: FactContext): Promise<FactVerdict | null> {
+  const where = state && state !== "FED" ? state : "federal";
+  const results = await webSearch(`${title} kratom ${where}`);
+  if (!results.length) return null;
+  const evidence = results.map((x, i) => `[${i + 1}] ${x.title} (${x.url})\n${x.content}`).join("\n\n");
+  const out = await groqJson({
+    systemPrompt: kind === "intel" ? INTEL_SYSTEM : CAMPAIGN_SYSTEM,
+    userPrompt:
+      `TYPE: ${kind}\nHEADLINE: ${title}\nTAGGED LOCATION: ${state || "FED/national"}\n` +
+      (ctx.sourceUrl ? `SOURCE URL: ${ctx.sourceUrl}\n` : "") +
+      (ctx.summary ? `ITEM SUMMARY (AI-written, may be imperfect): ${ctx.summary.slice(0, 600)}\n` : "") +
+      `TODAY: ${new Date().toISOString().slice(0, 10)}\n\nWEB SEARCH RESULTS (your only evidence beyond the item itself):\n${evidence}\n\nReply with the JSON verdict only.`,
+    maxTokens: 600,
+    deadlineMs: 15_000,
+  });
+  if (!out || typeof out.parsed !== "object") return null;
+  return toVerdict(JSON.stringify(out.parsed));
 }
 
 async function geminiSearch(prompt: PromptInput): Promise<string | null> {
@@ -156,12 +180,11 @@ export async function factCheckItem(
         `TODAY: ${new Date().toISOString().slice(0, 10)}\nSearch the web, then reply with the JSON verdict only.`,
     },
   ];
-  let waitMs = 0;
-  for (const model of GROQ_MODELS) {
-    const r = await groqSearch(prompt, model);
-    if ("text" in r) return toVerdict(r.text);
-    if ("limitedMs" in r) waitMs = waitMs ? Math.min(waitMs, r.limitedMs) : r.limitedMs;
-  }
+  const r = await groqSearch(prompt, GROQ_SEARCH_MODEL);
+  if ("text" in r) return toVerdict(r.text);
+  const waitMs = "limitedMs" in r ? r.limitedMs : 0;
+  const t = await tavilyCheck(kind, title, state, ctx);
+  if (t) return t;
   const g = await geminiSearch(prompt);
   if (g) return toVerdict(g);
   if (waitMs) return { disposition: "unsure", confidence: 0, reason: "free AI search is at its per-minute limit", retryAfterMs: waitMs };

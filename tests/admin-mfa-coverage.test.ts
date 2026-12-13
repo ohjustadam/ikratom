@@ -37,7 +37,7 @@ const READ_ONLY: Record<string, string[]> = {
     "testAiProvider",
     "testPushToSelf",
   ],
-  "src/modules/admin/local-rep-inline-actions.ts": ["previewSuggestions"],
+  "src/modules/admin/local-rep-inline-actions.ts": ["previewSuggestions", "previewFromPage"],
   "src/modules/admin/lounge-actions.ts": [
     "listRecentChatMessages",
     "listMutedChatUsers",
