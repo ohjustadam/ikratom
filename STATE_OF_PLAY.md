@@ -294,6 +294,12 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
     give members a model of their own with `GROQ_MODEL_MEMBER`. Otherwise the
     job spends the members' allowance too. Mistral, Cloudflare and OpenRouter
     meter per key, not per model, so the jobs drain those for everyone.
+    **2026-12-12 the admin side drained it too:** the queue checks tried
+    gpt-oss-20b first and the local-rep reader ran on route `general` (Ollama,
+    then the same 20b), using 199,941 of its 200,000 tokens in a day, so every
+    queue screen said "Free AI busy". Site admin work now goes through
+    `src/lib/ai/public-lane.ts` (#1279; see docs/AI_PROVIDERS.md), and a test
+    pins the queue checks to 120b, Tavily and Groq-only judging.
     Two more follow from the same limit. The website's own Groq calls (letter
     and campaign screening, chat moderation, in `src/lib/ai/providers/groq.ts`)
     run on the members' model too, and a model that answers 429 falls back to
