@@ -6,6 +6,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getAdminContext } from "@/modules/admin/actions";
 import { requireMfaForMutation } from "@/modules/admin/mfa";
+import { closeAsDuplicate, isAlertPlace, isDuplicatePublished } from "./intel-duplicate";
 import { recordAdminAction } from "@/lib/audit";
 
 /**
@@ -259,6 +260,8 @@ export async function approveIntelTip(input: {
   editedTitle?: string;
   editedBody?: string;
   note?: string;
+  /** A corrected place: a state code or FED (the feeds tag a DC story "WA"). */
+  locality?: string;
   /**
    * Publish to /pulse but suppress the push-critical-alerts fan-out (set by the
    * bulk/auto resolver so clearing the intel backlog doesn't spam). Marks the
@@ -266,7 +269,7 @@ export async function approveIntelTip(input: {
    * skips it. A deliberate single approve leaves this unset so it still pushes.
    */
   suppressPush?: boolean;
-}) {
+}): Promise<{ error: string } | { ok: true; closedAsDuplicate?: false } | { ok: true; closedAsDuplicate: true; message: string }> {
   const ctx = await getAdminContext();
   if (!ctx.ok) return { error: "Admin only." };
   const mfaErr = requireMfaForMutation(ctx);
@@ -297,6 +300,9 @@ export async function approveIntelTip(input: {
   if (input.editedBody) {
     update.body = input.editedBody.trim().slice(0, 4_000);
   }
+  if (input.locality && isAlertPlace(input.locality)) {
+    update.locality = input.locality;
+  }
 
   // Idempotency + race guard (mirrors the campaign review path): only flip a
   // row still pending. affected=0 means another admin/auto-pass already handled
@@ -309,6 +315,14 @@ export async function approveIntelTip(input: {
     .eq("id", input.alertId)
     .eq("moderation_status", "pending")
     .select("id");
+  // The same story is already published (one approved row per duplicate key,
+  // ux_policy_alerts_dedupe_approved). Approving it again can never succeed, so
+  // close this copy as the duplicate it is instead of showing a database error.
+  if (error && isDuplicatePublished(error)) {
+    const closed = await closeAsDuplicate(supabase, input.alertId, ctx.userId);
+    revalidatePath("/admin/intel-queue");
+    return closed;
+  }
   if (error) return { error: error.message };
   if (!affected?.length) return { error: "This alert isn't pending review — it was already approved or rejected." };
 
