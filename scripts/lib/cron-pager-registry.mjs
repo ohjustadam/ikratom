@@ -52,6 +52,9 @@ export const REGISTRY = [
   // verify_bill_status_ai RETIRED 2026-06-11 (de-Gemini/free-tier policy).
   ...["auto_resolve_sync_discrepancies","sync_legislator_donors",
       "sync_bill_sponsors","sync_bills_legiscan_all","sync_lda_kratom",
+      // NJ straight from the legislature (PJ round 6): bill moves the same day
+      // and committee agendas ahead of the vote. Silent = CJ's Law moves unannounced again.
+      "sync_nj_bill_history",
       "usaspending","regulations.gov","courtlistener",
       "senate_stock_watcher","house_stock_watcher",
       "generate_state_briefing",

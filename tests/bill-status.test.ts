@@ -20,6 +20,7 @@ import {
   statusFromLegiscanStatus,
   LEGISCAN_STATUS_MAP,
   TERMINAL_RANK,
+  promoteStatus,
 } from "../scripts/lib/bill-status.mjs";
 import {
   billDisplayStatus,
@@ -158,6 +159,33 @@ describe("deriveStatusFromAction (full ladder)", () => {
   });
   it("prefers terminal over non-terminal", () => {
     expect(deriveStatusFromAction("Passed both houses; Approved by Governor")).toBe("enacted");
+  });
+});
+
+describe("New Jersey enactment (PJ round 6)", () => {
+  it("reads \"Approved P.L.2026, c.12\" as enacted", () => {
+    expect(terminalStatusFromAction("Approved P.L.2026, c.12")).toBe("enacted");
+    expect(terminalStatusFromAction("Approved P.L. 2025, c. 301")).toBe("enacted");
+    expect(terminalStatusFromAction("Approved for Second Reading")).toBeNull();
+  });
+});
+
+describe("promoteStatus: a sync only moves a bill forward", () => {
+  it("promotes along the ladder", () => {
+    expect(promoteStatus("introduced", "committee")).toBe("committee");
+    expect(promoteStatus("committee", "passed_chamber")).toBe("passed_chamber");
+    expect(promoteStatus(null, "introduced")).toBe("introduced");
+  });
+  it("never steps back, and a same-stage word doesn't flip it", () => {
+    expect(promoteStatus("committee", "introduced")).toBe("committee");
+    expect(promoteStatus("passed_chamber", "in_committee")).toBe("passed_chamber");
+    expect(promoteStatus("committee", "in_committee")).toBe("committee");
+  });
+  it("terminal wins, and a terminal bill stays put on a quiet sync", () => {
+    expect(promoteStatus("passed_chamber", "enacted")).toBe("enacted");
+    expect(promoteStatus("enacted", "introduced")).toBe("enacted");
+    expect(promoteStatus("dead", "committee")).toBe("dead");
+    expect(promoteStatus("committee", null)).toBe("committee");
   });
 });
 
