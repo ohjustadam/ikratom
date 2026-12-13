@@ -35,8 +35,22 @@ async function loadWins() {
   };
 }
 
-export const getRecentWins = unstable_cache(
+const cachedWins = unstable_cache(
   async (): Promise<Win[]> => (await publicSnapshot("recent-wins", "v1", "all", 3600, loadWins)) ?? [],
   ["recent-wins-v1"],
   { revalidate: 900, tags: ["recent-wins"] },
 );
+
+/**
+ * A strip must never take its page down: with Supabase unreachable and no
+ * snapshot to fall back on (a CI build, an outage on a cold cache), show no
+ * wins. The catch sits OUTSIDE the cache so the empty result is not stored.
+ */
+export async function getRecentWins(): Promise<Win[]> {
+  try {
+    return await cachedWins();
+  } catch (e) {
+    console.warn("[recent-wins] unavailable:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
