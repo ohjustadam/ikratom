@@ -93,7 +93,11 @@ describe("prompts", () => {
   });
 
   it("the in-site checker refuses an ungrounded verdict", () => {
-    expect(factcheck).toMatch(/if \(provider !== "gemini"\)/);
+    // Groq is asked to search and may not answer without it…
+    expect(factcheck).toMatch(/tools: \[\{ type: "browser_search" \}\], tool_choice: "required"/);
+    // …and a Gemini answer only counts when Gemini (with Google Search) gave it.
+    expect(factcheck).toMatch(/return provider === "gemini" \? text : null/);
+    expect(factcheck).not.toMatch(/needsGrounding/);
   });
 
   it("the nightly script uses the shared gate, the item's source, and per-kind prompts", () => {
@@ -120,7 +124,8 @@ describe("one-click auto-resolve policy", () => {
     [item("approve", "medium", "ai"), "approve"],
     [item("approve", "low", "ai"), "keep"],
     [item("keep", "low", "ai"), "keep"],
-    [item("keep", "low", "cap"), "keep"],
+    [item("reject", "high", "published"), "reject"],
+    [item("reject", "medium", "published"), "reject"],
   ])("%o -> %s", (p, want) => {
     expect(autoDecision(p)).toBe(want);
   });

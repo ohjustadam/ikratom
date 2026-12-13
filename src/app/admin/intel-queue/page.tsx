@@ -191,6 +191,8 @@ export default async function IntelQueuePage() {
                   alertId={t.id}
                   initialSeverity={t.severity as "watch" | "alert" | "critical"}
                   initialActionRequired={t.action_required}
+                  initialKind={t.kind}
+                  initialLocality={t.locality}
                 />
               </div>
             </li>
