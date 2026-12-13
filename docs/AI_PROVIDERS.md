@@ -12,6 +12,10 @@ GitHub → repository secrets, or in your local `.env.local`. Nowhere else.
 - **Retired, skipped by both routers:** Cerebras, Mistral and GitHub Models (`scripts/lib/ai-retired.mjs`). Cerebras and Mistral moved to paid; GitHub Models shut down. Name one in `AI_PROVIDER_ORDER` if its free tier comes back.
 - **Needs the owner:** SambaNova rejects its key (401), so make a new free key or delete the secret. Ollama answers only while it runs on the owner's PC.
 - **Throttled:** OpenRouter's free models stop at 50 requests a day without credits, and we don't buy credits.
+- **2026-12-13:** Gemini answers 402 "prepayment credits depleted" again (since 12-12), so grounded checks fall through to Groq's `browser_search` and Tavily. SambaNova still 401.
+- **Tavily** (`TAVILY_API_KEY`, set on Netlify and in `.env.local`): free web search, 1,000 searches a month, about 1 s. Wired in `webSearch()` (`src/lib/ai/public-lane.ts`) and used by the queue checks.
+
+**Which lane site code uses (2026-12-13, #1279).** The site's route `general` is Ollama, then the members' Groq model, so admin and background work on the site never goes through it. Use `src/lib/ai/public-lane.ts`: `groqJson` (Groq only: gpt-oss-120b, then its spare model) for anything that may hold a member's words, and `publicJson` (the whole free pool) only for a public web page with no member text. `tests/member-data-ai.test.ts` names the files allowed to call `publicJson`.
 
 ---
 
