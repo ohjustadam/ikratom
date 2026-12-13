@@ -407,6 +407,28 @@ derived 7-OH status said "banned" because of it.
 - **Still to check:** 20 inactive rows whose label doesn't fit their last action
   (FL, IN, KS, LA, ME, MI, MN, MS and GA HB 181, which may just be an effective
   date). Several read "enacted". Also merge the four twin pairs.
+- **Twin rows, one bill in one session (PJ round 6, 2026-12-11).** LegiScan
+  labels a session by its own id ("2250" is NJ 2026-27) and the OpenStates
+  sweep by assembly or years ("222", "2025-2026"). The bills key includes
+  `session_id`, so one bill under both labels became two rows (279 pairs), and
+  members saw whichever stalled: NJ "CJ's Law" S 2271 left committee on Dec 10
+  while its twin read "in committee". `scripts/lib/bill-twins.mjs` decides
+  twins (same state, number and `matchSession` session). The safe merge needs
+  one LegiScan row, one OpenStates row, the same title, and no disagreement
+  about a final outcome. `scripts/merge-bill-twins.mjs [--apply]` backs both
+  rows and everything pointing at them up to JSON, then calls
+  `merge_bill_twin(keep, drop)` (migration 0350), one transaction per pair.
+  Campaigns, news and alerts follow the bill. Actions, sponsors and roll calls
+  move only where the kept row lacks them, because the two sources word them
+  differently and moving both would double every step and vote. The sweep
+  now lends newer progress to the existing row instead of inserting a twin.
+  `check-data-invariants.mjs` counts the pairs left (`bill_twin_pairs`); the
+  held ones (different titles, both rows from LegiScan, a final status in
+  dispute) need a person.
+- **LegiScan code 1 is not "introduced" (2026-12-11).** The code stays 1 until a
+  bill passes a chamber, so S 2271 read "introduced" after clearing one
+  committee and going to the next. While the code says 1, an action that
+  `deriveStatusFromAction` reads as committee makes the status "committee".
 
 ---
 

@@ -15,9 +15,9 @@
 
 import { matchSession } from "./review-dates.mjs";
 import { normBillNumber } from "./bill-session.mjs";
+import { isTerminalStatus } from "./bill-status.mjs";
 
 const FINAL = new Set(["enacted", "vetoed"]);
-const TERMINAL = new Set(["enacted", "vetoed", "dead"]);
 
 const titleKey = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 60);
 
@@ -69,7 +69,7 @@ export function planTwinMerge(group) {
   const drop = rows.find((r) => r !== keep);
   if (titleKey(keep.title) !== titleKey(drop.title)) return { hold: "titles differ" };
   const statuses = new Set(rows.map((r) => r.status));
-  if (statuses.size > 1 && rows.some((r) => TERMINAL.has(r.status))) return { hold: `final status disagrees (${[...statuses].join(" vs ")})` };
+  if (statuses.size > 1 && rows.some((r) => isTerminalStatus(r.status))) return { hold: `final status disagrees (${[...statuses].join(" vs ")})` };
   return { keep, drop };
 }
 
@@ -92,10 +92,12 @@ export function existingTwin(row, existing, sessions) {
  * only (last action, status, committee), and only when it acted later. A final
  * outcome is never replaced by a non-final one, and nothing else on the row
  * (title, relevance, links, AI work) is touched.
+ * @returns {Record<string, unknown> | null}
  */
 export function progressPatch(existing, row) {
   const newer = row.last_action_at && (!existing.last_action_at || String(row.last_action_at) > String(existing.last_action_at).slice(0, 10));
   if (!newer) return null;
+  /** @type {Record<string, unknown>} */
   const patch = { last_action: row.last_action, last_action_at: row.last_action_at, last_synced_at: row.last_synced_at };
   if (row.status && !(FINAL.has(existing.status) && !FINAL.has(row.status))) patch.status = row.status;
   if (row.current_committee_name) {

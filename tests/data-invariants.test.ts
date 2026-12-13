@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm,
+  INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, districtEmailMismatches, districtInboxNumber,
+  leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm,
 } from "../scripts/lib/data-invariants.mjs";
 
 describe("data invariants: bill status vs last action", () => {
@@ -78,7 +79,35 @@ describe("data invariants: paging only on a rise", () => {
   });
   it("describes every counter it pages about", () => {
     expect(Object.keys(INVARIANTS).sort()).toEqual([
-      "alert_bill_wrong_state", "bill_dead_but_enacted", "bill_enacted_but_failed", "campaign_past_end", "leaf_derived_banned_vs_admin", "vote_before_term",
+      "alert_bill_wrong_state", "bill_dead_but_enacted", "bill_enacted_but_failed", "bill_twin_pairs", "campaign_past_end", "leaf_derived_banned_vs_admin",
+      "legislator_email_wrong_district", "vote_before_term",
     ]);
+  });
+});
+
+describe("data invariants: a seat inbox that names another district", () => {
+  it("flags VA Sen. Rouse's old District 7 inbox on his District 22 seat (PJ's letter bounced)", () => {
+    const flagged = districtEmailMismatches([
+      { email: "district07@senate.virginia.gov", district: "22" },
+      { email: "senatorrouse@senate.virginia.gov", district: "22" },
+      { email: "rep42@ohiohouse.gov", district: "42" },
+      { email: "hse81@legis.la.gov", district: "81" },
+      { email: "h76@iga.in.gov", district: "76" },
+      { email: "sd12@ohiosenate.gov", district: "At-Large" },
+    ]);
+    expect(flagged.map((r) => r.email)).toEqual(["district07@senate.virginia.gov"]);
+  });
+
+  it("reads only official seat inboxes, never a person's own address", () => {
+    expect(districtInboxNumber("district07@senate.virginia.gov")).toBe(7);
+    expect(districtInboxNumber("sd12@ohiosenate.gov")).toBe(12);
+    expect(districtInboxNumber("jas2nm@gmail.com")).toBeNull();
+    expect(districtInboxNumber("rep42@gmail.com")).toBeNull();
+    expect(districtInboxNumber("kmorris1@leg.state.vt.us")).toBeNull();
+  });
+
+  it("has a description for every counter the runner reports", () => {
+    expect(INVARIANTS.legislator_email_wrong_district).toBeTruthy();
+    expect(INVARIANTS.bill_twin_pairs).toBeTruthy();
   });
 });

@@ -15,9 +15,11 @@
 --     same action and the same sponsor differently, so moving both copies would
 --     show every step and every vote twice. A roll call held by both keeps the
 --     copy with more member votes;
---   * progress (last action, status, committee) comes from whichever row acted
---     last, but a final outcome (enacted, vetoed) is never replaced by a
---     non-final one;
+--   * progress (last action, status, committee) and whether the bill is live
+--     come from whichever row acted last, but a final outcome (enacted, vetoed)
+--     is never replaced by a non-final one. The sweep marks every row it
+--     touches active, so "either row is active" would wake bills the nightly
+--     review retired;
 --   * empty fields on the kept row are filled from the dropped one;
 --   * the dropped row is deleted; its remaining facts were duplicates and go
 --     with it (ON DELETE CASCADE).
@@ -44,6 +46,7 @@ declare
   keep_latest date;
   final_k boolean;
   final_d boolean;
+  live boolean;
 begin
   if p_keep is null or p_drop is null or p_keep = p_drop then
     raise exception 'merge_bill_twin: need two different bill ids';
@@ -130,11 +133,13 @@ begin
 
   -- The bill itself: progress from whichever row acted last, a final outcome
   -- never undone, empty fields filled.
+  live := k.active;
   final_k := k.status in ('enacted', 'vetoed');
   final_d := d.status in ('enacted', 'vetoed');
   if coalesce(d.last_action_at, '-infinity'::date) > coalesce(k.last_action_at, '-infinity'::date) then
     k.last_action := d.last_action;
     k.last_action_at := d.last_action_at;
+    live := d.active;
     if not (final_k and not final_d) then k.status := coalesce(d.status, k.status); end if;
     if d.current_committee_name is not null then
       k.current_committee_name := d.current_committee_name;
@@ -154,7 +159,7 @@ begin
   delete from public.bills where id = p_drop;
 
   update public.bills set
-    active = k.active or d.active,
+    active = live,
     status = k.status,
     last_action = k.last_action,
     last_action_at = k.last_action_at,

@@ -93,7 +93,7 @@ for (const m of merges) {
     const { data, error } = await sb.rpc("merge_bill_twin", { p_keep: m.keep.id, p_drop: m.drop.id });
     if (error) throw new Error(error.message);
     merged++;
-    const moved = Object.entries(data ?? {}).filter(([k, v]) => typeof v === "number" && v > 0).map(([k, v]) => `${k} ${v}`).join(", ");
+    const moved = Object.entries(data ?? {}).filter(([, v]) => typeof v === "number" && v > 0).map(([k, v]) => `${k} ${v}`).join(", ");
     console.log(`  ✓ ${m.key}${moved ? ` — moved ${moved}` : ""}`);
   } catch (e) {
     failed++;
