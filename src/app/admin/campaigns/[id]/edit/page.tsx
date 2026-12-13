@@ -3,6 +3,7 @@ import { getCreatorContext } from "@/modules/admin/actions";
 import { canEditCampaign } from "@/modules/admin/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { CampaignForm } from "@/modules/admin/components/CampaignForm";
+import { campaignLifetimeNote, endDateInputValue } from "@/modules/admin/campaign-lifetime";
 import { NewRoundButton } from "@/modules/admin/components/NewRoundButton";
 import { listWavesForCampaign } from "@/modules/waves/actions-admin";
 
@@ -22,7 +23,7 @@ export default async function EditCampaignPage({
   const { data: campaignRaw } = await supabase
     .from("campaigns")
     .select(
-      "id, title, slug, blurb, body_md, state, target_roles, subject_template, body_template, active, is_standing, briefing, briefing_generated_at, created_by, round_started_at"
+      "id, title, slug, blurb, body_md, state, target_roles, subject_template, body_template, active, is_standing, briefing, briefing_generated_at, created_by, round_started_at, auto_generated, created_at, ends_at, bills:bill_id(scope, title)"
     )
     .eq("id", id)
     .single();
@@ -32,6 +33,11 @@ export default async function EditCampaignPage({
   if (!canEditCampaign(ctx.permissions, ctx.userId, (campaignRaw as { created_by?: string | null }).created_by)) redirect("/admin/campaigns");
   // Supabase generated types lag the migration that added briefing columns.
   // Just pull off the briefing fields and pass the rest through unchanged.
+  const lifeRaw = campaignRaw as unknown as {
+    is_standing: boolean | null; auto_generated: boolean | null; created_at: string | null; ends_at: string | null;
+    bills: { scope: string | null; title: string | null } | { scope: string | null; title: string | null }[] | null;
+  };
+  const life = { ...lifeRaw, bill: Array.isArray(lifeRaw.bills) ? lifeRaw.bills[0] ?? null : lifeRaw.bills };
   const campaign = campaignRaw as typeof campaignRaw & {
     briefing: string | null;
     briefing_generated_at: string | null;
@@ -87,7 +93,7 @@ export default async function EditCampaignPage({
         roundStartedAt={(campaign as { round_started_at?: string | null }).round_started_at ?? null}
       />
 
-      <CampaignForm initial={campaign} />
+      <CampaignForm initial={{ ...campaign, end_date: endDateInputValue(life.ends_at), lifetime_note: campaignLifetimeNote(life) }} />
     </div>
   );
 }
