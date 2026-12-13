@@ -3,10 +3,12 @@
  * Rotating-campaign expiry janitor (owner timeout model, 2026-06-22).
  *
  * STANDING campaigns (is_standing=true — the per-state evergreens) NEVER expire.
- * ROTATING auto-generated campaigns ride a timer: a 90-day shelf life, but they
- * only retire once they are ALSO 60-day-quiet (no action in 60d). Zero actions
- * alone is NOT a death signal — a state may have no users yet — so the quiet
- * gate protects a still-relevant campaign from being auto-retired.
+ * ROTATING auto-generated campaigns ride a timer (rule: rotatingEndDecision in
+ * scripts/lib/dated-expiry.mjs, owner 2026-12-12): they close at their end
+ * date, 90 days after they start; letters in the last 30 days move it out 30
+ * days at a time, to at most 180 days. Until 2026-12-12 any letter in 60 days
+ * kept one open with no limit, so a PA campaign about an August story was
+ * still running in December on a trickle of sends.
  *
  * Scope: rotating campaigns NOT tied to a legislature's bill — pure news/
  * solidarity orphans, plus those linked to a local-ordinance row or a news stub
@@ -20,9 +22,11 @@
  *      visible timeout date). Not on a real bill's campaign: it lives as long
  *      as its bill. 1b UNSTAMP clears that stamp where an older run put it
  *      (NJ A 1203 and MI HB 4969 read "ended" in August with the bills alive).
- *   2. RETIRE — deactivate rotating campaigns (not on a real bill) that are
- *      >90d old AND have had 0 actions in the last 60d. Sets active=false +
- *      review_reason. Never touches is_standing or manual campaigns.
+ *   2. END DATE — for rotating campaigns (not on a real bill) whose janitor-set
+ *      end date is here: extend it one step if letters went out in the last
+ *      30 days and it is under 180 days old, otherwise retire it. An end date
+ *      a person set is left alone (Pass 5 closes it when it passes). Never
+ *      touches is_standing or manual campaigns.
  *   3. RECONCILE — deactivate orphans whose source alerts (policy_alerts.
  *      campaign_id) were ALL rejected by moderation (justification gone),
  *      regardless of age. Engagement guard: keep any that ever had an action.
@@ -42,24 +46,21 @@
  *
  *   node --env-file=.env.local scripts/expire-rotating-campaigns.mjs           # dry-run
  *   node --env-file=.env.local scripts/expire-rotating-campaigns.mjs --apply
- *   node --env-file=.env.local scripts/expire-rotating-campaigns.mjs --apply --shelf-days 90 --quiet-days 60
  */
 import { createClient } from "@supabase/supabase-js";
-import { campaignEventOver, isRealBill, isShelfStamp } from "./lib/dated-expiry.mjs";
+import {
+  campaignEventOver, isRealBill, isShelfStamp, rotatingEndDecision, SHELF_DAYS, MAX_LIFE_DAYS, RECENT_SEND_DAYS,
+} from "./lib/dated-expiry.mjs";
 
 const args = process.argv.slice(2);
 const APPLY = args.includes("--apply");
-const arg = (f, d) => { const i = args.indexOf(f); return i >= 0 ? parseInt(args[i + 1], 10) || d : d; };
-const SHELF_DAYS = arg("--shelf-days", 90);
-const QUIET_DAYS = arg("--quiet-days", 60);
 
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const t0 = Date.now();
 const now = Date.now();
-const shelfCut = new Date(now - SHELF_DAYS * 86_400_000).toISOString();
-const quietCut = new Date(now - QUIET_DAYS * 86_400_000).toISOString();
+const recentCut = new Date(now - RECENT_SEND_DAYS * 86_400_000).toISOString();
 
-console.log(`${APPLY ? "🔧 APPLY" : "🔍 DRY-RUN"} — rotating-campaign expiry (shelf ${SHELF_DAYS}d, quiet ${QUIET_DAYS}d)\n`);
+console.log(`${APPLY ? "🔧 APPLY" : "🔍 DRY-RUN"} — rotating-campaign expiry (end date ${SHELF_DAYS}d, letters extend to ${MAX_LIFE_DAYS}d)\n`);
 
 const BILL = "bills:bill_id(scope, title)";
 
@@ -97,38 +98,45 @@ if (APPLY) {
   console.log(`  → cleared ${unstamped}`);
 }
 
-// ── Pass 2: retire orphan rotating campaigns that are old AND quiet ──
-const { data: oldRows } = await sb.from("campaigns")
-  .select(`id, slug, state, title, created_at, ${BILL}`)
+// ── Pass 2: end date — extend a busy campaign, retire one whose time is up ──
+const { data: dueRows } = await sb.from("campaigns")
+  .select(`id, slug, state, title, created_at, ends_at, ${BILL}`)
   .eq("active", true).eq("auto_generated", true).eq("is_standing", false)
-  .lt("created_at", shelfCut);
-const candidates = (oldRows ?? []).filter((c) => !isRealBill(c.bills));
-console.log(`\nPass 2 — retire old+quiet rotating campaigns: ${candidates.length} not on a real bill, older than ${SHELF_DAYS}d`);
-
-// which of them had ANY action in the quiet window. One capped read per
-// campaign: a chunked row read stops at PostgREST's 1000 rows, and a busy
-// campaign cut off there would look quiet and be retired. A failed read keeps it.
-const recentlyActive = new Set();
-for (const c of candidates) {
-  const { data, error } = await sb.from("campaign_actions").select("campaign_id").eq("campaign_id", c.id).gte("sent_at", quietCut).limit(1);
-  if (error || (data?.length ?? 0) > 0) recentlyActive.add(c.id);
+  .not("ends_at", "is", null).lte("ends_at", new Date(now + 3 * 86_400_000).toISOString());
+const due = (dueRows ?? []).filter((c) => !isRealBill(c.bills) && isShelfStamp(c.created_at, c.ends_at));
+console.log(`\nPass 2 — end date due: ${due.length} rotating campaigns at or near their end date`);
+// One capped read per campaign: a chunked row read stops at PostgREST's 1000
+// rows. A failed read counts as recent letters, which can only extend, never retire.
+const plan = [];
+for (const c of due) {
+  const { data, error } = await sb.from("campaign_actions").select("campaign_id").eq("campaign_id", c.id).gte("sent_at", recentCut).limit(1);
+  const sentRecently = !!error || (data?.length ?? 0) > 0;
+  plan.push({ c, d: rotatingEndDecision({ createdAt: c.created_at, endsAt: c.ends_at, sentRecently, now }) });
 }
-const toRetire = (candidates ?? []).filter((c) => !recentlyActive.has(c.id));
-console.log(`  ${recentlyActive.size} still active in last ${QUIET_DAYS}d (kept) · ${toRetire.length} old+quiet → retire`);
-for (const c of toRetire.slice(0, 12)) console.log(`     [${c.state ?? "--"}] ${(c.created_at || "").slice(0, 10)} ${(c.title || "").slice(0, 60)}`);
-if (toRetire.length > 12) console.log(`     … and ${toRetire.length - 12} more`);
+const toExtend = plan.filter((p) => p.d.action === "extend");
+const toRetire = plan.filter((p) => p.d.action === "retire");
+console.log(`  ${toExtend.length} extend (letters in the last ${RECENT_SEND_DAYS}d) · ${toRetire.length} retire`);
+for (const { c, d } of [...toExtend, ...toRetire].slice(0, 20)) {
+  const what = d.action === "extend" ? `extend to ${d.endsAt.slice(0, 10)}` : d.why === "max" ? `retire (${MAX_LIFE_DAYS} days)` : "retire (no letters)";
+  console.log(`     [${c.state ?? "--"}] ${(c.created_at || "").slice(0, 10)} ${(c.title || "").slice(0, 55)} → ${what}`);
+}
 
 let retired = 0;
-if (APPLY && toRetire.length) {
-  for (let i = 0; i < toRetire.length; i += 100) {
-    const chunk = toRetire.slice(i, i + 100).map((c) => c.id);
+let extended = 0;
+if (APPLY) {
+  for (const { c, d } of toExtend) {
+    const { data } = await sb.from("campaigns").update({ ends_at: d.endsAt }).eq("id", c.id).eq("ends_at", c.ends_at).eq("active", true).select("id");
+    extended += data?.length ?? 0;
+  }
+  for (const { c, d } of toRetire) {
+    const why = d.why === "max" ? `open ${MAX_LIFE_DAYS} days, the most a news campaign gets` : `no letters in ${RECENT_SEND_DAYS} days`;
     const { data, error } = await sb.from("campaigns")
-      .update({ active: false, review_reason: `auto-retired: rotating campaign >${SHELF_DAYS}d old + ${QUIET_DAYS}d quiet (expire-rotating-campaigns)`, reviewed_at: new Date().toISOString() })
-      .in("id", chunk).eq("active", true).eq("is_standing", false).select("id");
-    if (error) { console.error(`  chunk failed: ${error.message}`); continue; }
+      .update({ active: false, review_reason: `auto-retired: end date ${c.ends_at.slice(0, 10)} reached, ${why} (expire-rotating-campaigns)`, reviewed_at: new Date().toISOString() })
+      .eq("id", c.id).eq("active", true).eq("is_standing", false).select("id");
+    if (error) console.error(`  ${c.slug}: ${error.message}`);
     retired += data?.length ?? 0;
   }
-  console.log(`  → retired ${retired}`);
+  console.log(`  → extended ${extended} · retired ${retired}`);
 }
 
 // ── Pass 3: reconcile orphans whose source alerts were ALL rejected ──
@@ -235,7 +243,7 @@ if (APPLY) {
 if (APPLY) {
   try {
     await sb.from("scraper_runs").insert({ source: "expire_rotating_campaigns", started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(),
-      status: "success", rows_updated: retired + reconciled + endedOff + eventOff + unstamped, notes: `stamped=${needStamp.length} unstamped=${unstamped} retired=${retired} reconciled=${reconciled} ended=${endedOff} event_over=${eventOff} kept_active=${recentlyActive.size}` });
+      status: "success", rows_updated: retired + extended + reconciled + endedOff + eventOff + unstamped, notes: `stamped=${needStamp.length} unstamped=${unstamped} extended=${extended} retired=${retired} reconciled=${reconciled} ended=${endedOff} event_over=${eventOff}` });
   } catch { /* best-effort */ }
 } else {
   console.log(`\n(dry-run — re-run with --apply to commit.)`);
