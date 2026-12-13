@@ -14,6 +14,8 @@
  *   - active campaigns past their end date
  *   - alerts about another state's bill
  *   - states an admin marked legal/KCPA/protected whose derived leaf status says banned
+ *   - officials whose district-numbered inbox names another district (VA Sen. Rouse, 2026-12-11)
+ *   - bills stored twice in one session under two labels (NJ S 2271, 2026-12-11)
  *
  * Health check 2026-12-08: fixes had grown to 50-60% of merges, mostly data
  * accuracy. This makes the accuracy debt a number that is watched.
@@ -26,8 +28,9 @@ import { runWithLogging } from "./lib/scraper-run.mjs";
 import { alertOwner } from "./lib/owner-alert.mjs";
 import { TERMINAL_STATUSES } from "./lib/bill-status.mjs";
 import {
-  INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm,
+  INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, districtEmailMismatches, leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm,
 } from "./lib/data-invariants.mjs";
+import { findTwinGroups, sessionsByState } from "./lib/bill-twins.mjs";
 
 const SOURCE = "check_data_invariants";
 const DRY = process.argv.includes("--dry-run");
@@ -96,6 +99,18 @@ async function count() {
   if (e3) throw new Error(e3.message);
   const leafVsAdmin = leafDerivedBannedAgainstAdmin(states ?? []);
 
+  // Only addresses with a number before the @ can name a district.
+  const numbered = await fetchAll(() => sb.from("legislators")
+    .select("id, full_name, state, district, email").eq("active", true)
+    .filter("email", "imatch", "^[a-z._-]*[0-9]{1,3}@").order("id"));
+  const wrongInbox = districtEmailMismatches(numbered);
+
+  const stateBills = await fetchAll(() => sb.from("bills")
+    .select("id, state, bill_number, session_id, scope, last_action_at").in("scope", ["state", "federal"]).order("id"));
+  const sessions = await fetchAll(() => sb.from("legislative_sessions")
+    .select("id, state, legiscan_session_id, session_name, year_start, year_end, special").order("id"));
+  const twins = findTwinGroups(stateBills, sessionsByState(sessions));
+
   const counts = {
     bill_dead_but_enacted: deadButEnacted.length,
     bill_enacted_but_failed: enactedButFailed.length,
@@ -103,6 +118,8 @@ async function count() {
     campaign_past_end: pastEnd.length,
     alert_bill_wrong_state: wrongState.length,
     leaf_derived_banned_vs_admin: leafVsAdmin.length,
+    legislator_email_wrong_district: wrongInbox.length,
+    bill_twin_pairs: twins.length,
   };
   const bill = (b) => `${b.state} ${b.bill_number} (${b.status}: ${String(b.last_action ?? "").slice(0, 60)})`;
   const samples = {
@@ -112,6 +129,8 @@ async function count() {
     campaign_past_end: pastEnd.slice(0, 5).map((c) => `${c.slug} (ended ${String(c.ends_at).slice(0, 10)})`),
     alert_bill_wrong_state: wrongState.slice(0, 5).map((a) => `${a.locality} alert on ${a.bill_state} ${a.bill_number}: ${String(a.title ?? "").slice(0, 60)}`),
     leaf_derived_banned_vs_admin: leafVsAdmin.slice(0, 10).map((r) => `${r.state}: admin ${r.admin_leaf_status}, derived banned`),
+    legislator_email_wrong_district: wrongInbox.slice(0, 10).map((l) => `${l.full_name} ${l.state}-${l.district}: ${l.email}`),
+    bill_twin_pairs: twins.slice(0, 5).map((g) => `${g.rows[0].state} ${g.rows[0].bill_number}: session labels ${g.rows.map((r) => r.session_id).join(" / ")}`),
   };
   return { counts, samples };
 }

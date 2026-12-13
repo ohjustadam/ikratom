@@ -40,7 +40,7 @@
  *   node --env-file=.env.local scripts/sync-bills-via-legiscan.mjs --bill <uuid>
  */
 import { createClient } from "@supabase/supabase-js";
-import { isTerminalStatus, promoteStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { deriveStatusFromAction, isTerminalStatus, promoteStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
 import { hearingsFromLegiscanCalendar, recordHearings } from "./lib/bill-hearings.mjs";
 import { sessionMismatch } from "./lib/bill-session.mjs";
 import { billNumberKey } from "./lib/bill-number.mjs";
@@ -511,6 +511,16 @@ async function syncOne(bill) {
   let lsStatus = actionTerminal && !isTerminalStatus(lsCodeStatus)
     ? actionTerminal
     : lsCodeStatus;
+  // LegiScan's code stays 1 ("Introduced") until a bill passes a chamber, so a
+  // bill that cleared one committee and went to the next still read
+  // "introduced" (NJ S 2271, reported out of Senate Law and Public Safety on
+  // 2026-12-10, PJ round 6). While the code says introduced, the latest action
+  // says whether it is in committee. Code 1 still means it hasn't passed a
+  // chamber, so "amendment passed" wording never lifts it past committee.
+  if (lsStatus === "introduced") {
+    const latest = sortedHistory[sortedHistory.length - 1]?.action ?? bill.last_action;
+    if (latest && deriveStatusFromAction(latest) === "committee") lsStatus = "committee";
+  }
   // NEVER downgrade a terminal DB status on a quiet sync: if the DB already
   // says enacted/vetoed/dead and neither the action text nor the numeric code
   // asserts a terminal state, keep the DB value (mirror of the backfill's
