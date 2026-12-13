@@ -18,7 +18,7 @@ import type { PlanItem, ProposedAction } from "./queue-resolve-types";
 export function autoDecision(p: PlanItem): ProposedAction {
   if (p.action === "supersede") return "supersede";
   if (p.action === "reject") {
-    if (p.source === "duplicate" || p.source === "bill-status") return "reject";
+    if (p.source === "duplicate" || p.source === "published" || p.source === "bill-status") return "reject";
     return p.confidence === "high" ? "reject" : "keep";
   }
   if (p.action === "approve") return p.confidence === "low" ? "keep" : "approve";
