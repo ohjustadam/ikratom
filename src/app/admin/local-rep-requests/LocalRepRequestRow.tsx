@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
+import { CloseCurrentButton, PastePageForm } from "./PastePageForm";
 import { useRouter } from "next/navigation";
 import {
   previewSuggestions,
@@ -71,20 +72,25 @@ export function LocalRepRequestRow({
         state: request.state,
         locality: request.locality,
         level: request.level,
-      });
+      }).catch(() => ({ ok: false as const, error: "Connection error. Try again, or paste the officials page below.", info: false }));
       setLoading(false);
       if (!r.ok) {
         setError({ text: r.error, info: !!r.info });
         return;
       }
-      setData({ officials: r.officials, sources: r.sources });
-      // Pre-tick all non-rejected, non-dupe officials
-      const initial = new Set<string>();
-      for (const o of r.officials) {
-        if (o.tier !== "rejected" && !o.already_exists) initial.add(o.full_name);
-      }
-      setPicked(initial);
+      showFound(r.officials, r.sources);
     }
+  }
+
+  function showFound(officials: SuggestionWithTier[], sources: string[]) {
+    setError(null);
+    setData({ officials, sources });
+    // Pre-tick all non-rejected, non-dupe officials
+    const initial = new Set<string>();
+    for (const o of officials) {
+      if (o.tier !== "rejected" && !o.already_exists) initial.add(o.full_name);
+    }
+    setPicked(initial);
   }
 
   function togglePick(name: string) {
@@ -110,7 +116,7 @@ export function LocalRepRequestRow({
         level: request.level,
         officials: selected,
         sources: data.sources,
-      });
+      }).catch(() => ({ ok: false as const, error: "Connection error. Refresh to see whether it saved." }));
       if (r.ok) {
         setResult({ inserted: r.inserted, alreadyExisted: r.alreadyExisted });
         setTimeout(() => router.refresh(), 1200);
@@ -150,6 +156,7 @@ export function LocalRepRequestRow({
           >
             {open ? "▴ Hide" : data ? "▾ Show suggestions" : "🤖 AI suggest"}
           </button>
+          {request.auto_sources.includes("roster_refresh") && <CloseCurrentButton request={request} />}
           {rejectButton}
         </div>
       </div>
@@ -169,6 +176,7 @@ export function LocalRepRequestRow({
               {error.text}
             </p>
           )}
+          {!loading && !result && <PastePageForm request={request} onFound={showFound} />}
           {result && (
             <p className="rounded-md border border-emerald-700/50 bg-emerald-950/20 px-3 py-2 text-sm text-emerald-200">
               ✓ Inserted {result.inserted}{result.alreadyExisted > 0 ? `, skipped ${result.alreadyExisted} already-existing` : ""}. Refreshing list…
