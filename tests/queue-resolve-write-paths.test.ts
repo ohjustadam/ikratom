@@ -6,10 +6,13 @@
  * gates matter more than the AI: pinned here are
  *   - who may run it (the `moderate_intel_queue` grant; admins only for
  *     approvals and full-auto), behind 2FA, before any write;
- *   - the rate limits on the AI-backed paths (12/h preview, 6/h auto);
- *   - the plan: duplicates supersede, a dead or enacted linked bill rejects,
- *     a held-for-person draft is never touched, and the fact-check cap leaves
- *     the overflow for a person;
+ *   - the rate limits on the AI-backed paths (120 steps an hour each: a
+ *     resolve is a series of short steps, so no request outlives the host's
+ *     function timeout);
+ *   - the plan: duplicates supersede (into a running campaign when there is
+ *     one), an intel story already published rejects, a dead or enacted linked
+ *     bill rejects, a held-for-person draft is never touched, and what a step
+ *     could not check is reported as remaining, never dropped;
  *   - decisions are sanitized (uuid ids, known actions, at most 500);
  *   - what full-auto does with each kind of proposal, and that it audits.
  *
@@ -20,13 +23,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { world, resetWorld, signIn, signOut, seed, writes, rateCallsFor, audited, grantPermission } from "./helpers/write-path";
 
 const h = vi.hoisted(() => ({
-  verdicts: {} as Record<string, { disposition: "approve" | "reject" | "unsure"; reason: string; confidence: number }>,
+  verdicts: {} as Record<string, { disposition: "approve" | "reject" | "unsure"; reason: string; confidence: number; location?: string }>,
+  limited: new Set<string>(),
   factChecked: [] as string[],
   transitions: [] as Record<string, unknown>[],
   tips: [] as { fn: string; arg: Record<string, unknown> }[],
 }));
 vi.mock("@/lib/moderation/factcheck", () => ({
   factCheckItem: async (_k: string, title: string) => {
+    if (h.limited.has(title)) return { disposition: "unsure", reason: "limit", confidence: 0, retryAfterMs: 7000 };
     h.factChecked.push(title);
     return h.verdicts[title] ?? { disposition: "unsure", reason: "no verdict", confidence: 0.5 };
   },
@@ -56,6 +61,7 @@ const camp = (n: number, extra: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   resetWorld();
   h.verdicts = {};
+  h.limited.clear();
   h.factChecked.length = 0;
   h.transitions.length = 0;
   h.tips.length = 0;
@@ -103,21 +109,21 @@ describe("refused before any read of the queue or any write", () => {
 });
 
 describe("rate limits on the AI-backed paths", () => {
-  it("preview is 12 an hour per kind, and a refusal does no fact-check", async () => {
+  it("preview is 120 steps an hour per kind, and a refusal does no fact-check", async () => {
     world.rateAllow = false;
     expect(await analyzeCampaignQueue()).toEqual({ ok: false, error: "Rate limit reached — try again in a bit." });
     expect(await analyzeIntelQueue()).toEqual({ ok: false, error: "Rate limit reached — try again in a bit." });
     expect(rateCallsFor("queue-analyze:")).toEqual([
-      { key: `queue-analyze:camp:${ADMIN}`, max: 12, windowSeconds: 3600 },
-      { key: `queue-analyze:intel:${ADMIN}`, max: 12, windowSeconds: 3600 },
+      { key: `queue-analyze:camp:${ADMIN}`, max: 120, windowSeconds: 3600 },
+      { key: `queue-analyze:intel:${ADMIN}`, max: 120, windowSeconds: 3600 },
     ]);
     expect(h.factChecked).toEqual([]);
   });
 
-  it("full-auto is 6 an hour per kind, and a refusal writes nothing", async () => {
+  it("full-auto is 120 steps an hour per kind, and a refusal writes nothing", async () => {
     world.rateAllow = false;
     expect(await autoResolveQueue("campaigns")).toEqual({ ok: false, error: "Rate limit reached — try again in a bit." });
-    expect(rateCallsFor("queue-auto:")).toEqual([{ key: `queue-auto:campaigns:${ADMIN}`, max: 6, windowSeconds: 3600 }]);
+    expect(rateCallsFor("queue-auto:")).toEqual([{ key: `queue-auto:campaigns:${ADMIN}`, max: 120, windowSeconds: 3600 }]);
     expect(h.transitions).toEqual([]);
   });
 });
@@ -142,11 +148,35 @@ describe("the campaign plan", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("fact-checks at most 15 in a preview and leaves the overflow marked for the next pass", async () => {
+  it("fact-checks at most 15 in a step and reports the rest as remaining; the next step skips what it already has", async () => {
     seed("campaigns", Array.from({ length: 20 }, (_, i) => camp(i + 1, { title: `Distinct headline ${i} ${"x".repeat(i)}` })));
-    const out = await analyzeCampaignQueue() as { items: { source: string }[] };
+    const out = await analyzeCampaignQueue() as { items: { id: string }[]; remaining: number };
     expect(h.factChecked).toHaveLength(15);
-    expect(out.items.filter((i) => i.source === "cap")).toHaveLength(5);
+    expect(out.items).toHaveLength(15);
+    expect(out.remaining).toBe(5);
+    const next = await analyzeCampaignQueue(out.items.map((i) => i.id)) as { items: { id: string }[]; remaining: number };
+    expect(next.items).toHaveLength(5);
+    expect(next.remaining).toBe(0);
+    expect(new Set([...out.items, ...next.items].map((i) => i.id)).size).toBe(20);
+  });
+
+  it("a pending copy of a RUNNING campaign supersedes into it", async () => {
+    seed("campaigns", [
+      camp(1, { title: "Virginia moves to ban kratom sales", state: "VA" }),
+      { id: uid(900), title: "Virginia AG pushes kratom ban", state: "VA", active: true, auto_generated: true, is_standing: false, review_state: "auto_active" },
+    ]);
+    const out = await analyzeCampaignQueue() as { items: { id: string; action: string; supersededBy?: string }[] };
+    expect(out.items).toEqual([expect.objectContaining({ id: uid(101), action: "supersede", supersededBy: uid(900) })]);
+    expect(h.factChecked).toEqual([]);
+  });
+
+  it("stops at the free AI's minute limit and says how long to wait", async () => {
+    seed("campaigns", [camp(1, { title: "First" }), camp(2, { title: "Second" })]);
+    h.limited.add("First");
+    const out = await analyzeCampaignQueue() as { items: unknown[]; remaining: number; waitMs: number };
+    // Newest first: "Second" (Dec 3) is checked, "First" (Dec 2) hits the limit.
+    expect(out).toMatchObject({ remaining: 1, waitMs: 7000 });
+    expect(out.items).toHaveLength(1);
   });
 });
 
@@ -208,7 +238,9 @@ describe("autoResolveQueue", () => {
     h.verdicts["Duplicate headline"] = { disposition: "unsure", reason: "?", confidence: 0.5 };
     h.verdicts["Weak approve"] = { disposition: "approve", reason: "maybe", confidence: 0.2 };
     const out = await autoResolveQueue("campaigns");
-    expect(out).toEqual({ ok: true, approved: 1, rejected: 0, superseded: 1 });
+    expect(out).toMatchObject({ ok: true, approved: 1, rejected: 0, superseded: 1, remaining: 0 });
+    // What it left for a person comes back with the reason, so the page can skip it next step.
+    expect((out as { kept: { id: string }[] }).kept.map((k) => k.id).sort()).toEqual([uid(102), uid(104), uid(105)].sort());
     const approved = h.transitions.find((t) => t.action === "approve")!;
     expect(approved.ids).toEqual([uid(103)]);
     expect(h.transitions.find((t) => t.action === "supersede")!.ids).toEqual([uid(101)]);
@@ -223,15 +255,35 @@ describe("autoResolveQueue", () => {
     ]);
     h.verdicts["Weak reject"] = { disposition: "reject", reason: "meh", confidence: 0.5 };
     h.verdicts["Strong reject"] = { disposition: "reject", reason: "not about kratom", confidence: 0.95 };
-    expect(await autoResolveQueue("intel")).toEqual({ ok: true, approved: 0, rejected: 1, superseded: 0 });
+    expect(await autoResolveQueue("intel")).toMatchObject({ ok: true, approved: 0, rejected: 1, superseded: 0 });
     expect(h.tips).toEqual([{ fn: "reject", arg: { alertId: uid(202), note: "not about kratom" } }]);
   });
 
   it("with nothing confident to do, applies and audits nothing", async () => {
     seed("campaigns", [camp(1)]);
-    expect(await autoResolveQueue("campaigns")).toEqual({ ok: true, approved: 0, rejected: 0, superseded: 0 });
+    expect(await autoResolveQueue("campaigns")).toMatchObject({ ok: true, approved: 0, rejected: 0, superseded: 0, remaining: 0 });
     expect(h.transitions).toEqual([]);
     expect(world.audits).toEqual([]);
+  });
+});
+
+describe("intel: already published, and the wrong place", () => {
+  it("rejects a pending copy of a published story without a fact-check", async () => {
+    seed("policy_alerts", [
+      { id: uid(301), title: "VA push to ban kratom", locality: "VA", kind: "news_break", moderation_status: "pending", dedupe_key: "news:va", created_at: "2026-12-10T00:00:00.000Z" },
+      { id: uid(302), title: "VA push to ban kratom (earlier)", locality: "VA", kind: "news_break", moderation_status: "approved", dedupe_key: "news:va", created_at: "2026-12-01T00:00:00.000Z" },
+    ]);
+    expect(await autoResolveQueue("intel")).toMatchObject({ ok: true, rejected: 1 });
+    expect(h.tips).toEqual([{ fn: "reject", arg: { alertId: uid(301), note: 'Already published as "VA push to ban kratom (earlier)"' } }]);
+    expect(h.factChecked).toEqual([]);
+  });
+
+  it("publishes a real story under the place the fact-check found", async () => {
+    seed("policy_alerts", [{ id: uid(311), title: "DC hearing on kratom", locality: "WA", kind: "news_break", moderation_status: "pending", created_at: "2026-12-10T00:00:00.000Z" }]);
+    h.verdicts["DC hearing on kratom"] = { disposition: "approve", reason: "Senate hearing", confidence: 0.9, location: "FED" };
+    // the mock verdict carries location through factCheckItem's return
+    expect(await autoResolveQueue("intel")).toMatchObject({ ok: true, approved: 1 });
+    expect(h.tips[0]).toMatchObject({ fn: "approve", arg: { alertId: uid(311), locality: "FED", actionRequired: false, suppressPush: true } });
   });
 });
 

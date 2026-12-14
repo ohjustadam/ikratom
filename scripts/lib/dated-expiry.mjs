@@ -23,6 +23,24 @@ const DAY = 86_400_000;
 /** expire-rotating-campaigns Pass 1 stamps ends_at = created_at + this many days. */
 export const SHELF_DAYS = 90;
 
+/**
+ * How long a rotating (news) campaign stays open (owner, 2026-12-12: "some
+ * campaigns may need to stay open forever or much longer, some may not").
+ *   - "Keep open forever" (is_standing) and a campaign on a live bill: no timer.
+ *   - A dated event (a vote, a hearing): closes when the event is over.
+ *   - Everything else closes at its end date: 90 days after it started. Letters
+ *     sent in the last RECENT_SEND_DAYS move the date out EXTEND_DAYS at a time,
+ *     to at most MAX_LIFE_DAYS after the start.
+ *   - An end date a person sets on the edit form is the end: never moved, never capped.
+ * The janitor's dates sit on a fixed ladder (90, 120, 150, 180 days after the
+ * start), which is how it tells its own dates from a person's or an event's.
+ */
+export const EXTEND_DAYS = 30;
+export const MAX_LIFE_DAYS = 180;
+export const RECENT_SEND_DAYS = 30;
+/** Extend a little before the date passes, so a busy campaign never drops off the list between runs. */
+const EXTEND_AHEAD_DAYS = 3;
+
 /** An undated, bill-less alert stops asking for action after this many days. */
 export const UNDATED_ACTION_DAYS = 30;
 
@@ -46,13 +64,46 @@ export function eventDayOver(iso, now = Date.now()) {
   return ymd(now) > ymd(t);
 }
 
-/** The ends_at the janitor stamped (created + shelf), as opposed to a real event or author date. */
+/**
+ * An ends_at the janitor set (created + 90, 120, 150 or 180 days: the shelf
+ * stamp or one of its extensions), as opposed to a real event or author date.
+ */
 /** @param {string | null | undefined} createdAt @param {string | null | undefined} endsAt @param {number} [shelfDays] */
 export function isShelfStamp(createdAt, endsAt, shelfDays = SHELF_DAYS) {
   const c = Date.parse(createdAt ?? "");
   const e = Date.parse(endsAt ?? "");
   if (!Number.isFinite(c) || !Number.isFinite(e)) return false;
-  return Math.abs(e - (c + shelfDays * DAY)) < 60_000;
+  const top = shelfDays === SHELF_DAYS ? MAX_LIFE_DAYS : shelfDays;
+  for (let d = shelfDays; d <= top; d += EXTEND_DAYS) {
+    if (Math.abs(e - (c + d * DAY)) < 60_000) return true;
+  }
+  return false;
+}
+
+/**
+ * What the daily janitor does with a rotating campaign's end date.
+ *   extend: letters went out recently and it is under MAX_LIFE_DAYS: the next
+ *           step on the ladder. retire: the date passed (quiet, or at the cap).
+ *   keep:   not due yet, or the date is a person's or an event's (not ours).
+ */
+/**
+ * @param {{ createdAt?: string | null, endsAt?: string | null, sentRecently: boolean, now?: number }} a
+ * @returns {{ action: "keep" } | { action: "extend", endsAt: string } | { action: "retire", why: "quiet" | "max" }}
+ */
+export function rotatingEndDecision({ createdAt, endsAt, sentRecently, now = Date.now() }) {
+  const c = Date.parse(createdAt ?? "");
+  const e = Date.parse(endsAt ?? "");
+  if (!Number.isFinite(c) || !Number.isFinite(e) || !isShelfStamp(createdAt, endsAt)) return { action: "keep" };
+  const soon = now + EXTEND_AHEAD_DAYS * DAY;
+  if (e > soon) return { action: "keep" };
+  if (sentRecently) {
+    for (let d = SHELF_DAYS; d <= MAX_LIFE_DAYS; d += EXTEND_DAYS) {
+      const t = c + d * DAY;
+      if (t > soon) return { action: "extend", endsAt: new Date(t).toISOString() };
+    }
+  }
+  if (e > now) return { action: "keep" };
+  return { action: "retire", why: sentRecently ? "max" : "quiet" };
 }
 
 /**

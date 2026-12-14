@@ -19,6 +19,12 @@ const PUBLIC_LANES = [
   "link_classify",
 ];
 
+// The one module that may send a prompt to the whole free pool (publicJson),
+// and the files allowed to call it: each reads only a public web page, never
+// a member's text. Add a file ONLY on that condition.
+const PUBLIC_POOL_MODULE = "src/lib/ai/public-lane.ts";
+const PUBLIC_PAGE_READERS = ["src/lib/local-reps-from-page.ts"];
+
 // Server code that puts a member's own words or details in a prompt.
 const MEMBER_CALLERS = [
   "src/modules/compose/actions.ts",
@@ -67,8 +73,17 @@ describe("member details and the site's AI calls", () => {
       const code = read(file).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
       const calls = [...code.matchAll(/aiRouter\(\{([\s\S]*?)\}\)/g)].map((m) => m[1]);
       expect(calls.length, file).toBeGreaterThan(0);
-      for (const args of calls) expect(args, file).toContain('only: ["groq"]');
+      for (const args of calls) {
+        if (file === PUBLIC_POOL_MODULE && args.includes("only: PUBLIC_POOL")) continue;
+        expect(args, file).toContain('only: ["groq"]');
+      }
     }
+  });
+
+  it("only the listed public-page readers use the whole free pool", () => {
+    const users = sources.filter((f) => f !== PUBLIC_POOL_MODULE && /\bpublicJson\b/.test(read(f)));
+    expect(users.filter((f) => !PUBLIC_PAGE_READERS.includes(f))).toEqual([]);
+    for (const f of users) expect(MEMBER_CALLERS).not.toContain(f);
   });
 });
 
