@@ -18,7 +18,7 @@
  * Harness: tests/helpers/write-path.ts. No network, no database.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { world, resetWorld, signIn, seed, rows, writes, wrote, audited, rateCallsFor, form, USER_ID } from "./helpers/write-path";
+import { world, resetWorld, signIn, seed, rows, writes, wrote, audited, rateCallsFor, USER_ID } from "./helpers/write-path";
 
 vi.mock("@/lib/url-safety", () => ({ safeFetch: async () => ({ ok: false, error: "blocked" }) }));
 vi.mock("@/lib/research-enrich-ai", () => ({ enrichAbstractFromUrl: async () => ({ ok: false }) }));
@@ -36,7 +36,7 @@ describe("releaseHeldMessage posts a held message once", () => {
   it("two submits at the same moment post one message", async () => {
     signIn({ id: uid(1), role: "admin", mfa: "verified" });
     seed("chat_moderation_queue", [{ id: uid(40), user_id: uid(2), room: "lounge", body: "held", status: "pending" }]);
-    await Promise.all([releaseHeldMessage(form({ id: uid(40) })), releaseHeldMessage(form({ id: uid(40) }))]);
+    await Promise.all([releaseHeldMessage(uid(40)), releaseHeldMessage(uid(40))]);
     expect(wrote("chat_messages", "insert")).toHaveLength(1);
     expect(audited("mod.chat_release")).toHaveLength(1);
   });
@@ -46,7 +46,7 @@ describe("releaseHeldMessage posts a held message once", () => {
     seed("chat_moderation_queue", [{ id: uid(40), user_id: uid(2), room: "lounge", body: "held", status: "pending" }]);
     world.db.failOn["chat_messages.insert"] = "boom";
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await releaseHeldMessage(form({ id: uid(40) }));
+    await releaseHeldMessage(uid(40));
     expect(rows("chat_moderation_queue")[0]).toMatchObject({ status: "pending", reviewed_by: null });
     expect(world.audits).toEqual([]);
   });

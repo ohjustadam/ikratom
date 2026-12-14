@@ -1,8 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { wasMfaRequired } from "@/lib/mfa-error";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getAdminContext } from "./actions";
@@ -341,16 +339,17 @@ export async function listHeldChatMessages(): Promise<
   };
 }
 
+type HeldResult = { ok: true } | { error: string };
+
 /** Approve a held message: post it as the original author, mark released.
- *  Form action → returns void; the page is already admin-gated. */
-export async function releaseHeldMessage(formData: FormData): Promise<void> {
+ *  Returns its result (not a form action) so a 2FA refusal reaches the
+ *  browser and the code pop-up opens in place. */
+export async function releaseHeldMessage(id: string): Promise<HeldResult> {
   const ctx = await getAdminContext({ require: "moderate_lounge" });
-  if (!ctx.ok) return;
-  // A form action has no error channel, so send the admin where the gate points.
+  if (!ctx.ok) return { error: "Admins only." };
   const mfaErr = requireMfaForMutation(ctx);
-  if (mfaErr) redirect(wasMfaRequired(mfaErr) ? "/login/mfa?redirect=/admin/lounge" : "/account/security");
-  const id = String(formData.get("id") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+  if (mfaErr) return { error: mfaErr };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Invalid id." };
 
   const admin = createServiceRoleClient();
   const { data: row } = await admin
@@ -358,7 +357,7 @@ export async function releaseHeldMessage(formData: FormData): Promise<void> {
     .select("id, user_id, room, body, status")
     .eq("id", id)
     .maybeSingle();
-  if (!row || row.status !== "pending") return;
+  if (!row || row.status !== "pending") return { error: "Already handled." };
 
   // Claim it before posting: the update only matches while it is still
   // pending, so a double submit lets exactly one caller through.
@@ -368,7 +367,7 @@ export async function releaseHeldMessage(formData: FormData): Promise<void> {
     .eq("id", id)
     .eq("status", "pending")
     .select("id");
-  if (!claimed || claimed.length === 0) return;
+  if (!claimed || claimed.length === 0) return { error: "Already handled." };
 
   // Post it (service-role bypasses the insert-own RLS) as the original author.
   const { error: insErr } = await admin
@@ -382,22 +381,21 @@ export async function releaseHeldMessage(formData: FormData): Promise<void> {
       .from("chat_moderation_queue")
       .update({ status: "pending", reviewed_by: null, reviewed_at: null })
       .eq("id", id);
-    return;
+    return { error: "Couldn't post it. Try again." };
   }
 
   await recordAdminAction({ action: "mod.chat_release", details: { held_id: id } });
   revalidatePath("/admin/lounge");
+  return { ok: true };
 }
 
-/** Reject a held message: mark dismissed, never posts. Form action → void. */
-export async function dismissHeldMessage(formData: FormData): Promise<void> {
+/** Reject a held message: mark dismissed, never posts. */
+export async function dismissHeldMessage(id: string): Promise<HeldResult> {
   const ctx = await getAdminContext({ require: "moderate_lounge" });
-  if (!ctx.ok) return;
-  // A form action has no error channel, so send the admin where the gate points.
+  if (!ctx.ok) return { error: "Admins only." };
   const mfaErr = requireMfaForMutation(ctx);
-  if (mfaErr) redirect(wasMfaRequired(mfaErr) ? "/login/mfa?redirect=/admin/lounge" : "/account/security");
-  const id = String(formData.get("id") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+  if (mfaErr) return { error: mfaErr };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Invalid id." };
 
   const admin = createServiceRoleClient();
   const { error } = await admin
@@ -407,8 +405,9 @@ export async function dismissHeldMessage(formData: FormData): Promise<void> {
     .eq("status", "pending");
   if (error) {
     console.error("dismissHeldMessage: update failed", error.message);
-    return;
+    return { error: "Couldn't dismiss it. Try again." };
   }
   await recordAdminAction({ action: "mod.chat_dismiss", details: { held_id: id } });
   revalidatePath("/admin/lounge");
+  return { ok: true };
 }

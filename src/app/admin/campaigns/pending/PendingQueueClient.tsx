@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import type { PendingRow } from "./page";
 import { bulkReviewCampaigns } from "@/modules/admin/campaign-review-actions";
 import { reactivateRejectedCampaigns } from "@/modules/admin/campaign-autoapprove-actions";
+import { wasMfaRequired } from "@/lib/mfa-error";
+import { EnterCodeButton } from "@/components/auth/EnterCodeButton";
 
 type CurrentParams = {
   state: string | null;
@@ -354,8 +356,8 @@ export function PendingQueueClient({ rows, totalCount, stateCounts, currentParam
         </p>
       </div>
 
-      {/* Toast — much more visible than a footer line. MFA errors get
-          a direct re-verify link so admin doesn't have to hunt. */}
+      {/* Toast — much more visible than a footer line. A 2FA refusal opens
+          the code pop-up by itself; if it was closed, this reopens it. */}
       {msg && (
         <div className={`fixed left-1/2 top-20 z-40 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border p-4 shadow-2xl ${
           msg.startsWith("✗")
@@ -365,14 +367,14 @@ export function PendingQueueClient({ rows, totalCount, stateCounts, currentParam
           <p className={`text-sm font-semibold ${msg.startsWith("✗") ? "text-red-200" : "text-emerald-200"}`}>
             {msg}
           </p>
-          {msg.toLowerCase().includes("two-factor") && (
+          {wasMfaRequired(msg.replace(/^✗ /, "")) && (
             <div className="mt-3 flex items-center gap-3 text-xs">
-              <a
-                href="/login/mfa"
+              <EnterCodeButton
+                onVerified={() => setMsg(null)}
                 className="rounded bg-emerald-500 px-3 py-1.5 font-semibold text-zinc-950 hover:bg-emerald-400"
               >
-                Verify TOTP now →
-              </a>
+                Enter my code →
+              </EnterCodeButton>
               <button
                 type="button"
                 onClick={() => setMsg(null)}

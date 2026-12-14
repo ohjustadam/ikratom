@@ -5,10 +5,9 @@ import {
   listMutedChatUsers,
   listBanReviewQueue,
   listHeldChatMessages,
-  releaseHeldMessage,
-  dismissHeldMessage,
 } from "@/modules/admin/lounge-actions";
 import { LoungeModerationPanel } from "./LoungeModerationPanel";
+import { HeldMessageActions } from "./HeldMessageActions";
 
 /**
  * /admin/lounge — central moderation surface for the Lounge chat.
@@ -82,20 +81,7 @@ export default async function AdminLoungePage() {
                 </div>
                 <p className="mb-2 whitespace-pre-wrap break-words text-sm text-zinc-100">{h.body}</p>
                 {h.reason && <p className="mb-2 text-xs italic text-zinc-500">AI: {h.reason}</p>}
-                <div className="flex gap-2">
-                  <form action={releaseHeldMessage}>
-                    <input type="hidden" name="id" value={h.id} />
-                    <button className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-600">
-                      Release
-                    </button>
-                  </form>
-                  <form action={dismissHeldMessage}>
-                    <input type="hidden" name="id" value={h.id} />
-                    <button className="rounded bg-zinc-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-600">
-                      Dismiss
-                    </button>
-                  </form>
-                </div>
+                <HeldMessageActions id={h.id} />
               </li>
             ))}
           </ul>

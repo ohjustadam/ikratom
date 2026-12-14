@@ -9,7 +9,15 @@ import { useSignIn } from "@/components/auth/SignInContext";
  * then re-renders the page so a server gate that now passes shows what it
  * was holding back.
  */
-export function EnterCodeButton({ className, children }: { className?: string; children: ReactNode }) {
+export function EnterCodeButton({
+  className,
+  children,
+  onVerified,
+}: {
+  className?: string;
+  children: ReactNode;
+  onVerified?: () => void;
+}) {
   const { requireMfa } = useSignIn();
   const router = useRouter();
   return (
@@ -17,7 +25,9 @@ export function EnterCodeButton({ className, children }: { className?: string; c
       type="button"
       className={className}
       onClick={async () => {
-        if (await requireMfa()) router.refresh();
+        if (!(await requireMfa())) return;
+        onVerified?.();
+        router.refresh();
       }}
     >
       {children}
