@@ -768,6 +768,42 @@ Tests: `tests/openstates-budget.test.ts` (shares fit the key, the workflow
 passes each share and runs the jobs in order, every scheduled caller uses the
 client, no page calls OpenStates, refusal handling, rotation).
 
+## Letters: rounds, address reports, setup pop-up (2026-12-11, PJ round 5, #1251)
+
+**Writing again.** One rule decides "already sent" everywhere (one-off sends,
+one-click batches, the badges): `lockedTargets()` in
+`src/modules/campaigns/resend-cooldown.ts`. A letter locks that official for
+that campaign until the official's email changes, 60 days pass, the bill
+records a new action (once the send is a week old), or a campaign admin or
+leader presses **Start a new round** on `/admin/campaigns/<id>/edit`
+(`campaigns.round_started_at`, migration 0347). Locks are per campaign, so a
+new campaign is never blocked by letters sent on an older one. Why: the
+"already sent" entry in `docs/DECISIONS.md`.
+
+**Wrong address.** An official's page asks "Did their auto-reply ask you to
+write to another address?" under the contact list. The report goes to
+`/admin/address-reports` (`official_address_corrections`, reporters shown only
+as a count). Nothing changes until an admin with `edit_legislators` presses
+Apply. Apply sets the new email and appends an "Email corrected" line to
+`verified_sources_md`; `rejectedEmails()` reads that line, so later syncs and
+the roster checker never put the old address back. The email change also
+reopens the lock above for that official.
+
+**Letter wording.** Personalize and the send-time checker refuse a line that
+counts 7-OH concentrates, pseudoindoxyl or synthetic analogues as kratom
+(`src/lib/kratom-conflation.ts`). In banned states, Personalize writes plain
+past tense ("I used kratom for four years") and strips "before the ban"
+phrasing (`dropBanTiming()` in `src/lib/use-admission.ts`).
+
+**Setup pop-up.** `SetupRefresher` (in the root layout) shows members who
+aren't set up, or who come back after 7+ days, a three-step card: connect your
+email, how Personalize works, proofread. At most weekly, with "Don't show
+again"; state is in localStorage (`src/lib/setup-refresher.ts`). The dashboard
+tutorial list can reopen it. The campaign letter box now opens expanded.
+
+Tests: `tests/letter-wording-round5.test.ts`,
+`tests/letter-rounds-round5.test.ts`.
+
 
 ---
 
