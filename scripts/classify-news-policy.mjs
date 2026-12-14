@@ -29,6 +29,7 @@ import { kratomRelevance } from "./lib/kratom-keywords.mjs";
 import { reconcileLocality } from "./lib/geo-resolver.mjs";
 import { bestSourceUrl } from "./lib/source-url.mjs";
 import { STALE_NEWS_DAYS, freshNewsFloor, isStaleNews } from "./lib/news-freshness.mjs";
+import { sameStoryHeadline } from "./lib/story-dedupe.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -183,7 +184,45 @@ if (!items || items.length === 0) { console.log("Nothing to classify."); process
 
 console.log(`Classifying ${items.length} news item(s)...\n`);
 
-let alertsCreated = 0, classified = 0, skipped = 0, failed = 0;
+// One story, one alert. The database refuses a second approved alert only when
+// headline AND state match, and the state follows the outlet, so a wire story
+// carried by TV stations in seven states became seven alerts (2026-12-07..12).
+// Recent alerts are loaded once; a new article that reports one of them links
+// to it instead of minting another (sameStoryHeadline, scripts/lib/story-dedupe.mjs).
+const SAME_STORY_DAYS = 14;
+const NEWS_ALERT_KINDS = ["news_break", "bill_event", "fda_action", "dea_action"];
+/** The AI kinds that are federal agency actions, so national whatever the outlet. */
+const FEDERAL_KINDS = new Set(["fda_action", "dea_action"]);
+
+/** Published and waiting alerts from the last SAME_STORY_DAYS, for the same-story check. */
+async function loadRecentAlerts() {
+  const since = new Date(Date.now() - SAME_STORY_DAYS * 86_400_000).toISOString();
+  const { data, error } = await sb.from("policy_alerts")
+    .select("id, title, locality, moderation_status")
+    .in("moderation_status", ["approved", "pending"])
+    .in("kind", NEWS_ALERT_KINDS)
+    .gte("created_at", since)
+    .order("created_at", { ascending: true })
+    .limit(1000);
+  if (error) {
+    // Without the list the run still classifies; the database's own
+    // headline+state key remains as the backstop.
+    console.log(`⚠ same-story check off this run: ${error.message}`);
+    return [];
+  }
+  return data ?? [];
+}
+
+/** The recent alert that reports the same story as this headline, if any. */
+function findSameStory(alerts, title) {
+  if (!title) return null;
+  return alerts.find((a) => sameStoryHeadline(title, a.title)) ?? null;
+}
+
+const recentAlerts = await loadRecentAlerts();
+console.log(`Same-story check: ${recentAlerts.length} alert(s) from the last ${SAME_STORY_DAYS} days.\n`);
+
+let alertsCreated = 0, classified = 0, skipped = 0, failed = 0, sameStoryLinked = 0;
 
 for (const item of items) {
   if (DEADLINE && Date.now() > DEADLINE) {
@@ -242,11 +281,20 @@ for (const item of items) {
       // scope so we never publish a wrong-state alert (the model mislabeled an
       // Illinois town ordinance "Rhode Island"). An uncorroborated specific
       // state is routed to human review (pending), never auto-published.
-      const { locality, corroborated: localityOk } = reconcileLocality({
+      let { locality, corroborated: localityOk } = reconcileLocality({
         aiLocality: result.locality,
         scopeState: item.state,
         text: `${item.title ?? ""} ${item.summary ?? ""}`,
       });
+      // A DEA or FDA action is national news wherever the outlet is. The DEA's
+      // 7-OH order reached us through TV stations in seven states and went out
+      // tagged MD, WA, NC, FL, CO, GA and IL ("NBC4 Washington" corroborated
+      // WA), so members there read a federal order as local news (2026-12-08).
+      if (FEDERAL_KINDS.has(result.kind) && locality !== "FED") {
+        console.log(`\n  ⚑ federal: ${result.kind} is national, not ${locality} → locality=FED`);
+        locality = "FED";
+        localityOk = true;
+      }
       // Auto-publish at high confidence; mark pending at moderate.
       let moderationStatus = conf >= 0.8 ? "approved" : "pending";
       if (!localityOk && locality !== "ALL") {
@@ -282,42 +330,52 @@ for (const item of items) {
         console.log(`\n  ⛔ federal-claim guard: "${claimHits[0].sentence.slice(0, 90)}…" contradicts the Federal Register → holding for review, severity=watch, no action`);
       }
 
-      const { data: alert, error: aerr } = await sb.from("policy_alerts").insert({
-        kind,
-        severity: severityOut,
-        title: (item.title ?? "").slice(0, 240),
-        body: result.summary
-          ? `${result.summary}\n\n**Source:** ${item.source_name ?? "(unknown)"}${result.advocate_action ? `\n\n**Advocate action:** ${result.advocate_action}` : ""}${result.specific_locality ? `\n**Locality:** ${result.specific_locality}` : ""}`
-          : null,
-        locality,
-        // Store a citation-safe publisher URL — NEVER the raw Google-News
-        // redirect. resolved_url (if the daily resolver has run) wins; else the
-        // raw url only if it's already a real publisher link; else null. The
-        // alert page + campaign render both fall back to our own /alerts/<id>
-        // when this is null, so a redirect can never reach a legislator letter.
-        source_url: bestSourceUrl(item.resolved_url, item.url),
-        action_required: actionRequired,
-        occurs_at: result.occurs_at && /^\d{4}-\d{2}-\d{2}$/.test(result.occurs_at) ? `${result.occurs_at}T12:00:00Z` : null,
-        moderation_status: moderationStatus,
-      }).select("id").single();
-
-      if (!aerr) {
-        alertId = alert.id;
-        alertsCreated++;
-      } else if (aerr.code === "23505" && aerr.message?.includes("ux_policy_alerts_dedupe_approved")) {
-        // Dedup-key collision = another news article about the same
-        // event already created the alert. Find the canonical row and
-        // link the news_item to it so we don't lose the audit trail.
-        const dedupeKey = aerr.details?.match(/Key \(dedupe_key\)=\(([^)]+)\)/)?.[1];
-        if (dedupeKey) {
-          const { data: canonical } = await sb.from("policy_alerts")
-            .select("id")
-            .eq("dedupe_key", dedupeKey)
-            .eq("moderation_status", "approved")
-            .limit(1).single();
-          if (canonical) {
-            alertId = canonical.id;
-            console.log(`  ↪ dedup: news converged on existing alert ${canonical.id.slice(0, 8)} (key=${dedupeKey.slice(0, 40)})`);
+      // One story, one alert: another outlet's copy of a story we already
+      // carry links to that alert instead of minting a second one.
+      const twin = findSameStory(recentAlerts, item.title);
+      if (twin) {
+        alertId = twin.id;
+        sameStoryLinked++;
+        console.log(`\n  ↪ same story already published as ${twin.id.slice(0, 8)} (${twin.locality ?? "?"}, ${twin.moderation_status}) — linked, no new alert`);
+      } else {
+        const { data: alert, error: aerr } = await sb.from("policy_alerts").insert({
+          kind,
+          severity: severityOut,
+          title: (item.title ?? "").slice(0, 240),
+          body: result.summary
+            ? `${result.summary}\n\n**Source:** ${item.source_name ?? "(unknown)"}${result.advocate_action ? `\n\n**Advocate action:** ${result.advocate_action}` : ""}${result.specific_locality ? `\n**Locality:** ${result.specific_locality}` : ""}`
+            : null,
+          locality,
+          // Store a citation-safe publisher URL — NEVER the raw Google-News
+          // redirect. resolved_url (if the daily resolver has run) wins; else the
+          // raw url only if it's already a real publisher link; else null. The
+          // alert page + campaign render both fall back to our own /alerts/<id>
+          // when this is null, so a redirect can never reach a legislator letter.
+          source_url: bestSourceUrl(item.resolved_url, item.url),
+          action_required: actionRequired,
+          occurs_at: result.occurs_at && /^\d{4}-\d{2}-\d{2}$/.test(result.occurs_at) ? `${result.occurs_at}T12:00:00Z` : null,
+          moderation_status: moderationStatus,
+        }).select("id").single();
+  
+        if (!aerr) {
+          alertId = alert.id;
+          alertsCreated++;
+          recentAlerts.push({ id: alert.id, title: item.title ?? "", locality, moderation_status: moderationStatus });
+        } else if (aerr.code === "23505" && aerr.message?.includes("ux_policy_alerts_dedupe_approved")) {
+          // Dedup-key collision = another news article about the same
+          // event already created the alert. Find the canonical row and
+          // link the news_item to it so we don't lose the audit trail.
+          const dedupeKey = aerr.details?.match(/Key \(dedupe_key\)=\(([^)]+)\)/)?.[1];
+          if (dedupeKey) {
+            const { data: canonical } = await sb.from("policy_alerts")
+              .select("id")
+              .eq("dedupe_key", dedupeKey)
+              .eq("moderation_status", "approved")
+              .limit(1).single();
+            if (canonical) {
+              alertId = canonical.id;
+              console.log(`  ↪ dedup: news converged on existing alert ${canonical.id.slice(0, 8)} (key=${dedupeKey.slice(0, 40)})`);
+            }
           }
         }
       }
@@ -383,7 +441,7 @@ for (const item of items) {
   await new Promise((r) => setTimeout(r, 1500)); // polite delay
 }
 
-console.log(`\nDone. classified=${classified}, alerts=${alertsCreated}, skipped=${skipped}, failed=${failed}`);
+console.log(`\nDone. classified=${classified}, alerts=${alertsCreated}, same-story linked=${sameStoryLinked}, skipped=${skipped}, failed=${failed}`);
 
 // Best-effort scraper_runs logging for /admin/intel-health.
 logProviderSummary();
@@ -396,7 +454,7 @@ try {
     status: guard.status(classified),
     rows_added: alertsCreated,
     rows_updated: classified,
-    notes: `${alertsCreated} alerts, ${skipped} not-event, ${failed} failed · ${providerNote()}`,
+    notes: `${alertsCreated} alerts, ${sameStoryLinked} same-story linked, ${skipped} not-event, ${failed} failed · ${providerNote()}`,
     error_message: guard.note(),
   });
 } catch { /* best-effort */ }
