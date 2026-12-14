@@ -175,6 +175,14 @@ export async function enqueueCampaignSend(input: {
   const skippedAlreadySent = sendable.length - fresh.length;
 
   if (fresh.length === 0) {
+    // Say why nothing is left. "Already written to" is only true when there
+    // were officials we could have mailed and the lock took them all.
+    if (inScope.length === 0) {
+      return { ok: false, error: "None of those officials are on this campaign. Reload the page and try again." };
+    }
+    if (sendable.length === 0) {
+      return { ok: false, error: "None of those officials have an email address on file. Use their contact form instead." };
+    }
     return { ok: false, error: LOCKED_MESSAGE };
   }
 
