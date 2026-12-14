@@ -53,9 +53,5 @@ export function clusterKey(state: string | null | undefined, title: string): str
   return `${(state || "FED").toUpperCase()}|${kw}|${ev}`;
 }
 
-/** Bill statuses that mean constituent action is moot (dead or already law). */
-export const TERMINAL_BILL_STATUSES = new Set(["enacted", "vetoed", "dead", "failed"]);
-
-export function isBillTerminal(status: string | null | undefined): boolean {
-  return !!status && TERMINAL_BILL_STATUSES.has(status.toLowerCase());
-}
+/** Bill statuses that mean constituent action is moot (dead or already law): the one rule in scripts/lib/bill-status.mjs. */
+export { isTerminalStatus as isBillTerminal } from "@/lib/bill-status";

@@ -5,6 +5,7 @@ import { getCrawlStage } from "@/lib/crawl-stage";
 import { advertisableRoutes } from "@/lib/sitemap-routes";
 import fs from "fs";
 import path from "path";
+import { US_STATE_CODES } from "@/lib/state-names";
 
 export const revalidate = 3600; // rebuild hourly
 
@@ -39,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // "people fighting kratom bills" that currently rank competitors.
     { url: `${base}/banned`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${base}/takeback`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
+    { url: `${base}/wins`, lastModified: now, changeFrequency: "daily", priority: 0.7 },
     { url: `${base}/people`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     // Intel hub + cluster-coordination surfaces. These are the "smart
     // brain" pages — searches for "kratom lobbying" / "coordinated
@@ -64,11 +66,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/research`, lastModified: now, changeFrequency: "daily", priority: 0.65 },
     { url: `${base}/stories`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     // 50 + DC per-state landing pages (high SEO value — search for "kratom Texas" etc.)
-    ...["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
-        "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
-        "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
-        "VT","VA","WA","WV","WI","WY",
-       ].map((code) => ({
+    ...US_STATE_CODES.map((code) => ({
       url: `${base}/states/${code}`,
       lastModified: now,
       changeFrequency: "daily" as const,

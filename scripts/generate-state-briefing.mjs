@@ -33,7 +33,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { aiRouter, listAvailableProviders } from "./lib/ai-router.mjs";
 import { statusMismatch } from "./lib/briefing-status-check.mjs";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
+import { STANCE_VALUES } from "./lib/kratom-stance.mjs";
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
 const STATE = arg("--state");
@@ -410,7 +412,7 @@ async function loadStateData(state) {
       .eq("state", state).eq("active", true).limit(2000),
     sb.from("bills")
       .select("id, bill_number, title, summary, summary_ai, kratom_relevance, status, last_action_at, targets_natural_leaf, targets_synthetic_only")
-      .eq("state", state).eq("active", true).in("kratom_relevance", ["anti", "pro", "neutral"])
+      .eq("state", state).eq("active", true).in("kratom_relevance", [...STANCE_VALUES])
       .order("last_action_at", { ascending: false, nullsFirst: false })
       .limit(30),
     sb.from("bop_sources").select("board_name, agenda_url, last_scraped_at, last_status, notes").eq("state", state),
@@ -830,12 +832,7 @@ async function generateOne(state) {
   return { state, status: "ok", id: row.id, provider: finalProvider, chars: body.length, revisions };
 }
 
-const STATE_LIST = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
-  "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
-  "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
-  "VT","VA","WA","WV","WI","WY",
-];
+const STATE_LIST = US_STATE_CODES;
 
 console.log(`Providers available: ${listAvailableProviders().join(", ")}\n`);
 

@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const metadata = {
   alternates: { canonical: "/status" },
   title: "iKratom · live platform status",
@@ -33,21 +34,6 @@ export const dynamic = "force-dynamic";
  * Reads run through a service-role client (cookie-free, so the result is
  * cacheable) and only ever expose aggregate counts — never any user PII.
  */
-
-const STATE_NAMES: Record<string, string> = {
-  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
-  CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"D.C.",
-  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",
-  IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
-  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
-  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
-  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",
-  OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
-  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",
-  VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",
-  WY:"Wyoming",
-};
-void STATE_NAMES;
 
 // Cron jobs we expose publicly — the user-facing pipelines that
 // matter to "is the data real?". Anything admin-only or PII-sensitive
@@ -120,7 +106,7 @@ const getStatusSnapshot = unstable_cache(
       antiBillsInCommittee,
     ] = await Promise.all([
       supabase.from("bills").select("state", { count: "exact", head: true })
-        .eq("active", true).in("kratom_relevance", ["anti", "pro"]),
+        .eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE]),
       supabase.from("municipal_meetings").select("state", { count: "exact", head: true })
         .eq("moderation_status", "approved")
         .gte("meeting_at", new Date(now).toISOString())
@@ -141,7 +127,7 @@ const getStatusSnapshot = unstable_cache(
       supabase.from("profiles").select("*", { count: "exact", head: true }),
       // Distinct-state coverage: pull just the `state` column (small) to
       // count distinct states with an active anti/pro bill.
-      supabase.from("bills").select("state").eq("active", true).in("kratom_relevance", ["anti", "pro"]),
+      supabase.from("bills").select("state").eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE]),
       supabase.from("municipal_meetings").select("state").eq("moderation_status", "approved")
         .gte("meeting_at", new Date(now).toISOString()).lte("meeting_at", horizon90d),
       // Distinct states with a stance draft. Capped at 2000 (was 20000):

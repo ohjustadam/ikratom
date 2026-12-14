@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { getAdminContext } from "@/modules/admin/actions";
 import { createClient } from "@/lib/supabase/server";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const metadata = { title: "Data Quality — admin" };
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ export default async function DataQualityPage() {
     sb.from("news_items").select("id", { count: "exact", head: true })
       .eq("active", true).is("state", null),
     sb.from("bills").select("id", { count: "exact", head: true })
-      .eq("active", true).in("kratom_relevance", ["anti", "pro"])
+      .eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE])
       .eq("scope", "state").is("summary_long", null),
     sb.from("bills").select("id", { count: "exact", head: true })
       .eq("active", true).is("session_id", null),

@@ -1,25 +1,13 @@
 import { ImageResponse } from "next/og";
 import { OgBrand } from "@/lib/og-brand";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { STATE_NAMES } from "@/lib/state-names";
 
+import { TRACKED_RELEVANCE } from "@/lib/kratom-stance";
 export const runtime = "nodejs";
 export const alt = "iKratom — state kratom policy hub";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-
-const STATE_NAMES: Record<string, string> = {
-  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
-  CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"D.C.",
-  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",
-  IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
-  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
-  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
-  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",
-  OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
-  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",
-  VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",
-  WY:"Wyoming",
-};
 
 /**
  * Dynamic OG card for /states/[code]. Renders state badge, full name,
@@ -49,7 +37,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   const [bills, meetings, alerts] = await Promise.all([
     sb.from("bills").select("id", { count: "exact", head: true })
       .eq("state", codeUpper).eq("active", true)
-      .in("kratom_relevance", ["anti", "pro"]),
+      .in("kratom_relevance", [...TRACKED_RELEVANCE]),
     sb.from("municipal_meetings").select("id", { count: "exact", head: true })
       .eq("state", codeUpper).eq("moderation_status", "approved")
       .gte("meeting_at", now.toISOString()).lte("meeting_at", horizon),

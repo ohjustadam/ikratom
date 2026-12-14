@@ -6,6 +6,18 @@ Format: each entry is a heading. Keep them short.
 
 ---
 
+## The 7-OH help page leads with plain leaf, and always shows medical help as a real option (2026-12-11)
+
+**Decision (owner, /grill round 1):** for people coming off 7-OH, the page leads with stepping down on plain kratom leaf, the way many people do it, so nobody is pushed toward Suboxone or other pharma products first. It also says clearly that a doctor and medicines like buprenorphine are a legitimate choice, and the safer one for heavy use or bad withdrawal. It makes no medical claims. Mitragynine (MIT) extracts appear as an optional bridge step (7-OH, then an MIT extract, then plain leaf), only for products with a lab report showing low 7-OH, with a note that some states limit extracts; plain leaf stays the goal.
+
+**Why:** many people coming off 7-OH do not want pharma products, and leaf is what the community uses. But there are no human trials, and some heavy 7-OH users have needed high-dose buprenorphine, so hiding the medical route would leave them without a path and hand opponents an easy attack.
+
+**Applies to:** `private/drafts/2026-12-08-7oh-help-explainer.md` and any page, alert, campaign or AI answer that tells people how to get off 7-OH.
+
+**Where and when:** a public Library page that anyone searching can find, linked from the DEA 7-OH alert and the federal campaign; in states where leaf is banned it shows a clear state note instead of the leaf steps. It went live on 2026-12-12 as a Featured Library page (owner: "live now, review after", because people coming off 7-OH need it this week). A medical reviewer (a doctor or pharmacist who supports kratom access) reads it afterwards, and their changes go in.
+
+**Not decided:** who the medical reviewer is.
+
 ## A member's details go to Groq and no other AI (2026-11-26)
 
 **Decision (owner):** anything holding a member's name, story, letter, chat message or call transcript goes to Groq only. On the web router that means no `gemini` on `general`, `chat_moderate` or `email_stance_screen`; on the pooled router (`scripts/lib/ai-router.mjs`) a member-data call passes `only: ["groq"]`. Public material (news, bills, links, published posts) keeps the whole free pool. `tests/member-data-ai.test.ts` holds both.
@@ -416,3 +428,27 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 **Why:** PJ's round 5 asked for a second round on a stalled bill and for a federal campaign everyone can send again. Before this, a one-off send locked for 7 days and a batch send locked forever, so after a week the page offered officials the batch then refused. The owner's recommendation was "after 60 days, or as soon as the bill moves", so one-off sends now wait 60 days too unless the bill moves or a new round starts. The week floor under the bill rule stops a bill that moves daily in session from turning a campaign into a daily mailing.
 
 **Don't:** add a second lock in one send path. A brand-new campaign is never blocked by sends on older campaigns: every lock is per `campaign_id`.
+
+## Business rules live in scripts/lib (2026-12-08)
+
+**Decision:** a rule both the site and the cron scripts need (bill status, campaign expiry, state names, kratom stance) lives once, as plain JavaScript with JSDoc types, in `scripts/lib/<rule>.mjs`. The site imports it through a typed re-export in `src/lib` (`src/lib/bill-status.ts` re-exports `isTerminalStatus` from `scripts/lib/bill-status.mjs`). A rule only the site uses stays in `src/lib/*.ts` (`voteDirection` in `src/lib/vote-tally.ts`). Rule modules stay pure: no server-only imports and no database client, so tests load them directly. `tests/rule-ratchet.test.ts` fails when a centralized rule grows an inline copy, and when more `page.tsx` files call `.from()` themselves.
+
+**Why:** the 2026-12-08 health check found fixes at 50-60% of merges, mostly data accuracy, and traced several to copies: the "voted to restrict" rule sat in four files with the same bug (#1252), and the LegiScan status-code map in three. The API sync's map was corrected on 2026-07-16; the datasets sync and the daily discrepancy resolver kept reading code 6 (Failed) as "enacted" until this fix. `.mjs` scripts run under plain Node and can't import `.ts`, while `tsconfig` has `allowJs`, so `.mjs` is the one format both sides can load. Campaign expiry (`scripts/lib/dated-expiry.mjs`, #1253) was already built this way.
+
+**Don't:** paste a rule into a page or a script to avoid an import. Add the rule's old pattern to `RETIRED` in `tests/rule-ratchet.test.ts` when you centralize one. Don't raise `PAGE_DB_BASELINE`; put the read in `src/lib` or `src/modules`.
+
+## How long a campaign stays open (2026-12-12)
+
+**Decision:** "Keep open forever" (`is_standing`) and a campaign on a live state or federal bill have no timer; the bill's own janitors close the second. A campaign about a dated event closes when the event is over. Every other campaign closes at its end date, 90 days after it starts. Letters sent in the last 30 days move that date out 30 days at a time, to at most 180 days after the start. An end date a person sets on the edit form is the end: never moved, never capped. The rule is `rotatingEndDecision` in `scripts/lib/dated-expiry.mjs`, applied daily by `expire-rotating-campaigns.mjs` Pass 2, and the edit form says in one line which case a campaign is in.
+
+**Why:** the owner asked for a clear rule after finding a Pennsylvania campaign about an August story still running in December. The old rule retired a news campaign only when it was 90 days old AND had no letters for 60 days, so a trickle of sends kept it open with no limit. Recent letters still earn a busy campaign more time, but no longer forever.
+
+**Don't:** extend by a free date. The janitor's dates sit on the 90/120/150/180-day ladder because that is how `isShelfStamp` tells its own dates from a person's or an event's; a date off the ladder is treated as set by hand. Saving the edit form without touching End date leaves `ends_at` alone (`readEndDate`), so an edit never turns a timer into a fixed date.
+
+## What counts as a "recent win" (2026-12-12, PJ round 6)
+
+**Decision:** the Recent wins strip (home, /campaigns) and `/wins` list only outcomes that a source records: a local ban voted down (no later ban in the same place), a local body adopting rules in place of a proposed ban, a state bill that would have banned the natural leaf and died or was vetoed, and a bill classified `pro` that became law. Each line says what happened ("Ban bill did not pass", "Became law") with its source link. The rules are `src/lib/recent-wins.ts`, a site-only rule.
+
+**Why:** `local_vote_outcomes.outcome='passed'` is the measure passing, which for a ban is a loss, so a measure's kind is now stored (`measure_kind`, migration 0352). "Instead of a ban" (`instead_of_ban`) is set by hand from sources and never read from a headline, because a regulation passing says nothing about whether a ban was ever on the table. Tabled votes are left out: Spokane deferred, then banned. Only the natural-leaf axis counts, since the community splits on synthetic 7-OH (stance-neutral tracker, 2026-07-11). Bills stored `active=false` still count, because that is how a bill that died with its session is kept; hidden news stubs (`verification_status='unverified'` or the stub mark) do not. Dead never beats terminal: a twin row that is law or vetoed, or that moved later, cancels a "did not pass" line.
+
+**Don't:** frame a passed local ban as anything but a passed ban, label officials, or list a win without a link a reader can open (legislature API and data-file URLs fall back to Open States).

@@ -214,6 +214,7 @@ How each feature works, and why, moved word for word to [`docs/FEATURES.md`](doc
 - [The smart link box (2026-11-25)](docs/FEATURES.md#the-smart-link-box-2026-11-25)
 - [The video and podcast library (2026-11-28, migration 0346)](docs/FEATURES.md#the-video-and-podcast-library-2026-11-28-migration-0346)
 - [Before the Vote (2026-11-28)](docs/FEATURES.md#before-the-vote-2026-11-28)
+- [Letters: rounds, address reports, setup pop-up (2026-12-11, PJ round 5)](docs/FEATURES.md#letters-rounds-address-reports-setup-pop-up-2026-12-11-pj-round-5-1251)
 
 Add a new feature's notes there, not here. This file keeps only what every session needs: where things run, what costs money, how the platform watches itself, and what will bite you.
 
@@ -294,6 +295,12 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
     give members a model of their own with `GROQ_MODEL_MEMBER`. Otherwise the
     job spends the members' allowance too. Mistral, Cloudflare and OpenRouter
     meter per key, not per model, so the jobs drain those for everyone.
+    **2026-12-12 the admin side drained it too:** the queue checks tried
+    gpt-oss-20b first and the local-rep reader ran on route `general` (Ollama,
+    then the same 20b), using 199,941 of its 200,000 tokens in a day, so every
+    queue screen said "Free AI busy". Site admin work now goes through
+    `src/lib/ai/public-lane.ts` (#1279; see docs/AI_PROVIDERS.md), and a test
+    pins the queue checks to 120b, Tavily and Groq-only judging.
     Two more follow from the same limit. The website's own Groq calls (letter
     and campaign screening, chat moderation, in `src/lib/ai/providers/groq.ts`)
     run on the members' model too, and a model that answers 429 falls back to
@@ -360,6 +367,16 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
    time. "Remember this device" lasts 30 days and now also passes the admin and
    leader gates (`hasMfaBypass`); password change and removing an authenticator
    still ask, because Supabase itself requires aal2 for those.
+16. **The OpenStates key is one budget (2026-12-14).** 250 calls per UTC day,
+   refusals included, and about 10 a minute. Five daily jobs share it, one
+   after another in `cron-daily.yml`, each with a fixed share
+   (`JOB_BUDGETS` in `scripts/lib/openstates-budget.mjs`): hearings 50, bill
+   sweep 60, votes 25, sponsors 30, journey 20. A new caller goes through
+   `createOpenStatesClient` with its own share, or `tests/openstates-budget.test.ts`
+   fails. Never call it from a page: the bill page did, on every render, and
+   every call came back 422. `node --env-file=.env.local scripts/openstates-usage.mjs`
+   shows what each job spent and covered per day. Details: docs/FEATURES.md,
+   "The OpenStates key budget".
 
 ## Where the forward plan is declared
 

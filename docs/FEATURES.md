@@ -407,6 +407,30 @@ derived 7-OH status said "banned" because of it.
 - **Still to check:** 20 inactive rows whose label doesn't fit their last action
   (FL, IN, KS, LA, ME, MI, MN, MS and GA HB 181, which may just be an effective
   date). Several read "enacted". Also merge the four twin pairs.
+- **Twin rows, one bill in one session (PJ round 6, 2026-12-11).** LegiScan
+  labels a session by its own id ("2250" is NJ 2026-27) and the OpenStates
+  sweep by assembly or years ("222", "2025-2026"). The bills key includes
+  `session_id`, so one bill under both labels became two rows (279 pairs), and
+  members saw whichever stalled: NJ "CJ's Law" S 2271 left committee on Dec 10
+  while its twin read "in committee". `scripts/lib/bill-twins.mjs` decides
+  twins (same state, number and `matchSession` session). The safe merge needs
+  one LegiScan row, one OpenStates row, the same title, and no disagreement
+  about a final outcome. `scripts/merge-bill-twins.mjs [--apply]` backs both
+  rows and everything pointing at them up to JSON, then calls
+  `merge_bill_twin(keep, drop)` (migration 0350), one transaction per pair.
+  Campaigns, news and alerts follow the bill. Actions, sponsors and roll calls
+  move only where the kept row lacks them, because the two sources word them
+  differently and moving both would double every step and vote. The sweep
+  now lends newer progress to the existing row instead of inserting a twin.
+  `check-data-invariants.mjs` counts the pairs left (`bill_twin_pairs`); the
+  held ones (different titles, both rows from LegiScan, a final status in
+  dispute) need a person. Run 2026-12-12 (owner's yes): 208 pairs merged (NJ
+  S 2271 and A 1203, then 206 more), 71 held: 30 titles differ, 34 both
+  LegiScan, 7 final status in dispute. Backups in `private/bill-twin-backups/`.
+- **LegiScan code 1 is not "introduced" (2026-12-11).** The code stays 1 until a
+  bill passes a chamber, so S 2271 read "introduced" after clearing one
+  committee and going to the next. While the code says 1, an action that
+  `deriveStatusFromAction` reads as committee makes the status "committee".
 
 ---
 
@@ -671,6 +695,25 @@ What runs now:
 
 The shared rules and their tests: `scripts/lib/vote-watch.mjs`, `tests/vote-watch.test.ts`.
 
+## State bill moves and hearings (2026-12-11, PJ round 6)
+
+On 2026-12-10 New Jersey's S2271 ("CJ's Law") passed the Senate Law and Public
+Safety Committee and members heard nothing. LegiScan stored the action within a
+day, but the bill-action trigger (0076/0196) knew none of NJ's words for it:
+"Reported from Senate Committee", "Reported out of Assembly Committee",
+"Approved P.L.". Migration 0351 added them.
+
+| Piece | Where | What it does |
+|---|---|---|
+| NJ daily pull | `scripts/sync-nj-bill-history.mjs`, cron-daily after the LegiScan sweep (`sync_nj_bill_history`) | Reads NJ's keyless `billDetail/billHistory/<BILL>/<SESSION YEAR>` for every active NJ bill and writes new actions to `bill_actions` (source `nj_leg`). The trigger raises the alert; `push-critical-alerts.mjs` tells NJ members within the hour, through the fan-out. `last_action` and status follow a bill that moved in the last 21 days. |
+| Forward-only status | `promoteStatus` in `scripts/lib/bill-status.mjs` | A sync only moves a bill forward on the ladder. LegiScan's code 1 says "introduced" for a bill NJ shows reported from committee, and a flip back pings subscribers. LegiScan's sync uses it too. |
+| Hearing heads-up | `scripts/lib/bill-hearings.mjs`, table `bill_hearings` (0351) | NJ: committee agendas 21 days out (`calendarEvents` + `liveProceedings/billsOnAgenda`). All states: LegiScan `getBill`'s `calendar`, read by `sync-bills-via-legiscan.mjs` at no extra query cost. Key `<state>:<bill>:<date>`, so a hearing reported by both sources, or on both twin rows, alerts once. Alert: `bill_event`, severity `alert`, approved, `action_required` false (no auto-campaign), only on active anti/pro bills, only while the hearing is still ahead. |
+| All-states agendas (2026-12-13) | `scripts/sync-openstates-hearings.mjs`, cron-daily job `openstates-hearings` (`sync_openstates_hearings`), mig 0353 | LegiScan's calendar is only read when a bill's change_hash moves, so it can see a hearing late. This reads OpenStates `GET /events?jurisdiction=<st>&after=<today ET>&before=<+21 d>&require_bills=true&include=agenda` for each state that is in session (`legislative_sessions` not sine die) and has a bill that can still be heard (active anti/pro, not finished, `session_sine_die` false). NJ goes last because its own agendas cover it. Agenda bills match by number, and S/SB, H/HB and A/AB count as one ("S 59" in OpenStates is NC's "SB 59"). A number from another session (OpenStates' session label, or a date outside the row's session years) is skipped. Matches go through the same `recordHearings` with source `openstates`. Budget: its share of the shared key is 50 calls, least recently read states first, and it stops at the first daily-limit answer (see "The OpenStates key budget"). It runs first; the other OpenStates jobs wait for it. Notes carry `openstates_calls=`. |
+
+Tests: `tests/bill-hearings.test.ts` (fixtures are NJ's and LegiScan's real
+answers for S2271 on 2026-12-11), `tests/openstates-hearings.test.ts` (the
+12-10 NJ meeting as OpenStates listed it), `tests/bill-status.test.ts`.
+
 Traps found building it:
 - `resolveLocality`'s no-evidence fallback returns `corroborated: true` with
   confidence "low". Pin on confidence "high" only.
@@ -681,10 +724,114 @@ Traps found building it:
   10-09; Rensselaer 09-22 and 10-21; "Hannibal, HI"). The scoreboard counts them
   as they are.
 
+## The OpenStates key budget (2026-12-14)
+
+The key allows 250 calls per UTC day, and refused calls count. On 2026-12-13
+the daily jobs asked it for about 340 ("exceeded limit of 250/day: 339"). The
+sponsor sync re-read all ~150 tracked bills every day, the journey enricher
+retried the same 30 never-found bills, and the jobs ran side by side into the
+key's limit of about 10 calls a minute. The sweep and the vote sync read those
+per-minute refusals as "today's quota is gone": the sweep reached 1-3 of 51
+states a day, and the vote sync was refused every day from at least 12-10.
+
+| Job (order in cron-daily) | Share | What it visits first |
+|---|---|---|
+| `openstates-hearings` | 50 | in-session states with a hearable bill, the least recently read first |
+| bill sweep (`legiscan-wide-pass`) | 60 | one combined query per state (`SWEEP_QUERY`), only bills updated since that state's last sweep minus 2 days: all 51 states in ~51 calls |
+| vote sync (`legiscan-wide-pass`) | 25 | state bills with a bill number and no votes; a no-vote bill again after 7 days or as soon as it moves |
+| `sync-bill-sponsors-all` | 30 | never read, moved since, read 14+ days ago, or missed 7+ days ago |
+| `enrich-bill-journey` | 20 | bills with no journey, never read first; not found again after 14 days |
+
+Together 185 of 250; the rest is the reserve for manual runs and the admin
+buttons. Every call goes through `createOpenStatesClient`
+(`scripts/lib/openstates-budget.mjs`): 7 s apart, at most the job's share, the
+first daily-limit answer ends the job, a per-minute answer waits 65 s once.
+Each job records its visits in `openstates_checks` (migration 0354) and its
+spend in its `scraper_runs` notes (`openstates_calls=N refused=M`). Local
+ordinances and administrative actions are skipped (`isLegislativeIdentifier`):
+OpenStates does not carry them. A job rerun the same day finds nothing due.
+
+Traps found:
+- OpenStates' `q` takes web-search syntax: `kratom OR mitragynine` is one call
+  (NY 12-14: 39 bills, vs 36 + 12 for the two words apart). `updated_since`
+  works on `/bills` (NY since 11-15: 7 of 39).
+- A comma-joined `include` is a 422. The bill page sent one on every
+  cache-miss render, so it never showed OpenStates data and still spent a call
+  each time. The lookup is gone; its actions, sponsors and versions come from
+  the database.
+- openstates/people (keyless) already supplies people and committees. What the
+  daily jobs still ask the key for (searches, sponsorships, roll calls,
+  agendas, versions) is bill data, which that repository does not carry. Plural
+  Policy's bulk session files have it, but now need a signed-in account.
+
+Tests: `tests/openstates-budget.test.ts` (shares fit the key, the workflow
+passes each share and runs the jobs in order, every scheduled caller uses the
+client, no page calls OpenStates, refusal handling, rotation).
+
+## Letters: rounds, address reports, setup pop-up (2026-12-11, PJ round 5, #1251)
+
+**Writing again.** One rule decides "already sent" everywhere (one-off sends,
+one-click batches, the badges): `lockedTargets()` in
+`src/modules/campaigns/resend-cooldown.ts`. A letter locks that official for
+that campaign until the official's email changes, 60 days pass, the bill
+records a new action (once the send is a week old), or a campaign admin or
+leader presses **Start a new round** on `/admin/campaigns/<id>/edit`
+(`campaigns.round_started_at`, migration 0347). Locks are per campaign, so a
+new campaign is never blocked by letters sent on an older one. Why: the
+"already sent" entry in `docs/DECISIONS.md`.
+
+**Wrong address.** An official's page asks "Did their auto-reply ask you to
+write to another address?" under the contact list. The report goes to
+`/admin/address-reports` (`official_address_corrections`, reporters shown only
+as a count). Nothing changes until an admin with `edit_legislators` presses
+Apply. Apply sets the new email and appends an "Email corrected" line to
+`verified_sources_md`; `rejectedEmails()` reads that line, so later syncs and
+the roster checker never put the old address back. The email change also
+reopens the lock above for that official.
+
+**Letter wording.** Personalize and the send-time checker refuse a line that
+counts 7-OH concentrates, pseudoindoxyl or synthetic analogues as kratom
+(`src/lib/kratom-conflation.ts`). In banned states, Personalize writes plain
+past tense ("I used kratom for four years") and strips "before the ban"
+phrasing (`dropBanTiming()` in `src/lib/use-admission.ts`).
+
+**Setup pop-up.** `SetupRefresher` (in the root layout) shows members who
+aren't set up, or who come back after 7+ days, a three-step card: connect your
+email, how Personalize works, proofread. At most weekly, with "Don't show
+again"; state is in localStorage (`src/lib/setup-refresher.ts`). The dashboard
+tutorial list can reopen it. The campaign letter box now opens expanded.
+
+Tests: `tests/letter-wording-round5.test.ts`,
+`tests/letter-rounds-round5.test.ts`.
+
 
 ---
 
 # History: merge-window notes
+
+## Recent wins (2026-12-12, PJ round 6)
+
+A compact strip on the home page (under the hero) and on /campaigns shows the
+three newest wins; `/wins` lists the last 12 months by local votes, state ban
+bills and new state laws. Every line links its source, and bills also link our
+own page. What counts is in `docs/DECISIONS.md` ("What counts as a recent
+win"); the rules are `src/lib/recent-wins.ts`, read through
+`src/lib/recent-wins-data.ts` (anon client, R2 snapshot `recent-wins/v1` 1 h,
+`unstable_cache` 15 min), so no page reads cookies for it.
+
+Local wins need `local_vote_outcomes.measure_kind` and `instead_of_ban`
+(migration 0352). The extractor sets `measure_kind` from the headline;
+`instead_of_ban` is set by hand from sources. The first such row is Dawson
+County, GA: a ban was proposed for a Dec 3 hearing, and the board adopted
+counsel's revised ordinance 3-0 (age and display rules, license penalties).
+
+Why the pipeline missed Dawson: Google News had both Dawson County News
+stories, but no query matched them. The state queries need the state's name in
+the text and a paywalled lead never says "Georgia"; the national local queries
+need "city council", "ordinance" or "county commission"; and the broad local
+phrasings hit Google's 100-item cap over a year. `sync-news-rss.mjs` now also
+asks `"kratom" county` and `"kratom" city` over the last 7 days in the FED
+scope. The extractor also reads "tightens" and "commissioners" headlines.
 
 ## The 2026-11-25 merge window
 

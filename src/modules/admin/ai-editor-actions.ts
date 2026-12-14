@@ -310,7 +310,9 @@ const TOOLS: Record<
       // autoResolveQueue does its own admin + MFA + rate-limit + audit gating.
       const r = await autoResolveQueue(q);
       if (!r.ok) return { ok: false, message: r.error };
-      return { ok: true, message: `Queue resolved: ${r.approved} approved, ${r.rejected} rejected, ${r.superseded} superseded. Unchecked overflow (if any) stays for the nightly cron.` };
+      // One step: whatever fits in its time budget. The queue page's button runs the rest.
+      const left = r.remaining ? ` ${r.remaining} not checked yet: run "Auto-resolve all" on the queue page to finish.` : "";
+      return { ok: true, message: `Queue resolved: ${r.approved} approved, ${r.rejected} rejected, ${r.superseded} superseded.${left}` };
     },
   },
   edit_entity: {

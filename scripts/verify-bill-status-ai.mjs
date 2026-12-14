@@ -32,6 +32,7 @@ const sb = createClient(
 // requirement stays — but it is now satisfied by ANY key in the pool, and a
 // depleted key rotates to the next project's quota instead of ending the run.
 import { pickGeminiKey, markGeminiKeyCooldown, geminiKeyCount } from "./lib/gemini-keys.mjs";
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 if (geminiKeyCount() === 0) {
   console.error(
     "No Gemini key configured (GEMINI_API_KEY, or GEMINI_API_KEY_2..9 / GEMINI_API_KEYS). " +
@@ -164,7 +165,7 @@ if (SPECIFIC) {
     .select("id, state, bill_number, title, status, last_action, last_action_at, kratom_relevance")
     .eq("active", true)
     .eq("scope", "state")
-    .in("kratom_relevance", ["anti", "pro"])
+    .in("kratom_relevance", [...TRACKED_RELEVANCE])
     .order("last_synced_at", { ascending: true, nullsFirst: true })
     .limit(50);
   bills = data ?? [];

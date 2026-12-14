@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { createClient } from "@/lib/supabase/server";
 import { extractSponsor, extractBlurb, repealPath } from "@/lib/takeback";
 import { PageShareWithAttribution } from "@/components/PageShareWithAttribution";
+import { STATE_NAMES } from "@/lib/state-names";
 
 export const metadata = {
   alternates: { canonical: "/takeback" },
@@ -41,11 +42,6 @@ type Row = {
   effective_date: string | null;
   opposition_summary_md: string | null;
   repeal_plan_md: string | null;
-};
-
-const STATE_NAMES: Record<string, string> = {
-  AL: "Alabama", AR: "Arkansas", IN: "Indiana", RI: "Rhode Island",
-  VT: "Vermont", WI: "Wisconsin", TN: "Tennessee",
 };
 
 // Helpers (extractSponsor, extractBlurb, repealPath) moved to

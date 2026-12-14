@@ -52,6 +52,12 @@ export const REGISTRY = [
   // verify_bill_status_ai RETIRED 2026-06-11 (de-Gemini/free-tier policy).
   ...["auto_resolve_sync_discrepancies","sync_legislator_donors",
       "sync_bill_sponsors","sync_bills_legiscan_all","sync_lda_kratom",
+      // NJ straight from the legislature (PJ round 6): bill moves the same day
+      // and committee agendas ahead of the vote. Silent = CJ's Law moves unannounced again.
+      "sync_nj_bill_history",
+      // OpenStates committee agendas, every in-session state: "hearing set"
+      // heads-ups ahead of the vote. Silent = hearings go unannounced outside NJ.
+      "sync_openstates_hearings",
       "usaspending","regulations.gov","courtlistener",
       "senate_stock_watcher","house_stock_watcher",
       "generate_state_briefing",
@@ -101,6 +107,9 @@ export const REGISTRY = [
       // no telemetry of its own — the shared "openstates" label stayed fresh
       // via sibling scripts, masking a dead sweep.
       "openstates_bill_sweep",
+      // Bill journeys (version text via OpenStates, then the AI router). Wrote
+      // no telemetry until 2026-12-14, when it joined the key's budget.
+      "enrich_bill_journey",
       // Playwright BoP subset (KS/NH/MA/AR) — no independent signal before.
       "bop_browser_scrape",
       // Every other BoP source (2026-10-21). Was walked only by the dropped
@@ -122,6 +131,9 @@ export const REGISTRY = [
       // The never-restricted-again failsafe: daily egress budget check that
       // pages the owner at 50/75/90% of the free-tier 5GB (2026-07-16 incident).
       "egress_watchdog",
+      // Read-only count of contradictions in production data (2026-12-12):
+      // pages when one rises. Silent = accuracy debt grows unseen again.
+      "check_data_invariants",
      ].map((source) => ({ source, interval_hours: 36, system: "gh-daily", cadence: "daily" })),
 
   // weekly

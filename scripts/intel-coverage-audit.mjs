@@ -33,18 +33,14 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const JSON_OUT = flag("--json");
 const CHECK_MODE = flag("--check");
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN",
-  "IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH",
-  "NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT",
-  "VT","VA","WA","WV","WI","WY",
-];
+const STATES = US_STATE_CODES;
 
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,

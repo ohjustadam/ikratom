@@ -15,6 +15,12 @@ import {
   awaitingGovernor,
   companionMovedOn,
   isOneChamberResolution,
+  isTerminalStatus,
+  stoppedWithoutLaw,
+  statusFromLegiscanStatus,
+  LEGISCAN_STATUS_MAP,
+  TERMINAL_RANK,
+  promoteStatus,
 } from "../scripts/lib/bill-status.mjs";
 import {
   billDisplayStatus,
@@ -156,6 +162,33 @@ describe("deriveStatusFromAction (full ladder)", () => {
   });
 });
 
+describe("New Jersey enactment (PJ round 6)", () => {
+  it("reads \"Approved P.L.2026, c.12\" as enacted", () => {
+    expect(terminalStatusFromAction("Approved P.L.2026, c.12")).toBe("enacted");
+    expect(terminalStatusFromAction("Approved P.L. 2025, c. 301")).toBe("enacted");
+    expect(terminalStatusFromAction("Approved for Second Reading")).toBeNull();
+  });
+});
+
+describe("promoteStatus: a sync only moves a bill forward", () => {
+  it("promotes along the ladder", () => {
+    expect(promoteStatus("introduced", "committee")).toBe("committee");
+    expect(promoteStatus("committee", "passed_chamber")).toBe("passed_chamber");
+    expect(promoteStatus(null, "introduced")).toBe("introduced");
+  });
+  it("never steps back, and a same-stage word doesn't flip it", () => {
+    expect(promoteStatus("committee", "introduced")).toBe("committee");
+    expect(promoteStatus("passed_chamber", "in_committee")).toBe("passed_chamber");
+    expect(promoteStatus("committee", "in_committee")).toBe("committee");
+  });
+  it("terminal wins, and a terminal bill stays put on a quiet sync", () => {
+    expect(promoteStatus("passed_chamber", "enacted")).toBe("enacted");
+    expect(promoteStatus("enacted", "introduced")).toBe("enacted");
+    expect(promoteStatus("dead", "committee")).toBe("dead");
+    expect(promoteStatus("committee", null)).toBe("committee");
+  });
+});
+
 describe("Tennessee public chapters", () => {
   it("reads \"Pub. Ch. 950\" as enacted", () => {
     expect(terminalStatusFromAction("Pub. Ch. 950")).toBe("enacted");
@@ -246,5 +279,53 @@ describe("two rows for one bill", () => {
   it("shows the tracker one row per bill, the one that knows the most", () => {
     const shown = collapseBillTwins([row("a", "introduced"), row("b", "dead"), row("c", "enacted"), row("d", "committee", "HB 9")]);
     expect(shown.map((b) => b.id)).toEqual(["c", "d"]);
+  });
+});
+
+// Health check 2026-12-08: "is this bill over?" had eight copies, and the
+// LegiScan code map three. These pin the one rule every caller now reads.
+describe("one terminal-status rule", () => {
+  it("reads every way a bill ends, whatever the case or padding", () => {
+    for (const s of ["enacted", "vetoed", "dead", "failed", "withdrawn", "Enacted", " DEAD "]) expect(isTerminalStatus(s)).toBe(true);
+    for (const s of ["introduced", "committee", "in_committee", "passed_chamber", "session_ended", "", null, undefined]) expect(isTerminalStatus(s)).toBe(false);
+  });
+
+  it("tells a law from a bill that stopped without becoming one", () => {
+    expect(stoppedWithoutLaw("enacted")).toBe(false);
+    for (const s of ["vetoed", "dead", "failed", "withdrawn"]) expect(stoppedWithoutLaw(s)).toBe(true);
+    expect(stoppedWithoutLaw("passed_chamber")).toBe(false);
+  });
+
+  it("LA SB 154: an effective-date action is a law, and the law is terminal", () => {
+    const t = terminalStatusFromAction("Effective date 8/1/2025.");
+    expect(t).toBe("enacted");
+    expect(isTerminalStatus(t)).toBe(true);
+    expect(stoppedWithoutLaw(t)).toBe(false);
+  });
+
+  it("ranks enacted over vetoed over dead", () => {
+    expect(TERMINAL_RANK.enacted).toBeGreaterThan(TERMINAL_RANK.vetoed);
+    expect(TERMINAL_RANK.vetoed).toBeGreaterThan(TERMINAL_RANK.dead);
+  });
+});
+
+describe("one LegiScan status-code map", () => {
+  it("6 is Failed, never a law; 5 is Vetoed", () => {
+    // sync-legiscan-datasets.mjs and auto-resolve-sync-discrepancies.mjs both
+    // had 6 = "enacted" until 2026-12-08, five months after the API sync's
+    // own copy was corrected (2026-07-16).
+    expect(statusFromLegiscanStatus(6)).toBe("dead");
+    expect(statusFromLegiscanStatus("6")).toBe("dead");
+    expect(statusFromLegiscanStatus(5)).toBe("vetoed");
+    expect(statusFromLegiscanStatus(4)).toBe("passed_chamber");
+    expect(statusFromLegiscanStatus(1)).toBe("introduced");
+  });
+
+  it("codes 7 and up are progress events, not a bill status", () => {
+    for (const c of [0, 7, 8, 9, 10, 12, null, undefined, "x"]) expect(statusFromLegiscanStatus(c)).toBeNull();
+  });
+
+  it("maps only to statuses the site can label", () => {
+    for (const v of Object.values(LEGISCAN_STATUS_MAP)) expect(billDisplayStatus({ status: v })).not.toBe(v);
   });
 });

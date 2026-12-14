@@ -2,23 +2,11 @@ import { redirect } from "next/navigation";
 import Link from "@/components/Link";
 import { getAdminContext } from "@/modules/admin/actions";
 import { createClient } from "@/lib/supabase/server";
+import { STATE_NAMES } from "@/lib/state-names";
 
+import { TRACKED_RELEVANCE, isStance } from "@/lib/kratom-stance";
 export const metadata = { title: "Stance coverage matrix" };
 export const dynamic = "force-dynamic";
-
-const STATE_NAMES: Record<string, string> = {
-  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
-  CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"D.C.",
-  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",
-  IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
-  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
-  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
-  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",
-  OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
-  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",
-  VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",
-  WY:"Wyoming",
-};
 
 const PRIORITY_STATES = new Set(["NY", "FL", "TX", "CA", "OH", "MI", "TN", "MO", "PA", "GA"]);
 
@@ -57,7 +45,7 @@ export default async function StanceCoveragePage() {
     sb.from("bill_sponsors").select("legislator_id, bills!inner(state, active, kratom_relevance)"),
     sb.from("legislator_committees").select("legislator_id, legislators!inner(state)").eq("is_kratom_relevant", true),
     sb.from("legislator_stance").select("legislator_id, stance, legislators!inner(state)").eq("topic", "kratom"),
-    sb.from("bills").select("state").eq("active", true).in("kratom_relevance", ["anti", "pro"]),
+    sb.from("bills").select("state").eq("active", true).in("kratom_relevance", [...TRACKED_RELEVANCE]),
   ]);
 
   // Init rows
@@ -81,7 +69,7 @@ export default async function StanceCoveragePage() {
   type SponsorRow = { legislator_id: string; bills: { state: string; active: boolean; kratom_relevance: string } | Array<{ state: string; active: boolean; kratom_relevance: string }> };
   for (const sp of (sponsors.data ?? []) as SponsorRow[]) {
     const bill = Array.isArray(sp.bills) ? sp.bills[0] : sp.bills;
-    if (!bill?.active || !["anti", "pro", "neutral"].includes(bill.kratom_relevance)) continue;
+    if (!bill?.active || !isStance(bill.kratom_relevance)) continue;
     const s = bill.state?.toUpperCase();
     if (s && candidateByState[s] && sp.legislator_id) candidateByState[s].add(sp.legislator_id);
   }

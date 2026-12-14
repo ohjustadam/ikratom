@@ -40,7 +40,8 @@
  *   node --env-file=.env.local scripts/sync-bills-via-legiscan.mjs --bill <uuid>
  */
 import { createClient } from "@supabase/supabase-js";
-import { terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { deriveStatusFromAction, isTerminalStatus, promoteStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { hearingsFromLegiscanCalendar, recordHearings } from "./lib/bill-hearings.mjs";
 import { sessionMismatch } from "./lib/bill-session.mjs";
 import { billNumberKey } from "./lib/bill-number.mjs";
 import {
@@ -48,6 +49,7 @@ import {
 } from "./lib/legiscan-budget.mjs";
 import { matchPerson, collisionFree, personName } from "./lib/legiscan-people.mjs";
 
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -116,14 +118,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 2/3 (Engrossed/Enrolled) deliberately stay at the conservative
 // "in_committee" floor to avoid an unreviewed mass status shift; the action
 // text promotes them when it says so.
-const STATUS_MAP = {
-  1: "introduced",
-  2: "in_committee",
-  3: "in_committee",
-  4: "passed_chamber",
-  5: "vetoed",
-  6: "dead",
-};
+// The map itself is LEGISCAN_STATUS_MAP in scripts/lib/bill-status.mjs.
 
 // Counted client, created in main once the month's budget is known.
 let client = null;
@@ -481,6 +476,7 @@ async function syncOne(bill) {
   }
 
   await syncVotes(bill, detail);
+  await syncHearings(bill, detail);
 
   // SORT before picking "last" — LegiScan's history array is NOT guaranteed
   // chronological (AB 1088's came back out of order, leaving last_action_at a
@@ -496,8 +492,7 @@ async function syncOne(bill) {
   // passed_chamber on every nightly sync (undoing backfill-bill-status.mjs). So when
   // the action text explicitly indicates a terminal state and the numeric code is
   // still non-terminal, the action wins (identical rule to the backfill).
-  const lsCodeStatus = STATUS_MAP[Number(detail.status)] ?? null;
-  const TERMINAL = ["enacted", "vetoed", "dead"];
+  const lsCodeStatus = statusFromLegiscanStatus(detail.status);
   // Scan the FULL history newest→oldest for a terminal action — not just the
   // single latest action. Post-enactment procedural notes ("Filed with
   // Secretary of State", "Effective date 08/01/2025") used to null the
@@ -513,14 +508,24 @@ async function syncOne(bill) {
     if (actionTerminal) break;
   }
   if (!actionTerminal) actionTerminal = terminalStatusFromAction(bill.last_action);
-  let lsStatus = actionTerminal && !TERMINAL.includes(lsCodeStatus ?? "")
+  let lsStatus = actionTerminal && !isTerminalStatus(lsCodeStatus)
     ? actionTerminal
     : lsCodeStatus;
+  // LegiScan's code stays 1 ("Introduced") until a bill passes a chamber, so a
+  // bill that cleared one committee and went to the next still read
+  // "introduced" (NJ S 2271, reported out of Senate Law and Public Safety on
+  // 2026-12-10, PJ round 6). While the code says introduced, the latest action
+  // says whether it is in committee. Code 1 still means it hasn't passed a
+  // chamber, so "amendment passed" wording never lifts it past committee.
+  if (lsStatus === "introduced") {
+    const latest = sortedHistory[sortedHistory.length - 1]?.action ?? bill.last_action;
+    if (latest && deriveStatusFromAction(latest) === "committee") lsStatus = "committee";
+  }
   // NEVER downgrade a terminal DB status on a quiet sync: if the DB already
   // says enacted/vetoed/dead and neither the action text nor the numeric code
   // asserts a terminal state, keep the DB value (mirror of the backfill's
   // conservative rule).
-  if (TERMINAL.includes(bill.status) && lsStatus && !TERMINAL.includes(lsStatus)) {
+  if (isTerminalStatus(bill.status) && lsStatus && !isTerminalStatus(lsStatus)) {
     lsStatus = null;
   }
   const patch = {};
@@ -597,6 +602,10 @@ async function syncOne(bill) {
     patch.current_committee_updated_at = parsedCommitteeUpdatedAt;
     console.log(`  ↳ committee: ${bill.current_committee_name ?? '(null)'} → ${parsedCommitteeName}`);
   }
+  // Forward only (promoteStatus): code 1 reads "introduced" for a bill another
+  // source (NJ's own history) has seen reported from committee, and a flip back
+  // pings every subscriber with a status change that never happened.
+  if (lsStatus) lsStatus = promoteStatus(bill.status, lsStatus);
   if (lsStatus && lsStatus !== bill.status) {
     console.log(`  ↳ status: ${bill.status ?? '(null)'} → ${lsStatus}`);
     patch.status = lsStatus;
@@ -625,9 +634,28 @@ async function syncOne(bill) {
   return "ok";
 }
 
+/**
+ * Upcoming hearings from getBill's `calendar` (already fetched, no extra
+ * query) → bill_hearings, and one "hearing set" alert per new upcoming
+ * hearing on an active anti/pro bill (scripts/lib/bill-hearings.mjs).
+ */
+let hearingStats = { added: 0, alerted: 0 };
+async function syncHearings(bill, detail) {
+  const hearings = hearingsFromLegiscanCalendar(detail.calendar, bill.state);
+  if (hearings.length === 0) return;
+  try {
+    const r = await recordHearings(sb, { bill, hearings, source: "legiscan", dry: DRY });
+    hearingStats.added += r.added;
+    hearingStats.alerted += r.alerted;
+    for (const l of r.lines) console.log(`  ↳ ${l}`);
+  } catch (e) {
+    console.log(`  ⚠ hearings: ${e.message?.slice(0, 120)}`);
+  }
+}
+
 // ---- main ----
 const runStart = Date.now();
-const BILL_COLS = "id, state, bill_number, kratom_relevance, status, last_action, legiscan_bill_id, session_id, current_committee_name, legiscan_change_hash, legiscan_searched_at";
+const BILL_COLS = "id, state, bill_number, title, active, kratom_relevance, status, last_action, legiscan_bill_id, session_id, current_committee_name, legiscan_change_hash, legiscan_searched_at, official_url, source_url";
 
 async function record(status, notes, rowsUpdated = 0) {
   try {
@@ -679,7 +707,7 @@ if (SPECIFIC) {
   const { data } = await sb.from("bills").select(BILL_COLS)
     .eq("active", true)
     .eq("scope", "state")
-    .in("kratom_relevance", ["anti", "pro"])
+    .in("kratom_relevance", [...TRACKED_RELEVANCE])
     .order("last_synced_at", { ascending: true, nullsFirst: true });
   bills = data ?? [];
 } else if (VOTES_BACKFILL) {
@@ -690,7 +718,7 @@ if (SPECIFIC) {
   // 2026-12-08: an accurate count on every kratom bill, for every official).
   const { data } = await sb.from("bills").select(BILL_COLS)
     .eq("scope", "state")
-    .in("kratom_relevance", ["anti", "pro"]);
+    .in("kratom_relevance", [...TRACKED_RELEVANCE]);
   const byBill = new Map();
   for (let from = 0; ; from += 1000) {
     const { data: v } = await sb.from("bill_votes").select("id, bill_id, source").order("id").range(from, from + 999);
@@ -780,6 +808,7 @@ await record(
     : fail > 0 ? (ok > 0 ? "partial" : "error")
     : (ok + unchanged + final + skip === 0 ? "empty" : "success"),
   `${ok} synced, ${unchanged} unchanged, ${final} final, ${skip} skipped, ${fail} failed, ${waiting} waiting to re-search` +
+    `${hearingStats.added ? ` · ${hearingStats.added} hearings, ${hearingStats.alerted} alerted` : ""}` +
     `${stoppedEarly ? " · stopped at time budget" : ""}${outOfBudget ? " · stopped at LegiScan budget" : ""} · legiscan_calls=${client.calls}`,
   ok,
 );

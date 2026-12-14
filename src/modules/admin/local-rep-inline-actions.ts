@@ -31,6 +31,9 @@ import { verifyOfficialAgainstSource } from "@/lib/local-reps-verify";
 import { normalizeLocality } from "@/lib/locality";
 import { recordAdminAction } from "@/lib/audit";
 import { hasSameOfficial } from "@/lib/official-names";
+import { readOfficialsFromPage } from "@/lib/local-reps-from-page";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { revalidatePath } from "next/cache";
 
 function admin() {
   return createServiceClient(
@@ -217,9 +220,15 @@ export async function acceptSelectedOfficials(input: {
     return { ok: false, error: "No officials selected." };
   }
 
-  if (rows.length > 0) {
-    const { error } = await db.from("legislators").insert(rows);
-    if (error) return { ok: false, error: `Insert failed: ${error.message}` };
+  // One at a time: a name the fuzzy check missed but the unique index knows
+  // (ux_legislators_local_unique) is already there, not a failure, and must
+  // not throw away the rest of the selection.
+  let inserted = 0;
+  for (const row of rows) {
+    const { error } = await db.from("legislators").insert(row);
+    if (!error) { inserted++; continue; }
+    if (error.code === "23505") { alreadyExisted++; continue; }
+    return { ok: false, error: `Couldn't save ${row.full_name}: ${error.message}${inserted ? ` (${inserted} saved before it)` : ""}` };
   }
 
   // Mark matching pending requests fulfilled
@@ -253,11 +262,85 @@ export async function acceptSelectedOfficials(input: {
       details: {
         locality: localityNorm,
         level: input.level,
-        inserted: rows.length,
+        inserted,
         already_existed: alreadyExisted,
       },
     });
   } catch { /* non-fatal */ }
 
-  return { ok: true, inserted: rows.length, alreadyExisted };
+  revalidatePath("/admin/local-rep-requests");
+  return { ok: true, inserted, alreadyExisted };
+}
+
+/**
+ * Read the officials off a page the admin pasted (src/lib/local-reps-from-page.ts),
+ * for the same pick-and-accept panel as AI suggest. No writes.
+ */
+export async function previewFromPage(input: {
+  state: string;
+  locality: string;
+  level: "municipal" | "county";
+  url: string;
+}): Promise<PreviewSuggestionsResult> {
+  const ctx = await getCreatorContext({ require: "add_local_officials" });
+  if (!ctx.ok) return { ok: false, error: "Sign in as an admin or advocate leader." };
+  const stateRaw = input.state.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(stateRaw)) return { ok: false, error: "Invalid state." };
+  if (input.level !== "municipal" && input.level !== "county") return { ok: false, error: "Invalid level." };
+  if (!/^https?:\/\//i.test(input.url.trim())) return { ok: false, error: "Paste the full link, starting with https://" };
+  if (!(await checkRateLimit(`localrep-page:${ctx.userId}`, 40, 3600))) return { ok: false, error: "Rate limit reached — try again in a bit." };
+
+  const localityNorm = normalizeLocality(input.locality, stateRaw) ?? input.locality;
+  const read = await readOfficialsFromPage({ url: input.url, locality: localityNorm, state: stateRaw, level: input.level });
+  if (!read.ok) return { ok: false, error: read.error };
+
+  const { data: existing } = await admin()
+    .from("legislators")
+    .select("full_name")
+    .eq("level", input.level)
+    .eq("locality", localityNorm)
+    .eq("active", true);
+  return {
+    ok: true,
+    locality: localityNorm,
+    // Every name was found on the page itself, so the page is the verification.
+    officials: read.officials.map((o) => ({
+      ...o, tier: "verified" as const, verifier_note: `Named on ${read.host}`, already_exists: hasSameOfficial(existing, o.full_name),
+    })),
+    sources: [read.url],
+  };
+}
+
+/**
+ * Close a roster check whose officials are already right: the request is
+ * fulfilled with nothing added. For "roster_refresh" rows, which the turnover
+ * engine files when it can't confirm a roster by itself.
+ */
+export async function closeRequestAsCurrent(input: {
+  state: string;
+  locality: string;
+  level: "municipal" | "county";
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await getCreatorContext({ require: "add_local_officials" });
+  if (!ctx.ok) return { ok: false, error: "Sign in as an admin or advocate leader." };
+  const mfaErr = requireMfaForMutation(ctx);
+  if (mfaErr) return { ok: false, error: mfaErr };
+  const stateRaw = input.state.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(stateRaw)) return { ok: false, error: "Invalid state." };
+  const { data, error } = await admin()
+    .from("local_rep_requests")
+    .update({ status: "fulfilled", resolved_at: new Date().toISOString(), resolved_by: ctx.userId, reject_reason: "roster checked: already current" })
+    .eq("state", stateRaw)
+    .eq("locality", input.locality)
+    .eq("level", input.level)
+    .eq("status", "pending")
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: "Nothing pending for that place (someone may have closed it already)." };
+  await recordAdminAction({
+    action: "local_rep_request.close_current",
+    details: { state: stateRaw, locality: input.locality, level: input.level, closed: data.length },
+  });
+  revalidatePath("/admin/local-rep-requests");
+  return { ok: true };
 }

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { searchNews } from "@/modules/news/actions";
 import { useChromeMe } from "@/components/chrome/ChromeProvider";
 import { isNewsAbout } from "@/lib/news-state-filter";
+import { US_STATE_CODES } from "@/lib/state-names";
 
 type NewsItem = {
   id: string;
@@ -25,9 +26,7 @@ type NewsItem = {
     | null;
 };
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const STATES = US_STATE_CODES;
 
 const TOPIC_COLORS: Record<string, string> = {
   legislation: "bg-emerald-950/40 text-emerald-300",

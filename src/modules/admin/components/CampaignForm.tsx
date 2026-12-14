@@ -6,10 +6,9 @@ import {
   createCampaign,
   updateCampaign,
 } from "@/modules/admin/campaign-actions";
+import { US_STATE_CODES } from "@/lib/state-names";
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
-];
+const STATES = US_STATE_CODES;
 
 const ROLES = [
   { v: "state_senate", label: "State Senate" },
@@ -30,6 +29,10 @@ type Initial = {
   body_template?: string;
   active?: boolean;
   is_standing?: boolean;
+  /** YYYY-MM-DD (Eastern) or "". */
+  end_date?: string;
+  /** When it closes on its own, in one sentence (campaign-lifetime.ts). */
+  lifetime_note?: string;
 };
 
 export function CampaignForm({ initial }: { initial?: Initial }) {
@@ -115,8 +118,19 @@ export function CampaignForm({ initial }: { initial?: Initial }) {
             defaultChecked={initial?.is_standing ?? false}
             className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
           />
-          Standing (permanent — never auto-expired by the rotating-campaign janitor)
+          Keep open forever (it never closes on its own)
         </label>
+        <label className="block text-sm">
+          <span className="text-zinc-400">End date (optional)</span>
+          <input
+            type="date"
+            name="ends_at"
+            defaultValue={initial?.end_date ?? ""}
+            className="mt-1 block rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm"
+          />
+          <input type="hidden" name="ends_at_was" value={initial?.end_date ?? ""} />
+        </label>
+        {initial?.lifetime_note && <p className="text-xs text-zinc-500">How long it stays open: {initial.lifetime_note}</p>}
       </Section>
 
       {error && (

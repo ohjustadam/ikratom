@@ -7,21 +7,20 @@
  * (LegiScan would still be a nice upgrade later — better status webhooks).
  *
  * Run with:
- *   node --env-file=.env.local scripts/sync-bills.mjs              # all
+ *   node --env-file=.env.local scripts/sync-bills.mjs              # the due states
  *   node --env-file=.env.local scripts/sync-bills.mjs OK            # one state
+ *   --max-calls N   this run's share of the OpenStates key (default JOB_BUDGETS.sweep)
  */
 
 import { createClient } from "@supabase/supabase-js";
 import { deriveStatusFromAction } from "./lib/bill-status.mjs";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
+import { existingTwin, progressPatch } from "./lib/bill-twins.mjs";
+import {
+  createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, SWEEP_QUERY, sweepUrl, sweepSince, dueItems, loadChecks, recordCheck,
+} from "./lib/openstates-budget.mjs";
 
-const STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA",
-  "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM",
-  "NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA",
-  "WV","WI","WY",
-];
-
-const KEYWORDS = ["kratom", "mitragynine", "7-hydroxymitragynine", "7-OH"];
+const STATES = US_STATE_CODES;
 
 const apiKey = process.env.OPENSTATES_API_KEY;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,51 +30,24 @@ if (!apiKey) { console.warn("OPENSTATES_API_KEY not set — skipping bill sync (
 if (!supabaseUrl || !serviceKey) { console.error("Missing Supabase env"); process.exit(1); }
 
 const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- OpenStates request budget (2026-10-03) ---------------------------------
-// The key allows ~250 requests/DAY and is shared with the committee, vote and
-// journey syncs. This sweep alone needs 4 keywords x 51 states = 204+ requests,
-// so it reported "0/51 states synced" as an ERROR for 7 straight days while it
-// was really just out of quota. Now: a per-run request cap (states rotate daily,
-// so every state is covered every few days), and a persistent 429 is read as
-// "today's quota is gone" — stop at once and report partial, not error.
-class QuotaExhausted extends Error {}
-const MAX_REQUESTS = Number(process.env.OPENSTATES_MAX_REQUESTS || (() => { const i = process.argv.indexOf("--max-requests"); return i >= 0 ? process.argv[i + 1] : 60; })());
-let requestsMade = 0;
+// ---- OpenStates call budget (2026-12-14, scripts/lib/openstates-budget.mjs) --
+// The key allows 250 calls a day, shared with the hearings, vote, sponsor and
+// journey jobs. This sweep used to send 4 keyword queries x 51 states (204+
+// calls) and read the key's burst refusals as "daily quota gone", so it swept
+// 1-3 states a day. Now: one combined query per state, only bills changed
+// since that state's last visit (usually one page), states least recently
+// swept first, at most JOB_BUDGETS.sweep calls, paced under the burst limit.
+const argv = process.argv.slice(2);
+const argVal = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
+const MAX_CALLS = Number(argVal("--max-calls") ?? argVal("--max-requests") ?? process.env.OPENSTATES_MAX_REQUESTS ?? JOB_BUDGETS.sweep);
+const MAX_PAGES = 5;
+const os = createOpenStatesClient({ apiKey, job: "sweep", maxCalls: MAX_CALLS });
 
-async function fetchPage(state, query, page = 1, attempt = 0) {
-  if (requestsMade >= MAX_REQUESTS) throw new QuotaExhausted(`per-run budget of ${MAX_REQUESTS} requests reached`);
-  requestsMade++;
-  const url = new URL("https://v3.openstates.org/bills");
-  url.searchParams.set("jurisdiction", state.toLowerCase());
-  url.searchParams.set("q", query);
-  url.searchParams.set("page", String(page));
-  url.searchParams.set("per_page", "20");
-  url.searchParams.set("sort", "updated_desc");
-  // REPEATED params, not a comma list. OpenStates v3 validates each `include`
-  // against an enum, so "abstracts,sources" is one invalid member and EVERY
-  // request returned 422 — the real reason this sweep failed all 51 states
-  // daily (found 2026-10-03; the telemetry blamed the rate limit).
-  url.searchParams.append("include", "abstracts");
-  url.searchParams.append("include", "sources");
-
-  const res = await fetch(url.toString(), {
-    headers: { "X-API-Key": apiKey },
-    signal: AbortSignal.timeout(30_000),
-  });
-
-  // One short retry rides out a burst limit. A second 429 means the DAILY quota
-  // is spent; waiting 30/60/90s per request (the old behaviour) only burned the
-  // job's time budget to learn the same thing 200 times.
-  if (res.status === 429 && attempt < 1) {
-    console.log(`\n    rate limited — waiting 30s once`);
-    await sleep(30_000);
-    return fetchPage(state, query, page, attempt + 1);
-  }
-  if (res.status === 429) throw new QuotaExhausted("OpenStates daily quota exhausted (429 after retry)");
-  if (!res.ok) throw new Error(`OpenStates ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return res.json();
+async function fetchPage(state, since, page = 1) {
+  const r = await os.get(sweepUrl({ state, since, page }));
+  if (!r.ok) throw new Error(`OpenStates ${r.status}: ${String(r.data ?? "").slice(0, 200)}`);
+  return r.data;
 }
 
 /**
@@ -104,34 +76,29 @@ function statusFromBill(b) {
   return deriveStatusFromAction(b.latest_action_description);
 }
 
-async function syncState(state) {
-  process.stdout.write(`  ${state}: `);
+async function syncState(state, since) {
+  process.stdout.write(`  ${state} (since ${since}): `);
   const all = new Map();
 
-  for (const kw of KEYWORDS) {
-    let page = 1;
-    while (true) {
-      let data;
-      try {
-        data = await fetchPage(state, kw, page);
-      } catch (e) {
-        // Quota/budget is not this state's failure: stop the whole run, and let
-        // tomorrow's rotation start here. Partial results for this state are
-        // dropped rather than half-written.
-        if (e instanceof QuotaExhausted) { console.log(`stopped — ${e.message}`); return { state, count: 0, quota: e.message }; }
-        console.log(`FAILED — ${e.message}`);
-        return { state, count: 0, error: e.message };
-      }
-      const results = data.results ?? [];
-      for (const b of results) {
-        if (!all.has(b.id)) all.set(b.id, b);
-      }
-      const max = data.pagination?.max_page ?? 1;
-      if (page >= max) break;
-      page++;
-      await sleep(1100);
+  let page = 1;
+  while (true) {
+    let data;
+    try {
+      data = await fetchPage(state, since, page);
+    } catch (e) {
+      // The budget or the key is not this state's failure: stop the whole run,
+      // and this state stays first in line tomorrow (no check is recorded).
+      // Partial results for this state are dropped rather than half-written.
+      if (e instanceof OpenStatesStop) { console.log(`stopped — ${e.message}`); return { state, count: 0, quota: e.message }; }
+      console.log(`FAILED — ${e.message}`);
+      return { state, count: 0, error: e.message };
     }
-    await sleep(500);
+    for (const b of data?.results ?? []) {
+      if (!all.has(b.id)) all.set(b.id, b);
+    }
+    const max = data?.pagination?.max_page ?? 1;
+    if (page >= max || page >= MAX_PAGES) break;
+    page++;
   }
 
   if (all.size === 0) {
@@ -232,64 +199,84 @@ async function syncState(state) {
       dedupedMap.set(key, r);
     }
   }
-  const deduped = Array.from(dedupedMap.values());
+  const candidates = Array.from(dedupedMap.values());
+
+  // A bill LegiScan already filed under its own session id ("2250") must not
+  // get a second row under OpenStates' label ("222", "2025-2026"): that is how
+  // 279 twin pairs formed, and NJ S 2271's twin sat "in committee" after the
+  // bill moved (PJ round 6, 2026-12-11). Such a bill only lends its newer
+  // progress to the existing row (scripts/lib/bill-twins.mjs).
+  const [{ data: existing, error: exErr }, { data: sessions }] = await Promise.all([
+    supabase.from("bills").select("id, state, bill_number, session_id, status, last_action_at").eq("state", state).in("scope", ["state", "federal"]),
+    supabase.from("legislative_sessions").select("state, legiscan_session_id, session_name, year_start, year_end, special").eq("state", state),
+  ]);
+  if (exErr) {
+    console.log(`DB ERROR — ${exErr.message}`);
+    return { state, count: 0, error: exErr.message };
+  }
+  const deduped = [];
+  let routed = 0;
+  for (const r of candidates) {
+    const twin = existingTwin(r, existing ?? [], sessions ?? []);
+    if (!twin) { deduped.push(r); continue; }
+    routed++;
+    const patch = progressPatch(twin, r);
+    if (!patch) continue;
+    const { error: upErr } = await supabase.from("bills").update(patch).eq("id", twin.id);
+    if (upErr) console.log(`\n    ✗ ${r.bill_number}: ${upErr.message}`);
+  }
 
   // Upsert by (state, bill_number, session_id) — matches the mig-0243 unique
   // index. Bills update over time as they progress, but a new session's bill of
   // the same number lands as its own row.
-  const { error } = await supabase
-    .from("bills")
-    .upsert(deduped, { onConflict: "state,bill_number,session_id" });
+  const { error } = deduped.length
+    ? await supabase.from("bills").upsert(deduped, { onConflict: "state,bill_number,session_id" })
+    : { error: null };
 
   if (error) {
     console.log(`DB ERROR — ${error.message}`);
     return { state, count: 0, error: error.message };
   }
-  console.log(`${deduped.length} bill(s)`);
-  return { state, count: deduped.length };
+  console.log(`${candidates.length} bill(s)${routed ? ` (${routed} already filed under another session label)` : ""}`);
+  return { state, count: candidates.length };
 }
 
 // ---------- main ----------
 // Positional arg = single state; --max-minutes = wall-clock budget so the CI
 // step timeout never kills us mid-loop (uninterrupted-flow hardening 2026-07-05).
-const rawArgs = process.argv.slice(2);
-const mmIdx = rawArgs.indexOf("--max-minutes");
-const MAX_MINUTES = mmIdx >= 0 ? parseInt(rawArgs[mmIdx + 1] ?? "0") : 0;
+const MAX_MINUTES = parseInt(argVal("--max-minutes") ?? "0");
 const MAX_RUN_MS = MAX_MINUTES > 0 ? MAX_MINUTES * 60_000 : Infinity;
-// The value-skip must only apply when the flag is present: with mmIdx = -1 the
-// old `i !== mmIdx + 1` silently dropped argv[0], so `sync-bills.mjs OK` ran all 51.
-const rqIdx = rawArgs.indexOf("--max-requests");
-const positional = rawArgs.filter((a, i) => !a.startsWith("--") && (mmIdx < 0 || i !== mmIdx + 1) && (rqIdx < 0 || i !== rqIdx + 1));
+// Flags that take a value: their value is not a positional state code.
+const VALUED = new Set(["--max-minutes", "--max-requests", "--max-calls"]);
+const positional = argv.filter((a, i) => !a.startsWith("--") && !VALUED.has(argv[i - 1]));
 const onlyState = positional[0]?.toUpperCase();
-let targets = onlyState
-  ? STATES.includes(onlyState) ? [onlyState] : (() => { console.error(`Unknown state ${onlyState}`); process.exit(1); })()
-  : STATES;
-// Rotate the start state by day-of-year: with a wall-clock budget an early
-// stop would otherwise starve the SAME alphabetical tail (WV/WI/WY) forever.
-// Rotation guarantees every state leads the queue within a ~51-day window.
-// Unconditional now that a request budget (not just a time budget) can end the
-// run early: without rotation the same alphabetical head would use the quota every day.
-if (!onlyState) {
-  const dayOfYear = Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 86_400_000);
-  const off = dayOfYear % targets.length;
-  targets = [...targets.slice(off), ...targets.slice(0, off)];
-}
+if (onlyState && !STATES.includes(onlyState)) { console.error(`Unknown state ${onlyState}`); process.exit(1); }
 
-console.log(`\nSyncing kratom-related bills for ${targets.length} state(s) via OpenStates…\n`);
-console.log(`Keywords: ${KEYWORDS.join(", ")}\n`);
+// States least recently swept first (openstates_checks, job 'sweep'). One swept
+// in the last 20 hours is skipped, so a same-day rerun spends nothing; a state
+// the budget did not reach today is first tomorrow. A named state always runs.
+const checks = await loadChecks(supabase, "sweep");
+const targets = onlyState
+  ? [onlyState]
+  : dueItems(STATES, checks, { key: (s) => s, okDays: 20 / 24, missDays: 0 });
+
+console.log(`\nSyncing kratom-related bills for ${targets.length} state(s) via OpenStates (≤${MAX_CALLS} calls)…\n`);
+console.log(`Query: ${SWEEP_QUERY}\n`);
 
 const t0 = Date.now();
 const summary = [];
 let quotaStop = null;
 for (const state of targets) {
   if (Date.now() - t0 > MAX_RUN_MS) {
-    console.log(`\n⏱ Reached ${MAX_MINUTES}-min wall-clock budget after ${summary.length}/${targets.length} states — stopping early (states rotate; tomorrow's run covers the rest).`);
+    console.log(`\n⏱ Reached ${MAX_MINUTES}-min wall-clock budget after ${summary.length}/${targets.length} states — stopping early (the rest are first tomorrow).`);
     break;
   }
-  const r = await syncState(state);
+  const callsBefore = os.stats.calls;
+  const r = await syncState(state, sweepSince(checks.get(state)));
   if (r.quota) { quotaStop = r.quota; break; }
   summary.push(r);
-  await sleep(1500);
+  // Only a good visit moves the state's clock: its time is the next updated_since.
+  if (!r.error) await recordCheck(supabase, { job: "sweep", key: state, outcome: "ok", calls: os.stats.calls - callsBefore, found: r.count });
 }
 
 const total = summary.reduce((a, b) => a + (b.count || 0), 0);
@@ -313,8 +300,8 @@ try {
     // quota allowed and the rotation resumes tomorrow. Only real failures are errors.
     status: failed.length && failed.length === summary.length ? "error" : quotaStop ? "partial" : total > 0 ? "success" : "empty",
     rows_updated: total,
-    notes: `${summary.length}/${targets.length} states checked · ${found.length} with bills · ${requestsMade} requests`
-      + `${quotaStop ? ` · stopped: ${quotaStop} (rotation resumes tomorrow)` : ""}`
+    notes: `${summary.length}/${STATES.length} states swept · ${targets.length} due · ${found.length} with changed bills · ${os.summary()}`
+      + `${quotaStop ? ` · stopped: ${quotaStop} (the rest are first tomorrow)` : ""}`
       + `${failed.length ? ` · failed: ${failed.map((f) => f.state).join(",").slice(0, 120)}` : ""}`,
   });
 } catch { /* best-effort */ }

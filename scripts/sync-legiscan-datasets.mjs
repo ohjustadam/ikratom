@@ -14,7 +14,7 @@
  * Discovery + freshness + session hygiene in one pass:
  *   - DISCOVERS bills (inserts ones we never had), keyed by legiscan_bill_id
  *     (globally unique per session → multi-session safe, no migration).
- *   - Captures status (STATUS_MAP), last_action/last_action_at, session_id,
+ *   - Captures status (LEGISCAN_STATUS_MAP in lib/bill-status.mjs), last_action/last_action_at, session_id,
  *     source_url, committee, and the full history → bill_actions.
  *   - SESSION HYGIENE: active=true only for the state's CURRENT session or
  *     enacted laws; older non-enacted bills (e.g. CA AB 2365, 2023-24) →
@@ -30,7 +30,8 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { createRequire } from "node:module";
-import { terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { isTerminalStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
+import { US_STATE_CODES } from "./lib/us-states.mjs";
 const require = createRequire(import.meta.url);
 const yauzl = require("yauzl");
 
@@ -46,9 +47,8 @@ const SINCE = num(arg("--since"), 2023);       // earliest session year_end to i
 const DRY = args.includes("--dry-run");
 if (!STATE && !ALL) { console.error("Usage: --state XX | --all  [--since YYYY] [--dry-run]"); process.exit(1); }
 
-const STATUS_MAP = { 1: "introduced", 2: "in_committee", 3: "in_committee", 4: "passed_chamber", 5: "passed_chamber", 6: "enacted", 7: "vetoed", 8: "dead", 9: "dead", 10: "dead" };
 const KW = /\b(kratom|mitragyn|mitragyna speciosa|7-?hydroxy|7-?oh\b|hydroxymitragynine)\b/i;
-const ALL_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC"];
+const ALL_STATES = US_STATE_CODES;
 
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const t0 = Date.now();
@@ -119,9 +119,9 @@ async function ingestState(state) {
         // bills whose action says "became law"/"approved by governor"/"enacted").
         // Promote to the action-derived terminal state when the code is still
         // non-terminal, so this heal can't revert backfill-bill-status.mjs.
-        const codeStatus = STATUS_MAP[b.status] ?? "introduced";
+        const codeStatus = statusFromLegiscanStatus(b.status) ?? "introduced";
         const actionTerminal = terminalStatusFromAction(last?.action);
-        const status = actionTerminal && !["enacted", "vetoed", "dead"].includes(codeStatus)
+        const status = actionTerminal && !isTerminalStatus(codeStatus)
           ? actionTerminal
           : codeStatus;
         const isCurrent = ses.session_id === currentSessionId;
