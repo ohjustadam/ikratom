@@ -214,6 +214,7 @@ How each feature works, and why, moved word for word to [`docs/FEATURES.md`](doc
 - [The smart link box (2026-11-25)](docs/FEATURES.md#the-smart-link-box-2026-11-25)
 - [The video and podcast library (2026-11-28, migration 0346)](docs/FEATURES.md#the-video-and-podcast-library-2026-11-28-migration-0346)
 - [Before the Vote (2026-11-28)](docs/FEATURES.md#before-the-vote-2026-11-28)
+- [Letters: rounds, address reports, setup pop-up (2026-12-11, PJ round 5)](docs/FEATURES.md#letters-rounds-address-reports-setup-pop-up-2026-12-11-pj-round-5-1251)
 
 Add a new feature's notes there, not here. This file keeps only what every session needs: where things run, what costs money, how the platform watches itself, and what will bite you.
 
