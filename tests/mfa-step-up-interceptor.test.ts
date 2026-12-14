@@ -75,6 +75,29 @@ describe("the refusal signal", () => {
     expect(hits).toContain("lib/mfa-error.ts");
     expect(hits.filter((h) => h !== "lib/mfa-error.ts")).toEqual([]);
   });
+
+  it("only the full-page sign-in sends anyone to /login/mfa; every other prompt is the pop-up", () => {
+    const root = path.resolve(__dirname, "../src");
+    const hits = new Set<string>();
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = path.join(dir, name);
+        if (statSync(p).isDirectory()) {
+          if (name !== "__tests__") walk(p);
+        } else if (/\.(ts|tsx)$/.test(name)) {
+          for (const line of readFileSync(p, "utf8").split("\n")) {
+            const code = line.trim();
+            if (/^(\*|\/\/|\/\*)/.test(code)) continue;
+            if (code.includes("/login/mfa")) hits.add(path.relative(root, p).replace(/\\/g, "/"));
+          }
+        }
+      }
+    };
+    walk(root);
+    // Non-vacuity: the scan does see the sign-in flow's own step 2.
+    expect(hits.has("modules/auth/actions.ts")).toBe(true);
+    expect([...hits].filter((h) => h !== "modules/auth/actions.ts")).toEqual([]);
+  });
 });
 
 describe("request and reply checks", () => {
