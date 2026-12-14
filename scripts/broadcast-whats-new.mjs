@@ -51,13 +51,24 @@ const STATELESS = args.includes("--stateless");
 // /briefings/<slug>. Default (no flag) is unchanged: patch notes -> /whats-new.
 // Never make this the default.
 const BRIEFING = args.includes("--briefing");
+// --page points the notification straight at a site page, with the title and
+// summary given here (owner, 2026-12-14: the 7-OH step-down guide at /7-oh gets
+// its own notification, one tap to the page, not via a patch note).
+//   --page /7-oh --title "..." --summary "..." [--all-users] [--dry-run]
+// It goes out as kind 'whats_new', so a member who turned announcements off
+// does not get it (notification_category, migration 0327).
+const PAGE = arg("--page");
+export const PAGE_RE = /^\/[a-z0-9][a-z0-9/-]{0,80}$/;
 
-if (!SLUG) {
-  console.error("Usage: --slug 2026-05-17-update [--briefing] [--all-users] [--dry-run]");
+if (PAGE) {
+  if (BRIEFING || SLUG) { console.error("--page cannot be combined with --slug or --briefing."); process.exit(1); }
+  if (!PAGE_RE.test(PAGE)) { console.error(`Invalid --page "${PAGE}" (an internal path like /7-oh).`); process.exit(1); }
+} else if (!SLUG) {
+  console.error("Usage: --slug 2026-05-17-update [--briefing] [--all-users] [--dry-run]\n   or: --page /7-oh --title \"…\" --summary \"…\" [--all-users] [--dry-run]");
   process.exit(1);
 }
 // SLUG is interpolated into a filesystem path — keep it to the slug charset.
-if (!/^[a-z0-9-]+$/.test(SLUG)) {
+if (!PAGE && !/^[a-z0-9-]+$/.test(SLUG)) {
   console.error(`Invalid --slug "${SLUG}" (expected lowercase letters, digits, hyphens).`);
   process.exit(1);
 }
@@ -72,7 +83,11 @@ const sb = createClient(
 const contentDir = BRIEFING ? "briefings" : "patch-notes";
 const filePath = join(process.cwd(), "src", "content", contentDir, `${SLUG}.md`);
 let title, summary;
-try {
+if (PAGE) {
+  title = (arg("--title") ?? "").trim().slice(0, 120);
+  summary = (arg("--summary") ?? "").trim().slice(0, 300);
+  if (!title || !summary) { console.error("--page needs --title and --summary."); process.exit(1); }
+} else try {
   let raw = null;
   try { raw = readFileSync(filePath, "utf8"); } catch { /* not a committed file */ }
   if (raw) {
@@ -94,14 +109,14 @@ try {
   process.exit(1);
 }
 
-const link = BRIEFING ? `/briefings/${SLUG}` : `/whats-new/${SLUG}`;
+const link = PAGE ?? (BRIEFING ? `/briefings/${SLUG}` : `/whats-new/${SLUG}`);
 // Dedupe is keyed on (kind, link), so a distinct kind keeps briefing pushes
 // from ever colliding with a what's-new push's idempotency check.
 const notifKind = BRIEFING ? "briefing" : "whats_new";
 // Owner, 2026-11-18: a patch-note notification opens with an eye-catcher, so
 // a phone that cuts the title short still shows what this is.
 export const PATCH_NOTE_PREFIX = "🛠️ Showing our work · Patch notes: ";
-const notifTitle = BRIEFING ? title : `${PATCH_NOTE_PREFIX}${title}`;
+const notifTitle = BRIEFING || PAGE ? title : `${PATCH_NOTE_PREFIX}${title}`;
 
 console.log(`Broadcasting "${title}"`);
 console.log(`Link: ${link}`);
@@ -195,6 +210,6 @@ try {
     finished_at: new Date().toISOString(),
     status: "success",
     rows_updated: inserted,
-    notes: `slug=${SLUG} target=${ALL_USERS ? "all" : "push-subscribed"}`,
+    notes: `${PAGE ? `page=${PAGE}` : `slug=${SLUG}`} target=${ALL_USERS ? "all" : "push-subscribed"}`,
   });
 } catch { /* best-effort */ }
