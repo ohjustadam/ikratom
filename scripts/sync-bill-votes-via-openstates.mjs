@@ -48,14 +48,26 @@
  *   node --env-file=.env.local scripts/sync-bill-votes-via-openstates.mjs --dry-run
  *
  * Flags:
- *   --limit N      max bills per run (default 50; tune down if OS quota tight)
+ *   --limit N      max candidate bills per run (default 50)
+ *   --max-calls N  this run's share of the OpenStates key (default JOB_BUDGETS.votes)
  *   --bill <uuid>  process just this bill (debug / targeted backfill)
  *   --dry-run      fetch + parse but don't write
  *   --force        re-process bills that already have votes (default: skip)
+ *
+ * Budget (2026-12-14, scripts/lib/openstates-budget.mjs): it used to retry the
+ * same handful of no-vote and not-found bills (local ordinances among them)
+ * first every day, and to stop at the first 429 even when that was the key's
+ * per-minute limit — refused daily since at least 12-10. Now only state bills
+ * with a legislative number, a no-vote bill again after 7 days or as soon as
+ * it moves (a new action is when a roll call appears), paced under the burst
+ * limit, at most JOB_BUDGETS.votes calls.
  */
 
 import { createClient } from "@supabase/supabase-js";
 import { synthesizeRollCallId, openStatesVoteKey, optionToCode, nameMapFromRows, voterResolver } from "./lib/openstates-votes.mjs";
+import {
+  createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, dueItems, loadChecks, recordCheck, isLegislativeIdentifier,
+} from "./lib/openstates-budget.mjs";
 
 import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 const args = process.argv.slice(2);
@@ -63,6 +75,7 @@ const arg = (n, fallback = null) => { const i = args.indexOf(n); return i >= 0 ?
 const flag = (n) => args.includes(n);
 
 const LIMIT = parseInt(arg("--limit", "50"), 10);
+const MAX_CALLS = Number(arg("--max-calls", String(JOB_BUDGETS.votes)));
 const SPECIFIC = arg("--bill");
 const DRY_RUN = flag("--dry-run");
 const FORCE = flag("--force");
@@ -77,6 +90,7 @@ const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
 );
+const os = createOpenStatesClient({ apiKey: OPENSTATES_KEY, job: "votes", maxCalls: MAX_CALLS });
 
 // The synthetic roll-call id and its key live in lib/openstates-votes.mjs,
 // shared with repair-openstates-vote-members.mjs. The key must never be empty:
@@ -117,21 +131,21 @@ async function fetchVotesForBill(bill) {
   if (!session) return { skipped: "no session_id" };
   const identifier = encodeURIComponent(bill.bill_number);
   const url = `https://v3.openstates.org/bills/${state}/${encodeURIComponent(session)}/${identifier}?include=votes`;
-  const res = await fetch(url, {
-    headers: { "X-API-Key": OPENSTATES_KEY },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (res.status === 429) {
-    return { rateLimited: true };
+  let res;
+  try {
+    res = await os.get(url);
+  } catch (e) {
+    // The share is spent or the key refused: stop, this bill stays due.
+    if (e instanceof OpenStatesStop) return { rateLimited: true, reason: e.message };
+    return { error: String(e?.message ?? e).slice(0, 200) };
   }
   if (res.status === 404) {
     return { notFound: true };
   }
   if (!res.ok) {
-    return { error: `OpenStates ${res.status}: ${(await res.text()).slice(0, 200)}` };
+    return { error: `OpenStates ${res.status}: ${String(res.data ?? "").slice(0, 200)}` };
   }
-  const data = await res.json();
-  return { votes: data?.votes ?? [] };
+  return { votes: res.data?.votes ?? [] };
 }
 
 // =============================================================
@@ -250,82 +264,102 @@ async function persistVotes(bill, votes) {
 // =============================================================
 // Main: pick the next N bills with no vote data and process them.
 // =============================================================
+const t0 = new Date().toISOString();
+async function writeRun(status, notes, rows = 0) {
+  if (DRY_RUN) return;
+  // Telemetry for the shared "openstates" registry entry. The registry comment
+  // says sibling scripts kept this label fresh; they stopped, and because this
+  // script wrote nothing of its own the label went silent with no way to tell
+  // which consumer had died. Writing it here gives the label a real owner.
+  try {
+    await sb.from("scraper_runs").insert({
+      source: "openstates",
+      started_at: t0,
+      finished_at: new Date().toISOString(),
+      status,
+      rows_added: rows,
+      notes,
+    });
+  } catch { /* best-effort telemetry */ }
+}
+
 let bills;
+let candidates = 0;
 if (SPECIFIC) {
   const { data } = await sb.from("bills").select("id, state, bill_number, session_id").eq("id", SPECIFIC).single();
   bills = data ? [data] : [];
 } else {
-  // Active bills that don't have any bill_votes rows yet (when --force isn't set).
-  // We can't directly LEFT JOIN in PostgREST, so we do two queries.
+  // Active state bills with a legislative number that don't have any
+  // bill_votes rows yet (when --force isn't set). We can't directly LEFT JOIN
+  // in PostgREST, so we do two queries.
   const { data: allBills } = await sb
     .from("bills")
-    .select("id, state, bill_number, session_id")
+    .select("id, state, bill_number, session_id, last_action_at")
     .eq("active", true)
+    .eq("scope", "state")
     .in("kratom_relevance", [...TRACKED_RELEVANCE])
     .not("session_id", "is", null)
     .order("last_action_at", { ascending: false, nullsFirst: false });
+  const legislative = (allBills ?? []).filter((b) => isLegislativeIdentifier(b.bill_number));
+  let pool = legislative;
   if (!FORCE) {
     const { data: alreadyHaveVotes } = await sb
       .from("bill_votes")
       .select("bill_id")
       .range(0, 9999);
     const haveSet = new Set((alreadyHaveVotes ?? []).map(r => r.bill_id));
-    bills = (allBills ?? []).filter(b => !haveSet.has(b.id)).slice(0, LIMIT);
-  } else {
-    bills = (allBills ?? []).slice(0, LIMIT);
+    pool = legislative.filter(b => !haveSet.has(b.id));
   }
+  candidates = pool.length;
+  // Due first (openstates_checks, job 'votes'): never read, moved since the
+  // last read, or a week since a no-vote / not-found answer.
+  const checks = await loadChecks(sb, "votes");
+  bills = dueItems(pool, checks, {
+    key: (b) => b.id, changedAt: (b) => b.last_action_at, okDays: 7, missDays: 7,
+  }).slice(0, LIMIT);
 }
 
 if (bills.length === 0) {
   console.log("No bills need vote sync. Done.");
+  // Still a row: the staleness pager must see the job ran.
+  await writeRun("empty", `0 due of ${candidates} without votes · ${os.summary()}`);
   process.exit(0);
 }
 
-console.log(`Syncing votes for ${bills.length} bill(s) via OpenStates${DRY_RUN ? " (DRY RUN)" : ""}…`);
+console.log(`Syncing votes for up to ${bills.length} due bill(s) of ${candidates} via OpenStates (≤${MAX_CALLS} calls)${DRY_RUN ? " (DRY RUN)" : ""}…`);
 
-let ok = 0, fail = 0, noVotes = 0, quotaHit = false;
+let ok = 0, fail = 0, noVotes = 0, quotaHit = null;
+const visit = (b, outcome, found = 0) => (DRY_RUN || SPECIFIC ? null : recordCheck(sb, { job: "votes", key: b.id, outcome, found }));
 for (let i = 0; i < bills.length; i++) {
   const b = bills[i];
   process.stdout.write(`  [${i + 1}/${bills.length}] ${b.state} ${b.bill_number}… `);
 
   const fetch_r = await fetchVotesForBill(b);
   if (fetch_r.rateLimited) {
-    console.log("RATE LIMITED — stopping early so we don't burn quota");
-    quotaHit = true;
+    console.log(`stopped — ${fetch_r.reason}`);
+    quotaHit = fetch_r.reason;
     break;
   }
-  if (fetch_r.notFound) { console.log("not found in OpenStates"); fail++; continue; }
-  if (fetch_r.error) { console.log(`FAIL: ${fetch_r.error}`); fail++; continue; }
+  if (fetch_r.notFound) { console.log("not found in OpenStates"); fail++; await visit(b, "not_found"); continue; }
+  if (fetch_r.error) { console.log(`FAIL: ${fetch_r.error}`); fail++; await visit(b, "error"); continue; }
   if (fetch_r.skipped) { console.log(`skip (${fetch_r.skipped})`); continue; }
 
   const votes = fetch_r.votes;
-  if (votes.length === 0) { console.log("no votes recorded"); noVotes++; continue; }
+  if (votes.length === 0) { console.log("no votes recorded"); noVotes++; await visit(b, "none"); continue; }
 
   const persist_r = await persistVotes(b, votes);
-  if (!persist_r.ok) { console.log(`FAIL: ${persist_r.error}`); fail++; continue; }
+  if (!persist_r.ok) { console.log(`FAIL: ${persist_r.error}`); fail++; await visit(b, "error"); continue; }
   console.log(`✓ ${persist_r.voteRows} vote(s), ${persist_r.memberRows} member rows${persist_r.dryRun ? " (dry)" : ""}`);
   ok++;
-
-  // Polite delay — OpenStates docs ask for ≤ 1 req/sec on free tier.
-  await new Promise(r => setTimeout(r, 1500));
+  await visit(b, "ok", persist_r.voteRows);
 }
 
-console.log(`\nDone. ok=${ok}, no-votes=${noVotes}, fail=${fail}, rate-limited=${quotaHit}`);
+console.log(`\nDone. ok=${ok}, no-votes=${noVotes}, fail=${fail}${quotaHit ? `, stopped: ${quotaHit}` : ""} · ${os.summary()}`);
 
-// Telemetry for the shared "openstates" registry entry. The registry comment
-// says sibling scripts kept this label fresh; they stopped, and because this
-// script wrote nothing of its own the label went silent with no way to tell
-// which consumer had died. Writing it here gives the label a real owner.
-try {
-  await sb.from("scraper_runs").insert({
-    source: "openstates",
-    started_at: new Date().toISOString(),
-    finished_at: new Date().toISOString(),
-    status: quotaHit ? "error" : (ok === 0 ? "empty" : "success"),
-    rows_added: ok,
-    notes: `ok=${ok} no-votes=${noVotes} fail=${fail}${quotaHit ? " RATE-LIMITED" : ""}`,
-  });
-} catch { /* best-effort telemetry */ }
-if (quotaHit) {
-  console.log(`Stopped early due to OpenStates rate limit. Rerun tomorrow; idempotent on already-synced bills.`);
-}
+// A stop at the budget or the key's limit is partial, never error: the bills
+// not reached stay due and lead the next run.
+await writeRun(
+  quotaHit ? "partial" : (ok === 0 ? "empty" : "success"),
+  `ok=${ok} no-votes=${noVotes} fail=${fail} · ${bills.length} due of ${candidates} · ${os.summary()}${quotaHit ? ` · stopped: ${quotaHit}` : ""}`,
+  ok,
+);

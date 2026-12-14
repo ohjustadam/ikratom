@@ -16,18 +16,29 @@
  *   node --env-file=.env.local scripts/sync-bill-sponsors.mjs --state NY
  *   node --env-file=.env.local scripts/sync-bill-sponsors.mjs --state NY --limit 10
  *   node --env-file=.env.local scripts/sync-bill-sponsors.mjs --all
+ *   --max-calls N   this run's share of the OpenStates key (default JOB_BUDGETS.sponsors)
  *
- * Polite: 1.2s delay per API call (OpenStates rate limits 100/min).
+ * Budget (2026-12-14, scripts/lib/openstates-budget.mjs): this sync used to
+ * re-read every tracked bill every day (~170 calls of the key's 250), though
+ * sponsors rarely change. Now it reads only bills that are due — never read,
+ * moved since their last read, read OK 14+ days ago, or missed (not found, no
+ * sponsors) 7+ days ago — at most JOB_BUDGETS.sponsors a run, paced under the
+ * key's burst limit. Local ordinances and other non-legislative identifiers
+ * are skipped: OpenStates does not carry them.
  */
 import { createClient } from "@supabase/supabase-js";
 
 import { STANCE_VALUES } from "./lib/kratom-stance.mjs";
+import {
+  createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, dueItems, loadChecks, recordCheck, isLegislativeIdentifier,
+} from "./lib/openstates-budget.mjs";
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
 const STATE = arg("--state");
 const ALL = args.includes("--all");
 const LIMIT = parseInt(arg("--limit") ?? "200");
 const DRY_RUN = args.includes("--dry-run");
+const MAX_CALLS = Number(arg("--max-calls") ?? JOB_BUDGETS.sponsors);
 // Wall-clock budget. The GHA job times out at 30 min; OpenStates throttling can
 // make each bill burn its full retry budget, so the loop can grind past 30 min
 // and get HARD-CANCELLED mid-loop — which skips the scraper_runs telemetry write
@@ -55,9 +66,9 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SB_URL || !SB_KEY) { console.error("Missing Supabase env"); process.exit(1); }
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const os = createOpenStatesClient({ apiKey, job: "sponsors", maxCalls: MAX_CALLS });
 
-async function fetchBillDetail(state, billNumber, attempt = 0) {
+async function fetchBillDetail(state, billNumber) {
   // We don't store openstates UUIDs, so search by jurisdiction + identifier.
   // The first result is the bill in the current session (sorted by updated_desc).
   const url = new URL("https://v3.openstates.org/bills");
@@ -66,20 +77,10 @@ async function fetchBillDetail(state, billNumber, attempt = 0) {
   url.searchParams.set("include", "sponsorships");
   url.searchParams.set("per_page", "5");
   url.searchParams.set("sort", "updated_desc");
-  const res = await fetch(url.toString(), {
-    headers: { "X-API-Key": apiKey },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (res.status === 429 && attempt < 3) {
-    const ra = parseInt(res.headers.get("retry-after") ?? "", 10);
-    const wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 90_000) : (attempt + 1) * 20_000;
-    console.log(`    rate limited — waiting ${Math.round(wait / 1000)}s`);
-    await sleep(wait);
-    return fetchBillDetail(state, billNumber, attempt + 1);
-  }
-  if (!res.ok) throw new Error(`OpenStates ${res.status}`);
-  const data = await res.json();
-  return data?.results?.[0] ?? null;
+  // Throws OpenStatesStop when this job's share is spent or the key refuses.
+  const r = await os.get(url.toString());
+  if (!r.ok) throw new Error(`OpenStates ${r.status}`);
+  return r.data?.results?.[0] ?? null;
 }
 
 // Normalize names for fuzzy match: lowercase, strip titles, collapse spaces
@@ -120,6 +121,7 @@ async function processBill(bill, legIndex) {
   try {
     detail = await fetchBillDetail(bill.state, bill.bill_number);
   } catch (e) {
+    if (e instanceof OpenStatesStop) throw e;
     return { bill: tag, status: "fetch-error", error: e.message };
   }
   if (!detail) return { bill: tag, status: "not-found" };
@@ -182,15 +184,42 @@ async function processBill(bill, legIndex) {
 // ---------- main ----------
 const targets = STATE ? [STATE.toUpperCase()] : null;
 let query = sb.from("bills")
-  .select("id, state, bill_number, source_url")
+  .select("id, state, bill_number, source_url, last_action_at")
   .eq("active", true)
   .in("kratom_relevance", [...STANCE_VALUES])
+  .in("scope", ["state", "federal"])
   .order("last_action_at", { ascending: false, nullsFirst: false })
   .limit(LIMIT);
 if (targets) query = query.in("state", targets);
-const { data: bills, error: billsErr } = await query;
+const { data: candidates, error: billsErr } = await query;
 if (billsErr) { console.error(billsErr.message); process.exit(1); }
-if (!bills || bills.length === 0) { console.log("No bills to process."); process.exit(0); }
+const t0 = Date.now();
+const checks = await loadChecks(sb, "sponsors");
+const legislative = (candidates ?? []).filter((b) => isLegislativeIdentifier(b.bill_number));
+// Due first (openstates_checks, job 'sponsors'); the budget decides how many.
+const bills = dueItems(legislative, checks, {
+  key: (b) => b.id, changedAt: (b) => b.last_action_at, okDays: 14, missDays: 7,
+});
+console.log(`${candidates?.length ?? 0} tracked bills · ${legislative.length} with a legislative number · ${bills.length} due · ≤${MAX_CALLS} calls`);
+async function writeRun(status, notes) {
+  if (DRY_RUN) return;
+  try {
+    await sb.from("scraper_runs").insert({
+      source: "sync_bill_sponsors",
+      started_at: new Date(t0).toISOString(),
+      finished_at: new Date().toISOString(),
+      status,
+      rows_added: 0,
+      notes,
+    });
+  } catch { /* best-effort */ }
+}
+if (bills.length === 0) {
+  console.log("No bills due.");
+  // Still a row: the staleness pager must see the job ran.
+  await writeRun("empty", `0 due of ${legislative.length} bills · ${os.summary()}`);
+  process.exit(0);
+}
 
 // Cache legislator lookups per state
 const legCache = new Map();
@@ -199,57 +228,57 @@ async function legFor(state) {
   return legCache.get(state);
 }
 
-console.log(`Processing ${bills.length} bills${DRY_RUN ? " [DRY RUN]" : ""}…\n`);
-const t0 = Date.now();
+console.log(`Processing up to ${bills.length} due bills${DRY_RUN ? " [DRY RUN]" : ""}…\n`);
 const results = [];
-// Circuit breaker: when OpenStates hard-rate-limits us, every bill burns the
-// full retry budget (~3 min each) and the job grinds into its 30-min timeout
-// (root cause of the 2026-06-05 failure). After a run of consecutive 429s,
-// bail cleanly with partial progress — the daily re-run continues. Structural
-// fix: a LegiScan key offloads bill data from OpenStates (see V2_KICKOFF).
-let consecutive429 = 0;
-let stoppedEarly = false;
-const BREAK_AFTER = 6;
+let stoppedEarly = null;
+// Each visit's outcome, so the bill is due again at the right time.
+const OUTCOME = { ok: "ok", "no-sponsors": "none", "not-found": "not_found" };
 for (const b of bills) {
   // Wall-clock guard: bail before the CI hard-timeout so telemetry is written.
   if (Date.now() - t0 > MAX_RUN_MS) {
-    stoppedEarly = true;
-    console.log(`\n⏱ Reached ${MAX_MINUTES}-min wall-clock budget — stopping early (partial run) so telemetry is recorded before the CI timeout. Daily re-run continues where this left off.`);
+    stoppedEarly = `${MAX_MINUTES}-min wall clock`;
+    console.log(`\n⏱ Reached ${MAX_MINUTES}-min wall-clock budget — stopping early (partial run) so telemetry is recorded before the CI timeout. The rest stay due.`);
     break;
   }
   const legIndex = await legFor(b.state);
   process.stdout.write(`  ${b.state} ${b.bill_number} `);
-  const r = await processBill(b, legIndex);
-  results.push(r);
-  if (r.status === "ok") {
-    consecutive429 = 0;
-    console.log(`✓ ${r.total} sponsors (${r.matched} matched, ${r.unmatched} unmatched)`);
-  } else {
-    if (r.status === "fetch-error" && /429/.test(r.error ?? "")) consecutive429++;
-    console.log(`${r.status}` + (r.error ? `: ${r.error.slice(0, 60)}` : ""));
-  }
-  if (consecutive429 >= BREAK_AFTER) {
-    stoppedEarly = true;
-    console.log(`\n⚠ OpenStates rate-limited ${BREAK_AFTER}x in a row — stopping early (partial run). Daily re-run will continue.`);
+  let r;
+  try {
+    r = await processBill(b, legIndex);
+  } catch (e) {
+    if (!(e instanceof OpenStatesStop)) throw e;
+    // The share is spent or the key refused: this bill was not read, so it
+    // stays due (no check recorded) and is first in line next run.
+    stoppedEarly = e.message;
+    console.log(`stopped — ${e.message}`);
     break;
   }
-  await sleep(1200);
+  results.push(r);
+  if (!DRY_RUN) await recordCheck(sb, { job: "sponsors", key: b.id, outcome: OUTCOME[r.status] ?? "error", found: r.total ?? 0 });
+  if (r.status === "ok") {
+    console.log(`✓ ${r.total} sponsors (${r.matched} matched, ${r.unmatched} unmatched)`);
+  } else {
+    console.log(`${r.status}` + (r.error ? `: ${r.error.slice(0, 60)}` : ""));
+  }
 }
 
 const elapsed = ((Date.now() - t0) / 1000 / 60).toFixed(1);
 const ok = results.filter(r => r.status === "ok").length;
 const totalSponsors = results.reduce((s, r) => s + (r.total ?? 0), 0);
 const totalMatched = results.reduce((s, r) => s + (r.matched ?? 0), 0);
-console.log(`\nDone in ${elapsed} min — ${ok}/${results.length} bills processed, ${totalSponsors} sponsors total (${totalMatched} matched to legislators)`);
+console.log(`\nDone in ${elapsed} min — ${ok}/${results.length} bills processed, ${totalSponsors} sponsors total (${totalMatched} matched to legislators) · ${os.summary()}`);
 
-try {
+if (!DRY_RUN) try {
   await sb.from("scraper_runs").insert({
     source: "sync_bill_sponsors",
     started_at: new Date(t0).toISOString(),
     finished_at: new Date().toISOString(),
+    // Reaching the budget with bills still due is a partial run; a refusal
+    // from the key itself is too (the reason is in the notes).
     status: stoppedEarly ? "partial" : (ok > 0 ? "success" : "empty"),
     rows_added: totalSponsors,
-    notes: `${ok}/${results.length} bills · ${totalMatched}/${totalSponsors} sponsors matched${stoppedEarly ? " · stopped early (budget/rate-limit)" : ""}`,
+    notes: `${ok}/${results.length} bills read · ${bills.length} due of ${legislative.length} · ${totalMatched}/${totalSponsors} sponsors matched · ${os.summary()}`
+      + (stoppedEarly ? ` · stopped: ${stoppedEarly}` : ""),
   });
 } catch { /* best-effort */ }
 process.exit(0);

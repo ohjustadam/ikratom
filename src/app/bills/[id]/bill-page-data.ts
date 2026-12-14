@@ -1,11 +1,14 @@
-import { fetchOpenStatesBillDetail } from "@/lib/openstates-bill";
 import { billDisplayStatus, billSessionEnded, effectiveBillStatus } from "@/lib/bill-status";
 import { briefingDeniesKratom, calloutContradictsBriefing } from "@/lib/bill-guards";
 import type { BillSnapshot } from "./bill-data";
 import { RELEVANCE_STYLE } from "./bill-styles";
 
-// Everything the page derives from the cached snapshot (plus the live OpenStates
-// lookup), computed once and handed to the section components.
+// Everything the page derives from the cached snapshot, computed once and
+// handed to the section components. No live OpenStates lookup any more
+// (2026-12-14): it sent `include` comma-joined, so every call came back 422
+// and the page never showed its data, while each render still spent a call of
+// the 250/day key the daily jobs share. Actions, sponsors and versions come
+// from the database (bill_actions, bill_sponsors, bill_text_versions).
 export async function buildBillPageCtx(snap: BillSnapshot) {
   const {
     bill,
@@ -34,12 +37,7 @@ export async function buildBillPageCtx(snap: BillSnapshot) {
   const billStance: "oppose" | "support" | "neutral" =
     bill.kratom_relevance === "anti" ? "oppose" : bill.kratom_relevance === "pro" ? "support" : "neutral";
 
-  // Live fetch from OpenStates — cached 1 hour in its own lib (external API,
-  // not Supabase egress). Skip for non-state scopes (no county/municipal cover).
   const isLocal = bill.scope === "county" || bill.scope === "municipal";
-  const detail = isLocal
-    ? null
-    : await fetchOpenStatesBillDetail(bill.state, bill.bill_number);
 
   // Staleness assessment — live now() so the "closed session" warning is
   // accurate regardless of the snapshot's revalidate window.
@@ -111,7 +109,6 @@ export async function buildBillPageCtx(snap: BillSnapshot) {
     momentum,
     billStance,
     isLocal,
-    detail,
     daysSinceAction,
     isStale,
     relevance,

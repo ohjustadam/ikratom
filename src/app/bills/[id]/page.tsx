@@ -87,7 +87,7 @@ export default async function BillDetailPage({
   const snap = await getBillPublicSnapshot(id);
   if (!snap) notFound();
   const ctx = await buildBillPageCtx(snap);
-  const { bill, detail, jsonLd } = ctx;
+  const { bill, jsonLd } = ctx;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
@@ -112,9 +112,6 @@ export default async function BillDetailPage({
       <p className="mt-8 text-center text-xs text-zinc-600">
         Bill data last synced{" "}
         {bill.last_synced_at ? new Date(bill.last_synced_at).toLocaleString() : "unknown"}.
-        {detail
-          ? " Live OpenStates lookup successful (cached 1 hour)."
-          : " Live OpenStates lookup unavailable — showing cached fields only."}
       </p>
     </div>
   );

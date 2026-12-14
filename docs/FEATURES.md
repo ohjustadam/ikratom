@@ -708,7 +708,7 @@ day, but the bill-action trigger (0076/0196) knew none of NJ's words for it:
 | NJ daily pull | `scripts/sync-nj-bill-history.mjs`, cron-daily after the LegiScan sweep (`sync_nj_bill_history`) | Reads NJ's keyless `billDetail/billHistory/<BILL>/<SESSION YEAR>` for every active NJ bill and writes new actions to `bill_actions` (source `nj_leg`). The trigger raises the alert; `push-critical-alerts.mjs` tells NJ members within the hour, through the fan-out. `last_action` and status follow a bill that moved in the last 21 days. |
 | Forward-only status | `promoteStatus` in `scripts/lib/bill-status.mjs` | A sync only moves a bill forward on the ladder. LegiScan's code 1 says "introduced" for a bill NJ shows reported from committee, and a flip back pings subscribers. LegiScan's sync uses it too. |
 | Hearing heads-up | `scripts/lib/bill-hearings.mjs`, table `bill_hearings` (0351) | NJ: committee agendas 21 days out (`calendarEvents` + `liveProceedings/billsOnAgenda`). All states: LegiScan `getBill`'s `calendar`, read by `sync-bills-via-legiscan.mjs` at no extra query cost. Key `<state>:<bill>:<date>`, so a hearing reported by both sources, or on both twin rows, alerts once. Alert: `bill_event`, severity `alert`, approved, `action_required` false (no auto-campaign), only on active anti/pro bills, only while the hearing is still ahead. |
-| All-states agendas (2026-12-13) | `scripts/sync-openstates-hearings.mjs`, cron-daily job `openstates-hearings` (`sync_openstates_hearings`), mig 0353 | LegiScan's calendar is only read when a bill's change_hash moves, so it can see a hearing late. This reads OpenStates `GET /events?jurisdiction=<st>&after=<today ET>&before=<+21 d>&require_bills=true&include=agenda` for each state that is in session (`legislative_sessions` not sine die) and has a bill that can still be heard (active anti/pro, not finished, `session_sine_die` false). NJ goes last because its own agendas cover it. Agenda bills match by number, and S/SB, H/HB and A/AB count as one ("S 59" in OpenStates is NC's "SB 59"). A number from another session (OpenStates' session label, or a date outside the row's session years) is skipped. Matches go through the same `recordHearings` with source `openstates`. Budget: the 250/day key is shared, so it is capped at 40 calls and stops at the first daily-limit answer. The sponsor sync and `legiscan-wide-pass` wait for it. Notes carry `openstates_calls=`. |
+| All-states agendas (2026-12-13) | `scripts/sync-openstates-hearings.mjs`, cron-daily job `openstates-hearings` (`sync_openstates_hearings`), mig 0353 | LegiScan's calendar is only read when a bill's change_hash moves, so it can see a hearing late. This reads OpenStates `GET /events?jurisdiction=<st>&after=<today ET>&before=<+21 d>&require_bills=true&include=agenda` for each state that is in session (`legislative_sessions` not sine die) and has a bill that can still be heard (active anti/pro, not finished, `session_sine_die` false). NJ goes last because its own agendas cover it. Agenda bills match by number, and S/SB, H/HB and A/AB count as one ("S 59" in OpenStates is NC's "SB 59"). A number from another session (OpenStates' session label, or a date outside the row's session years) is skipped. Matches go through the same `recordHearings` with source `openstates`. Budget: its share of the shared key is 50 calls, least recently read states first, and it stops at the first daily-limit answer (see "The OpenStates key budget"). It runs first; the other OpenStates jobs wait for it. Notes carry `openstates_calls=`. |
 
 Tests: `tests/bill-hearings.test.ts` (fixtures are NJ's and LegiScan's real
 answers for S2271 on 2026-12-11), `tests/openstates-hearings.test.ts` (the
@@ -723,6 +723,50 @@ Traps found building it:
 - `local_vote_outcomes` has duplicate and late vote dates (Naperville 09-03 and
   10-09; Rensselaer 09-22 and 10-21; "Hannibal, HI"). The scoreboard counts them
   as they are.
+
+## The OpenStates key budget (2026-12-14)
+
+The key allows 250 calls per UTC day, and refused calls count. On 2026-12-13
+the daily jobs asked it for about 340 ("exceeded limit of 250/day: 339"). The
+sponsor sync re-read all ~150 tracked bills every day, the journey enricher
+retried the same 30 never-found bills, and the jobs ran side by side into the
+key's limit of about 10 calls a minute. The sweep and the vote sync read those
+per-minute refusals as "today's quota is gone": the sweep reached 1-3 of 51
+states a day, and the vote sync was refused every day from at least 12-10.
+
+| Job (order in cron-daily) | Share | What it visits first |
+|---|---|---|
+| `openstates-hearings` | 50 | in-session states with a hearable bill, the least recently read first |
+| bill sweep (`legiscan-wide-pass`) | 60 | one combined query per state (`SWEEP_QUERY`), only bills updated since that state's last sweep minus 2 days: all 51 states in ~51 calls |
+| vote sync (`legiscan-wide-pass`) | 25 | state bills with a bill number and no votes; a no-vote bill again after 7 days or as soon as it moves |
+| `sync-bill-sponsors-all` | 30 | never read, moved since, read 14+ days ago, or missed 7+ days ago |
+| `enrich-bill-journey` | 20 | bills with no journey, never read first; not found again after 14 days |
+
+Together 185 of 250; the rest is the reserve for manual runs and the admin
+buttons. Every call goes through `createOpenStatesClient`
+(`scripts/lib/openstates-budget.mjs`): 7 s apart, at most the job's share, the
+first daily-limit answer ends the job, a per-minute answer waits 65 s once.
+Each job records its visits in `openstates_checks` (migration 0354) and its
+spend in its `scraper_runs` notes (`openstates_calls=N refused=M`). Local
+ordinances and administrative actions are skipped (`isLegislativeIdentifier`):
+OpenStates does not carry them. A job rerun the same day finds nothing due.
+
+Traps found:
+- OpenStates' `q` takes web-search syntax: `kratom OR mitragynine` is one call
+  (NY 12-14: 39 bills, vs 36 + 12 for the two words apart). `updated_since`
+  works on `/bills` (NY since 11-15: 7 of 39).
+- A comma-joined `include` is a 422. The bill page sent one on every
+  cache-miss render, so it never showed OpenStates data and still spent a call
+  each time. The lookup is gone; its actions, sponsors and versions come from
+  the database.
+- openstates/people (keyless) already supplies people and committees. What the
+  daily jobs still ask the key for (searches, sponsorships, roll calls,
+  agendas, versions) is bill data, which that repository does not carry. Plural
+  Policy's bulk session files have it, but now need a signed-in account.
+
+Tests: `tests/openstates-budget.test.ts` (shares fit the key, the workflow
+passes each share and runs the jobs in order, every scheduled caller uses the
+client, no page calls OpenStates, refusal handling, rotation).
 
 
 ---
