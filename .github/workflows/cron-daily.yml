@@ -471,16 +471,21 @@ jobs:
     if: needs.budget.outputs.run == 'true'
     # "Hearing set" heads-ups for tracked kratom bills in every in-session
     # state (PJ round 6 follow-up, 2026-12-13): OpenStates' events API lists
-    # the bills on each committee agenda ahead of the vote. FIRST of the
-    # OpenStates jobs on purpose: the 250/day key is shared and the sponsor
-    # sync, bill sweep and vote sync together ask for more than it allows
-    # (the sweep has been stopping at a 429 after 9-16 calls), so the two
-    # jobs below wait for this one (~1 min, capped at 40 calls). The script
-    # stops at the first daily-limit answer and writes scraper_runs
-    # (sync_openstates_hearings, openstates_calls=) either way; it inserts
-    # and never sends, push-critical-alerts delivers through the fan-out.
+    # the bills on each committee agenda ahead of the vote.
+    #
+    # THE OPENSTATES KEY (250 calls/UTC day, refusals count, ~10/minute burst
+    # limit) is shared by five jobs, which run ONE AFTER ANOTHER so they never
+    # share a minute, each with its own share (scripts/lib/openstates-budget.mjs
+    # JOB_BUDGETS, ≤ 80% of the key together, 7 s between calls):
+    #   openstates-hearings (50) → legiscan-wide-pass: bill sweep (60), vote
+    #   sync (25) → sync-bill-sponsors-all (30) → enrich-bill-journey (20)
+    # Each visits what is due first (openstates_checks, migration 0354), stops
+    # at the first daily-limit answer, and writes openstates_calls= into its
+    # scraper_runs notes. Until 12-14 they ran side by side and asked for ~340.
+    # This script inserts and never sends; push-critical-alerts delivers
+    # through the fan-out.
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -488,31 +493,29 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci --omit=dev --no-audit --no-fund
-      - name: OpenStates committee agendas → hearing-set alerts (≤40 calls)
+      - name: OpenStates committee agendas → hearing-set alerts (≤50 calls)
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 10
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
-        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-openstates-hearings.mjs --max-calls 40 --max-minutes 6
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-openstates-hearings.mjs --max-calls 50 --max-minutes 8
 
   sync-bill-sponsors-all:
-    # After openstates-hearings: both spend the shared 250/day OpenStates key
-    # and the hearing heads-ups must not be the ones left without calls.
-    # !cancelled() so a failed or skipped hearings job never blocks this one.
-    needs: [budget, openstates-hearings]
+    # After legiscan-wide-pass (and so after openstates-hearings): they all
+    # spend the shared OpenStates key, one after another (see openstates-
+    # hearings). !cancelled() so a failed or skipped job never blocks this one.
+    needs: [budget, legiscan-wide-pass]
     if: ${{ !cancelled() && needs.budget.outputs.run == 'true' }}
-    # Back-fill bill_sponsors via OpenStates for every active anti/pro
-    # bill across all 50 states. Critical for the /intel/threat-matrix
-    # to surface hostile / champion legislators nationwide — without
-    # this, structural signals are NY-only.
+    # Back-fill bill_sponsors via OpenStates for tracked bills across all
+    # 50 states. Critical for the /intel/threat-matrix to surface hostile /
+    # champion legislators nationwide — without this, structural signals
+    # are NY-only.
     #
-    # The script is the same one that worked locally — bills that miss
-    # a sponsor match keep sponsor_name_raw so the data isn't lost.
-    # Polite at 1.2s/call → ~7 minutes for the full sweep at current
-    # corpus size (~357 active bills). Idempotent via UNIQUE
-    # (bill_id, legislator_id, classification).
+    # Only bills that are DUE (never read, moved since, read 14+ days ago,
+    # missed 7+ days ago), at most 30 calls (until 12-14 it re-read all
+    # ~150 every day). Idempotent via UNIQUE (bill_id, name, classification).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -533,7 +536,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
-        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bill-sponsors.mjs --all --max-minutes 24
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bill-sponsors.mjs --all --max-calls 30 --max-minutes 24
 
   sync-stock-act-trades:
     needs: budget
@@ -1566,8 +1569,9 @@ jobs:
 
   legiscan-wide-pass:
     # openstates-hearings first: this job's OpenStates bill sweep and vote
-    # sync share its 250/day key (see that job). !cancelled() so a failed or
-    # skipped hearings job never blocks the LegiScan sweep.
+    # sync share its key and run after it, before the sponsor sync (see that
+    # job). !cancelled() so a failed or skipped hearings job never blocks the
+    # LegiScan sweep.
     needs: [budget, openstates-hearings]
     if: ${{ !cancelled() && needs.budget.outputs.run == 'true' }}
     # Daily sweep of every active anti/pro bill via LegiScan. The hourly
@@ -1599,6 +1603,9 @@ jobs:
       # via --max-minutes and record partial telemetry BEFORE any kill;
       # (3) dependents run on `if: !cancelled()` so a slow sweep never
       # silences the rest of the pipeline again.
+      # One combined keyword query per state, only bills changed since that
+      # state's last sweep (usually one page), least recently swept first:
+      # all 51 states in ~51 of its 60 calls (was 1-3 states a day).
       - name: OpenStates daily bill sweep (refreshes last_action_at for non-LegiScan bills)
         continue-on-error: true
         timeout-minutes: 20
@@ -1606,7 +1613,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
-        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bills.mjs --max-minutes 18
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bills.mjs --max-calls 60 --max-minutes 18
       - name: LegiScan full sweep (all active anti + pro bills)
         # Best-effort like the rest: a LegiScan hiccup must not cancel the
         # dependents. Persistent silence is caught by check-cron-staleness
@@ -1620,20 +1627,18 @@ jobs:
         run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bills-via-legiscan.mjs --all-anti --max-minutes 22
       # OpenStates fallback for vote data. Runs AFTER the LegiScan
       # step so any bill LegiScan already covered shows up in
-      # bill_votes and this script skips it. When LEGISCAN_API_KEY
-      # isn't set (the current state), this becomes the primary path
-      # — it'll chip away at the backlog at ~50 bills/day inside the
-      # OpenStates 250/day free-tier limit. continue-on-error so an
-      # OS quota exhaustion from earlier in the day doesn't break
-      # the rest of the daily run.
-      - name: OpenStates vote-sync fallback (~50 bills/day budget)
+      # bill_votes and this script skips it. Due bills only (a no-vote
+      # bill again after 7 days or when it moves), at most 25 calls.
+      # continue-on-error so an OpenStates stop never breaks the rest
+      # of the daily run.
+      - name: OpenStates vote-sync fallback (≤25 calls)
         continue-on-error: true
         timeout-minutes: 12
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
-        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bill-votes-via-openstates.mjs --limit 50
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-bill-votes-via-openstates.mjs --limit 50 --max-calls 25
 
   backfill-bill-committees:
     # Safety net: scans every active bill with a committee mention in
@@ -1810,7 +1815,11 @@ jobs:
     # than 7 days OR null (e.g. the 39 cleared in PR #325). The
     # script caps at LIMIT (default 20) per run to spread AI quota
     # across many days — full backfill takes ~2 daily runs.
-    needs: [legiscan-wide-pass, budget]
+    #
+    # Last of the OpenStates jobs (see openstates-hearings): after the
+    # sponsor sync so the two never share the key's per-minute limit, at
+    # most 20 calls, never-read bills first.
+    needs: [legiscan-wide-pass, sync-bill-sponsors-all, budget]
     # Journeys enrich yesterday's text fine — never cascade-skip.
     if: ${{ !cancelled() && needs.budget.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
@@ -1832,7 +1841,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-        run: node --import=./scripts/lib/egress-meter.mjs scripts/enrich-bill-journey.mjs --all-stale --limit 30
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/enrich-bill-journey.mjs --all-stale --limit 30 --max-calls 20
 
   classify-bill-substance:
     # State Mission Control PR1 — dedicated 7-OH / substance classifier.

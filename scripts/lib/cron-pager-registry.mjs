@@ -107,6 +107,9 @@ export const REGISTRY = [
       // no telemetry of its own — the shared "openstates" label stayed fresh
       // via sibling scripts, masking a dead sweep.
       "openstates_bill_sweep",
+      // Bill journeys (version text via OpenStates, then the AI router). Wrote
+      // no telemetry until 2026-12-14, when it joined the key's budget.
+      "enrich_bill_journey",
       // Playwright BoP subset (KS/NH/MA/AR) — no independent signal before.
       "bop_browser_scrape",
       // Every other BoP source (2026-10-21). Was walked only by the dropped

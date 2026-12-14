@@ -5,27 +5,9 @@ import { StanceChips, roleMeta, orderedDisplayRoles, displayRole, type StanceVal
 import type { StakeholderRow } from "../bill-types";
 
 export function PeopleAndHistory({ ctx }: { ctx: BillPageCtx }) {
-  const { bill, stakeholders, detail } = ctx;
+  const { bill, stakeholders } = ctx;
   return (
     <>
-      {/* Sponsors */}
-      {detail?.sponsorships && detail.sponsorships.length > 0 && (
-        <section className="mb-6 rounded-lg border border-zinc-800 bg-zinc-950/40 p-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">
-            Sponsors
-          </h2>
-          <ul className="mt-3 grid gap-1 sm:grid-cols-2">
-            {detail.sponsorships.map((s, i) => (
-              <li key={i} className="text-sm text-zinc-300">
-                {s.primary && <span className="text-emerald-400">★ </span>}
-                {s.name}
-                {s.party && <span className="ml-2 text-zinc-500">({s.party})</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {/* People of interest (bill_stakeholders) — NEUTRAL TRACKER (mig 0243).
           Each figure's documented position on the natural leaf and on 7-OH,
           with evidence. No ally/opponent verdict; grouped by neutral role. */}
@@ -104,27 +86,6 @@ export function PeopleAndHistory({ ctx }: { ctx: BillPageCtx }) {
           </section>
         );
       })()}
-
-      {/* Action history */}
-      {detail?.actions && detail.actions.length > 0 && (
-        <section className="mb-6 rounded-lg border border-zinc-800 bg-zinc-950/40 p-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">
-            Action history
-          </h2>
-          <ol className="mt-3 space-y-2">
-            {detail.actions.slice(0, 30).map((a, i) => (
-              <li key={i} className="text-xs text-zinc-300">
-                <span className="font-mono text-zinc-500">{a.date}</span>
-                {" — "}
-                <span>{a.description}</span>
-                {a.organization?.name && (
-                  <span className="ml-1 text-zinc-600">({a.organization.name})</span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
 
     </>
   );

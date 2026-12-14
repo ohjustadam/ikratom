@@ -3,7 +3,7 @@ import { CommitteeLeverage } from "../BillViewerSections";
 import { OfficialAvatar } from "@/components/OfficialAvatar";
 
 export function PatternsPeople({ ctx }: { ctx: BillPageCtx }) {
-  const { bill, currentCommitteeName, sponsors, sponsorIndustryAgg, sponsorsWithDonorData, detail } = ctx;
+  const { bill, currentCommitteeName, sponsors, sponsorIndustryAgg, sponsorsWithDonorData } = ctx;
   return (
     <>
         {/* Sponsors — who introduced / signed onto this bill, with portraits
@@ -125,24 +125,6 @@ export function PatternsPeople({ ctx }: { ctx: BillPageCtx }) {
               </a>
             </p>
           )}
-          {detail?.sources && detail.sources.length > 0 ? (
-            <ul className="space-y-1">
-              {detail.sources
-                .filter((s) => s.url !== bill.official_url) // dedupe
-                .map((s, i) => (
-                  <li key={i}>
-                    <a
-                      href={s.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-emerald-400 hover:underline"
-                    >
-                      {s.note || s.url}
-                    </a>
-                  </li>
-                ))}
-            </ul>
-          ) : null}
           {bill.source_url && (
             <p>
               <a

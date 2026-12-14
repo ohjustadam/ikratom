@@ -366,6 +366,16 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
    time. "Remember this device" lasts 30 days and now also passes the admin and
    leader gates (`hasMfaBypass`); password change and removing an authenticator
    still ask, because Supabase itself requires aal2 for those.
+16. **The OpenStates key is one budget (2026-12-14).** 250 calls per UTC day,
+   refusals included, and about 10 a minute. Five daily jobs share it, one
+   after another in `cron-daily.yml`, each with a fixed share
+   (`JOB_BUDGETS` in `scripts/lib/openstates-budget.mjs`): hearings 50, bill
+   sweep 60, votes 25, sponsors 30, journey 20. A new caller goes through
+   `createOpenStatesClient` with its own share, or `tests/openstates-budget.test.ts`
+   fails. Never call it from a page: the bill page did, on every render, and
+   every call came back 422. `node --env-file=.env.local scripts/openstates-usage.mjs`
+   shows what each job spent and covered per day. Details: docs/FEATURES.md,
+   "The OpenStates key budget".
 
 ## Where the forward plan is declared
 

@@ -25,9 +25,11 @@
  *      is skipped, never alerted twice.
  *
  * Budget: the OpenStates key allows 250 requests a day, shared with the bill
- * sweep, the sponsor and vote syncs and the bill pages. Every request counts,
- * retries and refusals included; the run stops at --max-calls (40) and at the
- * first "exceeded limit" answer. scraper_runs notes carry openstates_calls=.
+ * sweep and the vote, sponsor and journey jobs. Every request counts, retries
+ * and refusals included. Calls go through scripts/lib/openstates-budget.mjs:
+ * paced under the key's burst limit, at most --max-calls (JOB_BUDGETS.hearings),
+ * stopped at the first daily-limit answer; states least recently read first.
+ * scraper_runs notes carry openstates_calls=.
  *
  * Safety: inserts only; never sends anything itself (the fan-out delivers,
  * honouring opt-outs and mutes); retries a failed request three times, then
@@ -35,7 +37,7 @@
  *
  * Run:
  *   node --env-file=.env.local scripts/sync-openstates-hearings.mjs --dry-run
- *   node --env-file=.env.local scripts/sync-openstates-hearings.mjs [--state NJ] [--days-ahead 21] [--max-calls 40] [--max-minutes 6]
+ *   node --env-file=.env.local scripts/sync-openstates-hearings.mjs [--state NJ] [--days-ahead 21] [--max-calls 50] [--max-minutes 8]
  *   --from 2026-12-09 --until 2026-12-11   read an earlier window (a check; past hearings never alert)
  */
 import { createClient } from "@supabase/supabase-js";
@@ -43,6 +45,7 @@ import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 import {
   openStatesEventsUrl, hearingsFromOpenStatesEvents, hearableBill, recordHearings, easternToday, addDays,
 } from "./lib/bill-hearings.mjs";
+import { createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, dueItems, loadChecks, recordCheck } from "./lib/openstates-budget.mjs";
 
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
@@ -50,7 +53,7 @@ const arg = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : nu
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? "");
 const ONLY = /^[A-Za-z]{2}$/.test(arg("--state") ?? "") ? arg("--state").toUpperCase() : null;
 const DAYS_AHEAD = Number(arg("--days-ahead") ?? 21);
-const MAX_CALLS = Number(arg("--max-calls") ?? 40);
+const MAX_CALLS = Number(arg("--max-calls") ?? JOB_BUDGETS.hearings);
 const MAX_PAGES = Number(arg("--max-pages") ?? 3);
 const MAX_MS = Number(arg("--max-minutes") ?? 0) > 0 ? Number(arg("--max-minutes")) * 60_000 : Infinity;
 const SOURCE = "sync_openstates_hearings";
@@ -67,7 +70,7 @@ const today = easternToday(now);
 const from = isDate(arg("--from")) ? arg("--from") : today;
 const until = isDate(arg("--until")) ? arg("--until") : addDays(today, DAYS_AHEAD);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const stats = { states: 0, read: 0, failed: 0, events: 0, matches: 0, other_session: 0, hearings: 0, alerts: 0, calls: 0 };
+const stats = { states: 0, read: 0, failed: 0, events: 0, matches: 0, other_session: 0, hearings: 0, alerts: 0 };
 let quota = false;
 
 async function record(status, notes) {
@@ -86,24 +89,25 @@ if (!OS_KEY) {
   process.exit(0);
 }
 
+// The shared key's client (scripts/lib/openstates-budget.mjs): paced under the
+// burst limit, at most MAX_CALLS, stops at the first daily-limit answer.
+const os = createOpenStatesClient({ apiKey: OS_KEY, job: "hearings", maxCalls: MAX_CALLS });
+
 /**
  * One events page. Returns the JSON, or null after three failed tries (the
- * state is skipped). Sets `quota` on the daily-limit answer: no retry then,
+ * state is skipped). Sets `quota` when the share is spent or the key refuses:
  * every further call would be refused and still counted.
  */
 async function getPage(url) {
   for (let attempt = 1; attempt <= 3; attempt++) {
-    if (stats.calls >= MAX_CALLS) return null;
-    stats.calls++;
     try {
-      const r = await fetch(url, { headers: { "X-API-KEY": OS_KEY, accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-      if (r.ok) return await r.json();
-      const body = (await r.text().catch(() => "")).slice(0, 200);
-      if (r.status === 429 && /per ?day|\/day|daily/i.test(body)) { quota = true; console.log(`  ✗ daily limit: ${body}`); return null; }
-      if (r.status !== 429 && r.status < 500) { console.log(`  ✗ HTTP ${r.status}: ${body}`); return null; }
+      const r = await os.get(url);
+      if (r.ok) return r.data;
+      if (r.status < 500) { console.log(`  ✗ HTTP ${r.status}: ${String(r.data ?? "").slice(0, 200)}`); return null; }
       console.log(`  · HTTP ${r.status}, try ${attempt}/3`);
-      await sleep(r.status === 429 ? 10_000 * attempt : 2000 * attempt);
+      await sleep(2000 * attempt);
     } catch (e) {
+      if (e instanceof OpenStatesStop) { quota = true; console.log(`  ✗ stopped: ${e.message}`); return null; }
       console.log(`  · ${String(e?.message ?? e).slice(0, 80)}, try ${attempt}/3`);
       await sleep(2000 * attempt);
     }
@@ -129,11 +133,16 @@ for (const b of (rows ?? []).filter(hearableBill)) {
   byState.get(b.state).push(b);
 }
 const anti = (st) => byState.get(st).filter((b) => b.kratom_relevance === "anti").length;
-// NJ last: its own agendas cover it. Then most anti bills first, so a short
-// budget reads the states where a hearing matters most.
-const states = [...byState.keys()]
+// Most anti bills first, so a short budget reads the states where a hearing
+// matters most; then the least recently read first (openstates_checks, job
+// 'hearings'), so a capped run rotates instead of dropping the same tail, and
+// a state read in the last 20 hours waits (a same-day rerun spends nothing).
+// NJ last: its own agendas cover it.
+const priority = [...byState.keys()]
   .filter((st) => (ONLY ? st === ONLY : inSession.has(st)))
-  .sort((a, b) => (a === "NJ") - (b === "NJ") || anti(b) - anti(a) || a.localeCompare(b));
+  .sort((a, b) => anti(b) - anti(a) || a.localeCompare(b));
+const states = (ONLY ? priority : dueItems(priority, await loadChecks(sb, "hearings"), { key: (s) => s, okDays: 20 / 24, missDays: 20 / 24 }))
+  .sort((a, b) => (a === "NJ") - (b === "NJ"));
 const notInSession = [...byState.keys()].filter((st) => !inSession.has(st)).sort();
 
 console.log(`OpenStates hearings${DRY ? " [DRY RUN]" : ""} — events ${from} → ${until}, ${states.length} state(s): ${states.join(", ") || "none"}`);
@@ -141,8 +150,9 @@ if (notInSession.length && !ONLY) console.log(`  not in session (skipped): ${not
 
 // ── 2. events → hearings for tracked bills ───────────────────────────────
 for (const state of states) {
-  if (quota || stats.calls >= MAX_CALLS || Date.now() - t0 > MAX_MS) break;
+  if (quota || os.stopped || Date.now() - t0 > MAX_MS) break;
   stats.states++;
+  const callsBefore = os.stats.calls;
   const events = [];
   let ok = true;
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -150,10 +160,17 @@ for (const state of states) {
     if (!Array.isArray(json?.results)) { ok = page > 1 && !quota; break; }
     events.push(...json.results);
     if (page >= Number(json.pagination?.max_page ?? 1)) break;
-    await sleep(1200);
   }
-  if (!ok && events.length === 0) { stats.failed++; console.log(`  ✗ ${state}: skipped`); continue; }
+  if (!ok && events.length === 0) {
+    // A stop is not this state's failure: it stays first in line next run.
+    if (quota) { stats.states--; break; }
+    stats.failed++;
+    console.log(`  ✗ ${state}: skipped`);
+    if (!DRY && !ONLY) await recordCheck(sb, { job: "hearings", key: state, outcome: "error", calls: os.stats.calls - callsBefore });
+    continue;
+  }
   stats.read++;
+  if (!DRY && !ONLY) await recordCheck(sb, { job: "hearings", key: state, outcome: "ok", calls: os.stats.calls - callsBefore, found: events.length });
   stats.events += events.length;
   const { matches, skipped } = hearingsFromOpenStatesEvents(events, { state, bills: byState.get(state), sessions });
   console.log(`  ${state}: ${events.length} event(s) with bills, ${matches.length} tracked-bill hearing(s)`);
@@ -170,15 +187,14 @@ for (const state of states) {
     for (const l of r.lines) console.log(`       ${l}`);
     if (r.seen && !r.added) console.log("       already recorded (another source or an earlier run)");
   }
-  await sleep(1200);
 }
 
 // ── 3. telemetry ─────────────────────────────────────────────────────────
 const left = states.length - stats.states;
-const stopped = quota ? " · stopped: OpenStates daily limit reached" : left > 0 ? ` · stopped: call/time cap (${left} state(s) unread)` : "";
-const notes = `${stats.read}/${states.length} states read · ${stats.failed} failed · ${stats.events} events · ` +
+const stopped = quota ? ` · stopped: ${os.stopped ?? "OpenStates limit"} (${left} state(s) unread)` : left > 0 ? ` · stopped: time cap (${left} state(s) unread)` : "";
+const notes = `${stats.read}/${states.length} due states read (${priority.length} in session with a tracked bill) · ${stats.failed} failed · ${stats.events} events · ` +
   `${stats.matches} tracked-bill hearings · ${stats.hearings} new (${stats.alerts} alerted) · ${stats.other_session} other-session skipped` +
-  `${stopped} · openstates_calls=${stats.calls}`;
+  `${stopped} · ${os.summary()}`;
 console.log(`\nDone in ${((Date.now() - t0) / 1000).toFixed(1)}s — ${notes}`);
 const status = states.length === 0 ? "empty"
   : stats.read === 0 ? "error"

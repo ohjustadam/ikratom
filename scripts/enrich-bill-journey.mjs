@@ -23,11 +23,23 @@
  *   node --env-file=.env.local scripts/enrich-bill-journey.mjs --all-stale
  *   node --env-file=.env.local scripts/enrich-bill-journey.mjs --bill <uuid> --refresh
  *   node --env-file=.env.local scripts/enrich-bill-journey.mjs --bill <uuid> --provider ollama
+ *   --max-calls N   this run's share of the OpenStates key (default JOB_BUDGETS.journey)
+ *
+ * Budget (2026-12-14, scripts/lib/openstates-budget.mjs): --all-stale took the
+ * same 30 null-journey bills every day in table order, so the ones OpenStates
+ * cannot find (other sessions, administrative actions) were retried daily, and
+ * it ran beside the sponsor sync into the key's burst limit (28 of 30 calls
+ * refused on 12-13). Now: legislative numbers only, never-read bills first,
+ * a not-found bill again after 14 days, at most JOB_BUDGETS.journey calls, and
+ * it stops at the key's limit. scraper_runs source: enrich_bill_journey.
  */
 
 import { createClient } from "@supabase/supabase-js";
 import { createRequire } from "module";
 import { OLLAMA_NUM_THREAD } from "./lib/ollama-options.mjs";
+import {
+  createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, dueItems, loadChecks, recordCheck, isLegislativeIdentifier,
+} from "./lib/openstates-budget.mjs";
 const requireCjs = createRequire(import.meta.url);
 const { PDFParse } = requireCjs("pdf-parse");
 
@@ -38,6 +50,7 @@ const SPECIFIC_BILL = arg("--bill");
 const ALL_STALE = args.includes("--all-stale");
 const REFRESH = args.includes("--refresh");
 const LIMIT = parseInt(arg("--limit") ?? "20");
+const MAX_CALLS = Number(arg("--max-calls") ?? JOB_BUDGETS.journey);
 const PROVIDER_OVERRIDE = arg("--provider"); // "groq" | "ollama" — auto if not set
 const MODEL_OVERRIDE = arg("--model");
 const FASTDEMOCRACY_URL = arg("--fastdemocracy"); // optional: scrape FD for full-fidelity NH (etc.) version + amendment PDFs
@@ -59,6 +72,7 @@ if (!SB_URL || !SB_KEY) { console.error("Missing Supabase env"); process.exit(1)
 if (!OS_KEY) { console.warn("OPENSTATES_API_KEY not set — skipping journey enrichment (exit 0)."); process.exit(0); }
 
 const supabase = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+const os = createOpenStatesClient({ apiKey: OS_KEY, job: "journey", maxCalls: MAX_CALLS });
 
 // ---------- prompt ----------
 const SYSTEM = `You are a kratom-policy analyst writing the journey of a U.S. state bill across its full life — from introduction through every amendment to its current form.
@@ -150,12 +164,10 @@ async function fetchBillFull(state, billNumber, sessionId) {
     url.searchParams.append("include", inc);
   }
   url.searchParams.set("per_page", "5");
-  const res = await fetch(url.toString(), {
-    headers: { "X-API-Key": OS_KEY },
-    signal: AbortSignal.timeout(20_000),
-  });
+  // Throws OpenStatesStop when this job's share is spent or the key refuses.
+  const res = await os.get(url.toString(), { timeoutMs: 20_000 });
   if (!res.ok) throw new Error(`OpenStates ${res.status}`);
-  const data = await res.json();
+  const data = res.data;
   const norm = (s) => s.replace(/\s+/g, "").toUpperCase();
   const want = norm(billNumber);
   // Match on BOTH identifier and (when supplied) session — guards against
@@ -376,7 +388,7 @@ async function processBill(bill) {
   console.log(`\n=== ${bill.state} ${bill.bill_number} (${bill.id}) session=${bill.session_id ?? "?"} ===`);
   console.log(`  fetching OpenStates detail…`);
   const detail = await fetchBillFull(bill.state, bill.bill_number, bill.session_id);
-  if (!detail) { console.log("  ✗ not found in OpenStates for this session"); return false; }
+  if (!detail) { console.log("  ✗ not found in OpenStates for this session"); return "not_found"; }
   // Sanity check: if upstream returned a different session than asked,
   // skip enrichment rather than overwrite our row with the wrong bill.
   if (bill.session_id && detail.session && detail.session !== bill.session_id) {
@@ -614,41 +626,84 @@ async function selectBills() {
       .single();
     return data ? [data] : [];
   }
-  // --all-stale: bills with active=true, scope=state, where journey
-  // is missing OR last_synced_at > journey_analyzed_at.
+  // --all-stale: bills with active=true, scope=state and a legislative
+  // number, where journey is missing (or, with --refresh, any). Due first
+  // (openstates_checks, job 'journey'): never read, then a not-found answer
+  // 14+ days old, then a failed read a day later.
   let q = supabase
     .from("bills")
     .select("id, state, bill_number, title, session_id, journey_analyzed_at, last_synced_at")
     .eq("active", true)
     .eq("scope", "state")
-    .limit(LIMIT);
+    .order("last_action_at", { ascending: false, nullsFirst: false })
+    .limit(1000);
   if (!REFRESH) q = q.is("journey_analyzed_at", null);
   const { data } = await q;
-  return data ?? [];
+  const legislative = (data ?? []).filter((b) => isLegislativeIdentifier(b.bill_number));
+  const checks = await loadChecks(supabase, "journey");
+  return dueItems(legislative, checks, {
+    key: (b) => b.id, changedAt: (b) => b.last_synced_at, okDays: 7, missDays: 14,
+  }).slice(0, LIMIT);
+}
+
+const t0 = Date.now();
+async function writeRun(status, notes, rows = 0) {
+  if (SPECIFIC_BILL) return;
+  try {
+    await supabase.from("scraper_runs").insert({
+      source: "enrich_bill_journey",
+      started_at: new Date(t0).toISOString(),
+      finished_at: new Date().toISOString(),
+      status,
+      rows_updated: rows,
+      notes: String(notes).slice(0, 500),
+    });
+  } catch { /* best-effort */ }
 }
 
 const bills = await selectBills();
-if (bills.length === 0) { console.log("No bills to process."); process.exit(0); }
-console.log(`Processing ${bills.length} bill(s).`);
+if (bills.length === 0) {
+  console.log("No bills to process.");
+  // Still a row: the staleness pager must see the job ran.
+  await writeRun("empty", `0 bills due · ${os.summary()}`);
+  process.exit(0);
+}
+console.log(`Processing ${bills.length} bill(s) (≤${MAX_CALLS} OpenStates calls).`);
 
 // Show available providers up front so the operator knows what's wired.
 console.log(`Providers available: ${availableProviders().join(", ")}`);
 
-let ok = 0, fail = 0;
+let ok = 0, fail = 0, notFound = 0, stopped = null;
 for (let i = 0; i < bills.length; i++) {
   // Wrap processBill in try/catch so ONE bill's transient error
-  // (OpenStates 429, AI provider hiccup, network blip) doesn't tank
-  // the whole job — every other bill still gets processed.
+  // (AI provider hiccup, network blip) doesn't tank the whole job — every
+  // other bill still gets processed. Running out of OpenStates calls ends the
+  // run: every bill after this one needs a call too.
+  let outcome;
   try {
     const result = await processBill(bills[i]);
-    if (result) ok++; else fail++;
+    if (result === true) { ok++; outcome = "ok"; }
+    else if (result === "not_found") { notFound++; fail++; outcome = "not_found"; }
+    else { fail++; outcome = "error"; }
   } catch (e) {
+    if (e instanceof OpenStatesStop) {
+      stopped = e.message;
+      console.log(`  ✗ stopped: ${e.message} — the rest stay due`);
+      break;
+    }
     fail++;
+    outcome = "error";
     console.log(`  ✗ ${bills[i].state} ${bills[i].bill_number} crashed: ${e.message?.slice(0, 120)}`);
   }
+  if (!SPECIFIC_BILL) await recordCheck(supabase, { job: "journey", key: bills[i].id, outcome });
   // Polite delay between bills so we don't burst the same provider's
   // TPM cap when the rotation cycles back. 2s × 62 bills = ~2 extra
   // minutes total, negligible against rate-limit retries.
   if (i < bills.length - 1) await new Promise((r) => setTimeout(r, 2000));
 }
-console.log(`\nDone. ok=${ok}, fail=${fail}`);
+console.log(`\nDone. ok=${ok}, fail=${fail} · ${os.summary()}`);
+await writeRun(
+  stopped ? "partial" : ok > 0 ? "success" : fail > 0 ? "error" : "empty",
+  `ok=${ok} fail=${fail} (not in OpenStates: ${notFound}) · ${bills.length} due · ${os.summary()}${stopped ? ` · stopped: ${stopped}` : ""}`,
+  ok,
+);
