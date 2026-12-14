@@ -131,7 +131,8 @@ function pickAxis(cands) {
 function deriveState(rows) {
   const enacted = rows.filter(isEnacted);
   const pool = enacted.length ? enacted : rows;
-  const basis = enacted.length ? "enacted" : "all-active";
+  // No active bills at all: nothing to derive from (basis null, both axes null).
+  const basis = enacted.length ? "enacted" : rows.length ? "all-active" : null;
   const leafCand = [];
   const sevenohCand = [];
   for (const b of pool) {
@@ -190,10 +191,26 @@ for (const b of bills ?? []) {
   byState.get(b.state).push(b);
 }
 
+// A state whose bills have all gone inactive drops out of byState, and until
+// 2026-12-14 its old row was never rewritten: IA, ID and WY kept a "banned"
+// derived from November's pending bills, and 13 states in all held values
+// weeks old. Re-derive every state that already has a row, from whatever bills
+// it has left (none = null). Skipped when the bill read covers too few states
+// to trust, so a bad read can't blank the table.
+const MIN_STATES_WITH_BILLS = 20;
+const toDerive = new Set(byState.keys());
+if (byState.size >= MIN_STATES_WITH_BILLS) {
+  for (const r of existingStatus ?? []) {
+    if (STATE_RE.test(r.state) && (!validStates.size || validStates.has(r.state))) toDerive.add(r.state);
+  }
+} else {
+  console.warn(`Only ${byState.size} states have active bills; not clearing states without bills this run.`);
+}
+
 const nowIso = new Date().toISOString();
 const records = [];
-for (const [state, rows] of byState) {
-  const d = deriveState(rows);
+for (const state of toDerive) {
+  const d = deriveState(byState.get(state) ?? []);
 
   const reasons = [];
   // 1. Ban-state miss: known ban state derives null/protected leaf → statute-only.

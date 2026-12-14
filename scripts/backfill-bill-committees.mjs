@@ -8,7 +8,7 @@
  * other ~150 active state bills that have committee mentions live in
  * the OpenStates-sourced bills.last_action text snapshot. This script
  * reads each one, runs the same Form A / Form B parser as
- * src/lib/bill-committee.ts, and writes the column.
+ * scripts/lib/bill-committee.mjs, and writes the column.
  *
  * Idempotent: only updates rows where current_committee_name is null.
  * Safe to re-run.
@@ -23,6 +23,7 @@
  *     for non-LegiScan-tracked bills (run weekly via cron if needed)
  */
 import { createClient } from "@supabase/supabase-js";
+import { parseCommitteeFromAction as parseCommittee } from "./lib/bill-committee.mjs";
 
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -31,45 +32,6 @@ const sb = createClient(
 );
 
 const DRY = process.argv.includes("--dry-run");
-
-// Same Form A / Form B parser as src/lib/bill-committee.ts. Inline
-// here so the .mjs script is self-contained (matches the pattern
-// every other scripts/ entry uses).
-const COMMITTEE_RE_A = /((?:Senate|House|Assembly|Joint)(?:(?!Senate|House|Assembly|Joint)[^.;]){2,80}?Committee)/i;
-const COMMITTEE_RE_B = /(Senate|House|Assembly|Joint)\s+Committee\s+on\s+((?:(?!Senate|House|Assembly|Joint)[^.;,]){2,60}?)(?=\s*[.;,]|$)/i;
-
-function parseCommittee(desc) {
-  if (!desc) return null;
-  const a = String(desc).match(COMMITTEE_RE_A);
-  if (a) {
-    const raw = a[1].trim();
-    if (raw.length >= 8 && raw.length <= 80) {
-      const chamber = /^senate/i.test(raw) ? "senate"
-        : /^(house|assembly)/i.test(raw) ? "house"
-        : /^joint/i.test(raw) ? "joint"
-        : null;
-      return { name: raw, chamber };
-    }
-  }
-  const b = String(desc).match(COMMITTEE_RE_B);
-  if (b) {
-    const chamberRaw = b[1].trim();
-    const body = b[2].trim().replace(/\s+/g, " ");
-    if (body.length >= 3 && body.length <= 60) {
-      const chamberCanonical = /^senate/i.test(chamberRaw) ? "Senate"
-        : /^(house|assembly)/i.test(chamberRaw) ? chamberRaw[0].toUpperCase() + chamberRaw.slice(1).toLowerCase()
-        : "Joint";
-      const name = `${chamberCanonical} ${body} Committee`;
-      if (name.length >= 8 && name.length <= 80) {
-        const chamber = /^senate/i.test(chamberRaw) ? "senate"
-          : /^(house|assembly)/i.test(chamberRaw) ? "house"
-          : "joint";
-        return { name, chamber };
-      }
-    }
-  }
-  return null;
-}
 
 // Pull every active bill with a committee mention in last_action and
 // no current_committee_name yet. Cap at 5000 so the script stays
