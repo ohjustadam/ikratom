@@ -427,6 +427,16 @@ derived 7-OH status said "banned" because of it.
   dispute) need a person. Run 2026-12-12 (owner's yes): 208 pairs merged (NJ
   S 2271 and A 1203, then 206 more), 71 held: 30 titles differ, 34 both
   LegiScan, 7 final status in dispute. Backups in `private/bill-twin-backups/`.
+- **The dataset import (`sync-legiscan-datasets.mjs`, manual, 2026-12-14).**
+  It claims a bill the sweep filed under another label or spelling (the same
+  twin lookup) and only moves a status forward. It had not run since `yauzl`
+  left `node_modules`; `scripts/lib/zip-entries.mjs` reads the zip with
+  `node:zlib` now. LegiScan suspends dataset access for re-downloading an
+  unchanged dataset (same session and `dataset_hash`), and repeats lengthen it
+  to permanent: a few test runs on 2026-12-14 cost a one-day suspension. So a
+  session whose hash matches `legislative_sessions.dataset_hash` (migration
+  0355) is never downloaded, every download is kept in the OS temp folder so a
+  dry run and the real run share it, and a suspension notice stops the run.
 - **LegiScan code 1 is not "introduced" (2026-12-11).** The code stays 1 until a
   bill passes a chamber, so S 2271 read "introduced" after clearing one
   committee and going to the next. While the code says 1, an action that
