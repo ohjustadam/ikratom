@@ -15,6 +15,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { deriveStatusFromAction } from "./lib/bill-status.mjs";
 import { US_STATE_CODES } from "./lib/us-states.mjs";
+import { parseCommitteeFromAction as parseCommittee } from "./lib/bill-committee.mjs";
 import { existingTwin, progressPatch } from "./lib/bill-twins.mjs";
 import {
   createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, SWEEP_QUERY, sweepUrl, sweepSince, dueItems, loadChecks, recordCheck,
@@ -107,43 +108,6 @@ async function syncState(state, since) {
   }
 
   const cap = (s, n) => (s ? String(s).slice(0, n).trim() || null : null);
-  // Two-form committee-name parser. Mirrors src/lib/bill-committee.ts
-  // → parseCommitteeFromAction. Inline (not imported) to keep this
-  // .mjs self-contained — same pattern as sync-bills-via-legiscan.mjs
-  // and scripts/backfill-bill-committees.mjs. See
-  // tests/bill-committee.test.ts for fixtures.
-  const COMMITTEE_RE_A = /((?:Senate|House|Assembly|Joint)(?:(?!Senate|House|Assembly|Joint)[^.;]){2,80}?Committee)/i;
-  const COMMITTEE_RE_B = /(Senate|House|Assembly|Joint)\s+Committee\s+on\s+((?:(?!Senate|House|Assembly|Joint)[^.;,]){2,60}?)(?=\s*[.;,]|$)/i;
-  const parseCommittee = (desc) => {
-    if (!desc) return null;
-    const a = String(desc).match(COMMITTEE_RE_A);
-    if (a) {
-      const raw = a[1].trim();
-      if (raw.length >= 8 && raw.length <= 80) {
-        const chamber = /^senate/i.test(raw) ? "senate"
-          : /^(house|assembly)/i.test(raw) ? "house"
-          : /^joint/i.test(raw) ? "joint" : null;
-        return { name: raw, chamber };
-      }
-    }
-    const b = String(desc).match(COMMITTEE_RE_B);
-    if (b) {
-      const chamberRaw = b[1].trim();
-      const body = b[2].trim().replace(/\s+/g, " ");
-      if (body.length >= 3 && body.length <= 60) {
-        const chamberCanonical = /^senate/i.test(chamberRaw) ? "Senate"
-          : /^(house|assembly)/i.test(chamberRaw) ? chamberRaw[0].toUpperCase() + chamberRaw.slice(1).toLowerCase()
-          : "Joint";
-        const name = `${chamberCanonical} ${body} Committee`;
-        if (name.length >= 8 && name.length <= 80) {
-          const chamber = /^senate/i.test(chamberRaw) ? "senate"
-            : /^(house|assembly)/i.test(chamberRaw) ? "house" : "joint";
-          return { name, chamber };
-        }
-      }
-    }
-    return null;
-  };
 
   const rows = [];
   for (const b of all.values()) {

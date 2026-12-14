@@ -50,6 +50,7 @@ import {
 import { matchPerson, collisionFree, personName } from "./lib/legiscan-people.mjs";
 
 import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
+import { parseCommitteeFromAction as parseCommittee } from "./lib/bill-committee.mjs";
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -531,8 +532,7 @@ async function syncOne(bill) {
   const patch = {};
 
   // Extract current committee from the most-recent committee-mentioning
-  // action. Mirrors src/lib/bill-committee.ts → parseCommitteeFromAction.
-  // Stays inline (not imported) to keep this .mjs self-contained.
+  // action (scripts/lib/bill-committee.mjs).
   //
   // Walks history newest-first; first match wins. If the most recent
   // status-changing action LEFT a committee (e.g. "Reported out of
@@ -540,45 +540,6 @@ async function syncOne(bill) {
   // remains useful for context. Status field tells you whether the
   // bill is still IN that committee or has moved on; YourRepDecidingThisBill
   // uses both signals.
-  // Mirrors parseCommitteeFromAction in src/lib/bill-committee.ts —
-  // tries Form A first ("Senate Health Committee"), falls back to
-  // Form B ("Senate Committee on Healthcare", canonicalized to
-  // "Senate Healthcare Committee"). See tests/bill-committee.test.ts
-  // for fixtures including the multi-chamber wrap-around case.
-  const COMMITTEE_RE_A = /((?:Senate|House|Assembly|Joint)(?:(?!Senate|House|Assembly|Joint)[^.;]){2,80}?Committee)/i;
-  const COMMITTEE_RE_B = /(Senate|House|Assembly|Joint)\s+Committee\s+on\s+((?:(?!Senate|House|Assembly|Joint)[^.;,]){2,60}?)(?=\s*[.;,]|$)/i;
-  const parseCommittee = (desc) => {
-    if (!desc) return null;
-    const a = String(desc).match(COMMITTEE_RE_A);
-    if (a) {
-      const raw = a[1].trim();
-      if (raw.length >= 8 && raw.length <= 80) {
-        const chamber = /^senate/i.test(raw) ? "senate"
-          : /^(house|assembly)/i.test(raw) ? "house"
-          : /^joint/i.test(raw) ? "joint"
-          : null;
-        return { name: raw, chamber };
-      }
-    }
-    const b = String(desc).match(COMMITTEE_RE_B);
-    if (b) {
-      const chamberRaw = b[1].trim();
-      const body = b[2].trim().replace(/\s+/g, " ");
-      if (body.length >= 3 && body.length <= 60) {
-        const chamberCanonical = /^senate/i.test(chamberRaw) ? "Senate"
-          : /^(house|assembly)/i.test(chamberRaw) ? chamberRaw[0].toUpperCase() + chamberRaw.slice(1).toLowerCase()
-          : "Joint";
-        const name = `${chamberCanonical} ${body} Committee`;
-        if (name.length >= 8 && name.length <= 80) {
-          const chamber = /^senate/i.test(chamberRaw) ? "senate"
-            : /^(house|assembly)/i.test(chamberRaw) ? "house"
-            : "joint";
-          return { name, chamber };
-        }
-      }
-    }
-    return null;
-  };
   let parsedCommitteeName = null;
   let parsedCommitteeChamber = null;
   let parsedCommitteeUpdatedAt = null;
