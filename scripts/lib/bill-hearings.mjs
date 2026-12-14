@@ -12,8 +12,10 @@
  *
  *   BEFORE the vote: a committee hearing on a tracked bill raises one
  *   "hearing set" alert. Sources: NJ's public committee agendas (calendarEvents
- *   + liveProceedings/billsOnAgenda) and LegiScan getBill's `calendar`, which
- *   sync-bills-via-legiscan.mjs already fetches (no extra queries).
+ *   + liveProceedings/billsOnAgenda), LegiScan getBill's `calendar`, which
+ *   sync-bills-via-legiscan.mjs already fetches (no extra queries) but only
+ *   when a bill's change_hash moves, and OpenStates' events API, read daily
+ *   for every in-session state with a tracked bill (sync-openstates-hearings).
  *   bill_hearings.dedupe_key ("NJ:S2271:2026-12-14") and the alert's own
  *   dedupe_key make one hearing alert once, whichever source saw it first and
  *   whichever row of a twin bill it was on.
@@ -22,8 +24,9 @@
  */
 import { billNumberKey } from "./bill-number.mjs";
 import { toUtcIso, TZ_BY_STATE } from "./meeting-discover.mjs";
-import { deriveStatusFromAction, terminalStatusFromAction, promoteStatus } from "./bill-status.mjs";
+import { deriveStatusFromAction, terminalStatusFromAction, promoteStatus, isTerminalStatus } from "./bill-status.mjs";
 import { isTrackedRelevance } from "./kratom-stance.mjs";
+import { sessionsForLabel, labelYears } from "./bill-session.mjs";
 
 export const NJ_API = "https://www.njleg.state.nj.us/api";
 export const NJ_SITE = "https://www.njleg.state.nj.us";
@@ -157,6 +160,195 @@ export function hearingsFromLegiscanCalendar(calendar, state) {
   return out;
 }
 
+// ── OpenStates ───────────────────────────────────────────────────────────
+//
+// GET v3.openstates.org/events?jurisdiction=nj&include=agenda lists each
+// upcoming meeting with the bills on its agenda (related_entities of type
+// "bill"). Checked 2026-12-11: NJ's 12-10 Senate Law and Public Safety meeting
+// came back as "Meeting of the Senate Law and Public Safety Committee",
+// start_date "2026-12-10T15:00:00+00:00", with S 829 and S 2271 on it.
+
+export const OPENSTATES_API = "https://v3.openstates.org";
+/** OpenStates' default page size, and the size the 12-11 check used. */
+export const OPENSTATES_PER_PAGE = 20;
+
+/**
+ * One page of a state's events with their agendas, sources and committees.
+ * @param {{ state: string, after: string, before?: string | null, page?: number, perPage?: number }} opts
+ */
+export function openStatesEventsUrl({ state, after, before = null, page = 1, perPage = OPENSTATES_PER_PAGE }) {
+  const u = new URL(`${OPENSTATES_API}/events`);
+  u.searchParams.set("jurisdiction", String(state).toLowerCase());
+  u.searchParams.set("after", after);
+  if (before) u.searchParams.set("before", before);
+  u.searchParams.set("require_bills", "true");
+  for (const inc of ["agenda", "sources", "participants"]) u.searchParams.append("include", inc);
+  u.searchParams.set("per_page", String(perPage));
+  u.searchParams.set("page", String(page));
+  return u.toString();
+}
+
+/**
+ * Keys a bill number can match under. States write the chamber prefix both
+ * ways ("SB 59" in LegiScan, "S 59" in OpenStates for North Carolina), so S/SB,
+ * H/HB and A/AB are one key; every other prefix (HJR, LD, LB) stays exact.
+ */
+export function billMatchKeys(n) {
+  const key = billNumberKey(n);
+  const m = /^([A-Z]+)(\d+)$/.exec(key);
+  if (!m) return [key];
+  const alias = { S: "SB", H: "HB", A: "AB", SB: "S", HB: "H", AB: "A" }[m[1]];
+  return alias ? [key, `${alias}${m[2]}`] : [key];
+}
+
+/**
+ * A tracked bill that can still be heard: active, anti or pro, not enacted,
+ * dead or otherwise finished, and its own session not adjourned. Anything else
+ * that turns up on an agenda is another bill reusing the number.
+ */
+export function hearableBill(bill) {
+  return !!bill?.active && isTrackedRelevance(bill.kratom_relevance)
+    && !isTerminalStatus(bill.status) && bill.session_sine_die !== true;
+}
+
+/** The years of a bills row's session (its LegiScan id, assembly number or years), or null. */
+export function billSessionYears(bill, sessions) {
+  const own = (sessions ?? []).filter((s) => s.state === bill.state);
+  const hit = sessionsForLabel(bill.session_id, own)[0];
+  if (hit && Number(hit.year_start)) return { year_start: Number(hit.year_start), year_end: Number(hit.year_end ?? hit.year_start) };
+  return labelYears(bill.session_id);
+}
+
+/**
+ * Whether a hearing on `date` can belong to a bill of this session: from the
+ * year before it opens (pre-filed bills) through its last year. No years
+ * known proves nothing, so it never blocks.
+ */
+export function hearingFitsSession(date, years) {
+  if (!years) return true;
+  const y = Number(String(date).slice(0, 4));
+  return y >= years.year_start - 1 && y <= years.year_end;
+}
+
+const wallClock = (d, tz) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
+};
+
+/**
+ * An event's start → { date, starts_at, time_known } in the state's own day.
+ * "2026-12-10T15:00:00+00:00" is 10 AM in Trenton; a time with no offset is
+ * the state's wall clock; a bare date, an all-day event or local midnight
+ * (a placeholder) has no known time. Unreadable → null.
+ */
+export function openStatesStart(event, state) {
+  const raw = String(event?.start_date ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { date: raw, starts_at: null, time_known: false };
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(raw);
+  if (!m) return null;
+  const tz = TZ_BY_STATE[String(state).toUpperCase()] ?? "America/New_York";
+  let iso;
+  if (m[6]) {
+    const off = m[6].toUpperCase() === "Z" ? "Z" : m[6].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2");
+    const t = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00${off}`);
+    if (!Number.isFinite(t)) return null;
+    iso = new Date(t).toISOString();
+  } else {
+    iso = toUtcIso({ y: Number(m[1]), m: Number(m[2]), d: Number(m[3]), hh: Number(m[4]), mm: Number(m[5]) }, state);
+    if (!iso) return null;
+  }
+  const local = wallClock(new Date(iso), tz);
+  const time_known = !event.all_day && local.hm !== "00:00";
+  return { date: local.date, starts_at: time_known ? iso : null, time_known };
+}
+
+const CANCELLED = /\b(cancell?ed|postponed)\b/i;
+
+/** The committee an event is a meeting of, or null when it isn't a committee meeting (a floor session). */
+export function openStatesCommittee(event) {
+  const name = String(event?.name ?? "").replace(/\s+/g, " ").trim()
+    .replace(/^(?:joint\s+)?(?:meeting|hearing|session)\s+of\s+(?:the\s+)?/i, "");
+  if (/committee|commission/i.test(name)) return name.slice(0, 200);
+  const org = (Array.isArray(event?.participants) ? event.participants : [])
+    .find((p) => p?.entity_type === "organization" && p?.name && !/legislature|general assembly|general court/i.test(p.name))?.name;
+  const isCommittee = /committee|hearing/i.test(String(event?.classification ?? "")) || !!org;
+  if (!isCommittee) return null;
+  const base = String(org ?? name).trim();
+  if (!base) return null;
+  return (/committee|commission/i.test(base) ? base : `${base} Committee`).slice(0, 200);
+}
+
+/** One event → the hearing fields every source shares, or null (cancelled, deleted, a floor session, no date). */
+export function openStatesHearing(event, state) {
+  if (!event || event.deleted) return null;
+  if (CANCELLED.test(String(event.status ?? "")) || CANCELLED.test(String(event.name ?? ""))) return null;
+  const start = openStatesStart(event, state);
+  const committee = openStatesCommittee(event);
+  if (!start || !committee) return null;
+  const link = [...(event.sources ?? []), ...(event.links ?? []), event.location ?? {}]
+    .map((l) => l?.url).find((u) => /^https?:\/\//i.test(String(u ?? "")));
+  return {
+    ...start,
+    committee,
+    location: event.location?.name ? String(event.location.name).replace(/\s+/g, " ").trim().slice(0, 200) : null,
+    description: /hearing/i.test(String(event.classification ?? "")) ? "Hearing" : "Committee meeting",
+    source_ref: event.id ? String(event.id) : null,
+    source_url: link ?? null,
+  };
+}
+
+/** The bills an event's agenda names: [{ identifier, session, title }]. */
+export function openStatesAgendaBills(event) {
+  const out = [];
+  for (const item of Array.isArray(event?.agenda) ? event.agenda : []) {
+    for (const e of Array.isArray(item?.related_entities) ? item.related_entities : []) {
+      if (e?.entity_type !== "bill") continue;
+      const identifier = String(e.bill?.identifier ?? e.name ?? "").trim();
+      if (identifier) out.push({ identifier, session: e.bill?.session ?? null, title: e.bill?.title ?? null });
+    }
+  }
+  return out;
+}
+
+/**
+ * A state's events → [{ bill, hearing }] for its tracked bills. `bills` are
+ * that state's rows; a twin's two rows hear once, on the LegiScan row. A bill
+ * whose session can't hold the hearing (the number reused in a later session,
+ * by OpenStates' session label or the date) is skipped and listed in `skipped`.
+ * @param {any[]} events
+ * @param {{ state: string, bills: any[], sessions?: any[] }} opts
+ */
+export function hearingsFromOpenStatesEvents(events, { state, bills, sessions = [] }) {
+  const rank = (b) => (b.legiscan_bill_id ? 2 : 0) + (isTrackedRelevance(b.kratom_relevance) ? 1 : 0);
+  const byKey = new Map();
+  for (const b of [...(bills ?? [])].filter(hearableBill).sort((a, z) => rank(z) - rank(a))) {
+    for (const k of billMatchKeys(b.bill_number)) if (!byKey.has(k)) byKey.set(k, b);
+  }
+  const matches = [];
+  const skipped = [];
+  const seen = new Set();
+  for (const ev of Array.isArray(events) ? events : []) {
+    const hearing = openStatesHearing(ev, state);
+    if (!hearing) continue;
+    for (const ab of openStatesAgendaBills(ev)) {
+      const bill = billMatchKeys(ab.identifier).map((k) => byKey.get(k)).find(Boolean);
+      if (!bill) continue;
+      const years = billSessionYears(bill, sessions);
+      const theirs = labelYears(ab.session);
+      const otherSession = (years && theirs && !(theirs.year_start <= years.year_end && years.year_start <= theirs.year_end))
+        || !hearingFitsSession(hearing.date, years);
+      if (otherSession) { skipped.push({ bill, hearing, identifier: ab.identifier, session: ab.session }); continue; }
+      const key = `${bill.id}|${hearing.date}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      matches.push({ bill, hearing, identifier: ab.identifier });
+    }
+  }
+  return { matches, skipped };
+}
+
 // ── Status ───────────────────────────────────────────────────────────────
 
 /**
@@ -229,7 +421,8 @@ export function hearingAlertRow({ bill, hearing, key, source }) {
   const committee = hearing.committee ?? "a committee";
   const when = whenText(hearing, bill.state);
   const shortDay = new Date(`${hearing.date}T17:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
-  const sourceName = source === "nj_leg" ? "New Jersey Legislature committee agenda" : "LegiScan hearing calendar";
+  const sourceName = { nj_leg: "New Jersey Legislature committee agenda", openstates: "Open States legislative events calendar" }[source]
+    ?? "LegiScan hearing calendar";
   return {
     kind: "bill_event",
     severity: "alert",

@@ -55,6 +55,9 @@ export const REGISTRY = [
       // NJ straight from the legislature (PJ round 6): bill moves the same day
       // and committee agendas ahead of the vote. Silent = CJ's Law moves unannounced again.
       "sync_nj_bill_history",
+      // OpenStates committee agendas, every in-session state: "hearing set"
+      // heads-ups ahead of the vote. Silent = hearings go unannounced outside NJ.
+      "sync_openstates_hearings",
       "usaspending","regulations.gov","courtlistener",
       "senate_stock_watcher","house_stock_watcher",
       "generate_state_briefing",
