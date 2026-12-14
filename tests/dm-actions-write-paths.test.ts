@@ -96,13 +96,29 @@ describe("setPublicKey", () => {
     expect(await setPublicKey("")).toEqual({ error: "Invalid public key." });
     expect(await setPublicKey("k".repeat(201))).toEqual({ error: "Invalid public key." });
     signOut();
-    expect(await setPublicKey("abc")).toEqual({ error: "Not signed in." });
+    expect(await setPublicKey("q83vEQ3m7s0X1h2n4w8y9Zk5LpA6bCdEfGhIjKlMnOo=")).toEqual({ error: "Not signed in." });
+    expect(writes()).toEqual([]);
+  });
+
+  it("refuses anything that is not base64, because other members encrypt to it", async () => {
+    for (const bad of ["not base64!", "<script>", "a b", "abc", "q83vEQ3m7s0X1h2n4w8y9Zk5LpA6bCdEfGhIjKlMnOo==", "k".repeat(201)]) {
+      expect(await setPublicKey(bad)).toEqual({ error: "Invalid public key." });
+    }
+    expect(await setPublicKey(undefined as unknown as string)).toEqual({ error: "Invalid public key." });
+    expect(writes()).toEqual([]);
+  });
+
+  it("is limited to 20 changes an hour per member, before any write", async () => {
+    world.rateAllow = (k) => !k.startsWith("dm:pubkey:user:");
+    expect(await setPublicKey("q83vEQ3m7s0X1h2n4w8y9Zk5LpA6bCdEfGhIjKlMnOo=")).toMatchObject({ error: expect.stringMatching(/Too many key changes/) });
+    expect(rateCallsFor("dm:pubkey:user:")[0]).toEqual({ key: `dm:pubkey:user:${USER_ID}`, max: 20, windowSeconds: 3600 });
     expect(writes()).toEqual([]);
   });
 
   it("saves the key on the caller's own profile only", async () => {
-    expect(await setPublicKey("abc")).toEqual({ ok: true });
-    expect(rows("profiles")[0].public_key).toBe("abc");
+    const key = "q83vEQ3m7s0X1h2n4w8y9Zk5LpA6bCdEfGhIjKlMnOo=";
+    expect(await setPublicKey(key)).toEqual({ ok: true });
+    expect(rows("profiles")[0].public_key).toBe(key);
     expect(wrote("profiles", "update")[0].filters).toContainEqual(["eq", "id", USER_ID]);
   });
 });

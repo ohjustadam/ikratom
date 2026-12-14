@@ -137,11 +137,16 @@ describe("enqueueCampaignSend: refused before anything is queued", () => {
     nothingQueued();
   });
 
-  it("when none of the ids are in the campaign's scope", async () => {
-    // Nothing in scope reads as "nothing left to send" (LOCKED_MESSAGE): the
-    // refusal is what matters here, and that nothing is queued.
+  it("when none of the ids are in the campaign's scope, and says so instead of 'already sent'", async () => {
     const out = await enqueueCampaignSend({ ...ok(), legislatorIds: [OUTSIDER] });
-    expect(out).toEqual({ ok: false, error: LOCKED_MESSAGE });
+    expect(out).toEqual({ ok: false, error: expect.stringMatching(/None of those officials are on this campaign/) });
+    expect(out).not.toEqual({ ok: false, error: LOCKED_MESSAGE });
+    nothingQueued();
+  });
+
+  it("when the only official named has no email address, and says so instead of 'already sent'", async () => {
+    const out = await enqueueCampaignSend({ ...ok(), legislatorIds: [L_FORM] });
+    expect(out).toEqual({ ok: false, error: expect.stringMatching(/email address on file/) });
     nothingQueued();
   });
 
