@@ -39,13 +39,13 @@ export async function requestDmSetup(targetId: string): Promise<{ status: "sent"
  * Idempotent — overwrites any existing value.
  */
 export async function setPublicKey(publicKeyB64: string) {
-  // The browser makes this with libsodium's ORIGINAL base64 (src/lib/crypto/e2e.ts),
-  // and other members encrypt to whatever is stored, so refuse anything else.
+  // The browser makes this with libsodium's ORIGINAL base64 of a 32-byte box key
+  // (always 44 characters, src/lib/crypto/e2e.ts). Other members encrypt to
+  // whatever is stored, so refuse anything else.
   if (
     typeof publicKeyB64 !== "string" ||
     !publicKeyB64 ||
-    publicKeyB64.length > 200 ||
-    !/^[A-Za-z0-9+/]+={0,2}$/.test(publicKeyB64)
+    !/^[A-Za-z0-9+/]{43}=$/.test(publicKeyB64)
   ) {
     return { error: "Invalid public key." };
   }
