@@ -48,7 +48,7 @@ describe("OpenStates key budget", () => {
   });
 
   it("cron-daily.yml gives each job its share and runs them one after another", () => {
-    const wf = readFileSync(join(".github", "workflows", "cron-daily.yml"), "utf8");
+    const wf = readFileSync(join(".github", "workflows", "cron-daily.yml"), "utf8").replace(/\r\n/g, "\n"); // a Windows checkout is CRLF
     const share = (script: string) => {
       const m = new RegExp(`scripts/${script.replace(/[.]/g, "\\.")}[^\\n]*--max-calls (\\d+)`).exec(wf);
       expect(m, `${script} has no --max-calls in cron-daily.yml`).not.toBeNull();
@@ -77,7 +77,7 @@ describe("OpenStates key budget", () => {
     const callers: string[] = [];
     for (const f of readdirSync(join(".github", "workflows"))) {
       if (!f.endsWith(".yml")) continue;
-      const wf = readFileSync(join(".github", "workflows", f), "utf8");
+      const wf = readFileSync(join(".github", "workflows", f), "utf8").replace(/\r\n/g, "\n");
       if (!/^\s*schedule:/m.test(wf)) continue;
       for (const m of wf.matchAll(/scripts\/([A-Za-z0-9_./-]+\.mjs)/g)) {
         if (m[1] === "lib/openstates-budget.mjs") continue; // the client itself
