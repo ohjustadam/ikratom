@@ -1,0 +1,33 @@
+{
+  "slug": "2026-12-14-7oh-step-down",
+  "title": "Coming off 7-OH: a step-down guide",
+  "subject": "Coming off 7-OH? A step-down plan, and where to get help today",
+  "preheader": "The DEA's 7-OH order took effect Dec 9. How people step down to plain leaf, when a doctor is the safer route, and free help lines.",
+  "pageLink": "/7-oh",
+  "intro": "The DEA's temporary order on 7-OH took effect on December 9. If you or someone you know uses 7-OH products, we wrote a plain-language guide to stepping down safely. Please pass it on to anyone who needs it.",
+  "reason": "You get this because you have an iKratom account. This is a rare safety notice.",
+  "blocks": [
+    {
+      "heading": "Don't stop cold",
+      "body": "Stopping 7-OH all at once can bring hard withdrawal. The guide shows how people step down in stages instead.",
+      "link": "/7-oh",
+      "linkLabel": "Read the guide"
+    },
+    {
+      "heading": "Route 1: step down to plain kratom leaf",
+      "body": "How people switch from 7-OH to lab-tested plain leaf and taper from there. A pick-your-state box shows what applies where you live."
+    },
+    {
+      "heading": "Route 2: a doctor, and medicines like buprenorphine",
+      "body": "The safer choice for heavy use or rough withdrawal. Buprenorphine can be started over telehealth."
+    },
+    {
+      "heading": "What the DEA order covers",
+      "body": "It places 7-OH and one related compound in Schedule I when a product's lab results cross the levels the order sets, until December 9, 2028 unless DEA acts again. It names those compounds, not the kratom plant."
+    },
+    {
+      "heading": "Help today",
+      "body": "SAMHSA National Helpline: 1-800-662-4357, free and confidential, 24 hours a day, in English and Spanish. In a crisis, call or text 988."
+    }
+  ]
+}
