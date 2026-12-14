@@ -10,8 +10,10 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import {
-  world, resetWorld, signIn, signOut, seed, rows, writes, wrote, audited, redirectedTo, form,
+  world, resetWorld, signIn, signOut, seed, rows, writes, wrote, audited,
 } from "./helpers/write-path";
+import { MFA_REQUIRED_MESSAGE } from "../src/lib/mfa-error";
+import { ADMIN_MFA_ENROLL_MESSAGE } from "../src/modules/admin/mfa";
 import {
   listRecentChatMessages, bulkDeleteChatMessages, muteUserFromChat, unmuteUserFromChat, clearOldLoungeMessages,
   listMutedChatUsers, listBanReviewQueue, clearMuteHistory, listHeldChatMessages, releaseHeldMessage, dismissHeldMessage,
@@ -61,22 +63,22 @@ describe("refused before any write", () => {
     expect(world.db.calls).toEqual(expect.not.arrayContaining([expect.objectContaining({ table: "chat_messages" })]));
   });
 
-  it("the hold-queue form actions do nothing for a non-admin", async () => {
+  it("the hold-queue actions do nothing for a non-admin", async () => {
     seed("chat_moderation_queue", [{ id: HELD, user_id: MEMBER, room: "lounge", body: "hi", status: "pending" }]);
     signOut();
     signIn({ id: uid(50), role: "member" });
-    await releaseHeldMessage(form({ id: HELD }));
-    await dismissHeldMessage(form({ id: HELD }));
+    expect(await releaseHeldMessage(HELD)).toEqual({ error: "Admins only." });
+    expect(await dismissHeldMessage(HELD)).toEqual({ error: "Admins only." });
     expect(writes()).toEqual([]);
   });
 
-  it("the hold-queue form actions send an admin without 2FA to the right page, writing nothing", async () => {
+  it("the hold-queue actions hand a 2FA refusal back (the code pop-up opens), writing nothing", async () => {
     signOut();
     signIn({ id: uid(51), role: "admin", mfa: "none" });
-    expect(await redirectedTo(() => releaseHeldMessage(form({ id: HELD })))).toBe("/account/security");
+    expect(await releaseHeldMessage(HELD)).toEqual({ error: ADMIN_MFA_ENROLL_MESSAGE });
     signOut();
     signIn({ id: uid(52), role: "admin", mfa: "enrolled" });
-    expect(await redirectedTo(() => dismissHeldMessage(form({ id: HELD })))).toBe("/login/mfa?redirect=/admin/lounge");
+    expect(await dismissHeldMessage(HELD)).toEqual({ error: MFA_REQUIRED_MESSAGE });
     expect(writes()).toEqual([]);
   });
 });
@@ -186,29 +188,29 @@ describe("the hold queue", () => {
   beforeEach(() => seed("chat_moderation_queue", [{ id: HELD, user_id: MEMBER, room: "lounge", body: "held words", status: "pending" }]));
 
   it("release posts the message as its original author, marks it released and audits", async () => {
-    await releaseHeldMessage(form({ id: HELD }));
+    await releaseHeldMessage(HELD);
     expect(wrote("chat_messages", "insert")[0].payload).toEqual({ user_id: MEMBER, room: "lounge", body: "held words" });
     expect(rows("chat_moderation_queue")[0]).toMatchObject({ status: "released", reviewed_by: ADMIN });
     expect(audited("mod.chat_release")).toEqual([{ action: "mod.chat_release", details: { held_id: HELD } }]);
   });
 
   it("release ignores a malformed id, an unknown id and an item that is no longer pending", async () => {
-    await releaseHeldMessage(form({ id: "nope" }));
-    await releaseHeldMessage(form({ id: uid(99) }));
+    await releaseHeldMessage("nope");
+    await releaseHeldMessage(uid(99));
     world.db.tables.chat_moderation_queue[0].status = "dismissed";
-    await releaseHeldMessage(form({ id: HELD }));
+    await releaseHeldMessage(HELD);
     expect(writes()).toEqual([]);
   });
 
   it("release does not mark the item released when the post failed", async () => {
     world.db.failOn["chat_messages.insert"] = "boom";
-    await releaseHeldMessage(form({ id: HELD }));
+    await releaseHeldMessage(HELD);
     expect(rows("chat_moderation_queue")[0].status).toBe("pending");
     expect(world.audits).toEqual([]);
   });
 
   it("dismiss marks it dismissed (only while pending), posts nothing and audits", async () => {
-    await dismissHeldMessage(form({ id: HELD }));
+    await dismissHeldMessage(HELD);
     expect(rows("chat_moderation_queue")[0]).toMatchObject({ status: "dismissed", reviewed_by: ADMIN });
     expect(wrote("chat_messages")).toEqual([]);
     expect(wrote("chat_moderation_queue", "update")[0].filters).toContainEqual(["eq", "status", "pending"]);
