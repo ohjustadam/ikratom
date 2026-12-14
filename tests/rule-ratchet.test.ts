@@ -114,6 +114,12 @@ const RETIRED: Retired[] = [
     re: /function\s+reconcileLocality\b/,
     sample: "export function reconcileLocality({ aiLocality, text }) {",
   },
+  {
+    rule: "which committee a bill action names",
+    home: "scripts/lib/bill-committee.mjs",
+    re: /\(\?!Senate\|House\|Assembly\|Joint\)/,
+    sample: "  const COMMITTEE_RE_A = /((?:Senate|House|Assembly|Joint)(?:(?!Senate|House|Assembly|Joint)[^.;]){2,80}?Committee)/i;",
+  },
 ];
 
 describe("centralized rules stay centralized", () => {

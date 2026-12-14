@@ -131,7 +131,8 @@ function pickAxis(cands) {
 function deriveState(rows) {
   const enacted = rows.filter(isEnacted);
   const pool = enacted.length ? enacted : rows;
-  const basis = enacted.length ? "enacted" : "all-active";
+  // No active bills at all: nothing to derive from (basis null, both axes null).
+  const basis = enacted.length ? "enacted" : rows.length ? "all-active" : null;
   const leafCand = [];
   const sevenohCand = [];
   for (const b of pool) {
@@ -156,15 +157,24 @@ function deriveState(rows) {
   };
 }
 
-const { data: bills, error } = await sb
-  .from("bills")
-  .select("state, status, signed_at, effective_date, last_action_at, substance_targeting, targets_natural_leaf, targets_synthetic_only, bill_number")
-  .eq("scope", "state")
-  .eq("active", true)
-  .order("bill_number", { ascending: true }); // stable order → reproducible evidence bills
-if (error) {
-  console.error("Failed to read bills:", error.message);
-  process.exit(1);
+// Paged: PostgREST returns at most 1000 rows, and a state cut off past that
+// would now be re-derived from no bills and blanked (see toDerive below).
+const bills = [];
+for (let from = 0; ; from += 1000) {
+  const { data, error } = await sb
+    .from("bills")
+    .select("state, status, signed_at, effective_date, last_action_at, substance_targeting, targets_natural_leaf, targets_synthetic_only, bill_number")
+    .eq("scope", "state")
+    .eq("active", true)
+    .order("bill_number", { ascending: true }) // stable order → reproducible evidence bills
+    .order("id", { ascending: true })
+    .range(from, from + 999);
+  if (error) {
+    console.error("Failed to read bills:", error.message);
+    process.exit(1);
+  }
+  bills.push(...(data ?? []));
+  if (!data || data.length < 1000) break;
 }
 
 // state_status.state has an FK to states(abbr). Load the real set of states
@@ -178,6 +188,7 @@ const validStates = new Set((stateRows ?? []).map((s) => s.abbr));
 // UNRESOLVED stacks). Other review reasons keep their established behavior.
 const { data: existingStatus } = await sb.from("state_status").select("state, admin_leaf_status");
 const hasAdminLeaf = new Set((existingStatus ?? []).filter((r) => r.admin_leaf_status).map((r) => r.state));
+const adminBanned = new Set((existingStatus ?? []).filter((r) => r.admin_leaf_status === "banned").map((r) => r.state));
 
 // Group by valid 2-letter state (skips 'US' federal placeholder + junk, plus
 // any code not present in the states table). Fail-open if the states lookup
@@ -190,14 +201,31 @@ for (const b of bills ?? []) {
   byState.get(b.state).push(b);
 }
 
+// A state whose bills have all gone inactive drops out of byState, and until
+// 2026-12-14 its old row was never rewritten: IA, ID and WY kept a "banned"
+// derived from November's pending bills, and 13 states in all held values
+// weeks old. Re-derive every state that already has a row, from whatever bills
+// it has left (none = null). Skipped when the bill read covers too few states
+// to trust, so a bad read can't blank the table.
+const MIN_STATES_WITH_BILLS = 20;
+const toDerive = new Set(byState.keys());
+if (byState.size >= MIN_STATES_WITH_BILLS) {
+  for (const r of existingStatus ?? []) {
+    if (STATE_RE.test(r.state) && (!validStates.size || validStates.has(r.state))) toDerive.add(r.state);
+  }
+} else {
+  console.warn(`Only ${byState.size} states have active bills; not clearing states without bills this run.`);
+}
+
 const nowIso = new Date().toISOString();
 const records = [];
-for (const [state, rows] of byState) {
-  const d = deriveState(rows);
+for (const state of toDerive) {
+  const d = deriveState(byState.get(state) ?? []);
 
   const reasons = [];
   // 1. Ban-state miss: known ban state derives null/protected leaf → statute-only.
-  if (BAN_STATES.has(state) && (d.leaf === null || d.leaf === "protected")) {
+  // Skipped once an admin has confirmed the ban: nothing left to review.
+  if (BAN_STATES.has(state) && (d.leaf === null || d.leaf === "protected") && !adminBanned.has(state)) {
     reasons.push("ban-state-miss");
   }
   // 2. Pending-only: a banned/restricted status with no enacted basis is a
