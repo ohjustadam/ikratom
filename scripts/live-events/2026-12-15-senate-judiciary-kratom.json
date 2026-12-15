@@ -1,0 +1,52 @@
+{
+  "event": {
+    "slug": "senate-judiciary-kratom-hearing-2026-12-15",
+    "title": "The Senate Judiciary Committee's kratom hearing",
+    "summary": "Watch the full hearing from December 15, see what was said, and call the 22 senators on the committee. If one of your senators is on it, start there.",
+    "jurisdiction": "US",
+    "host_body": "U.S. Senate Judiciary Committee",
+    "location": "Hart Senate Office Building, Room 216",
+    "starts_at": "2026-12-15T15:30:00Z",
+    "ends_at": "2026-12-15T18:30:00Z",
+    "embed_url": "https://www.senate.gov/isvp/?auto_play=false&comm=judiciary&poster=https://www.judiciary.senate.gov/assets/images/video-poster.png&filename=judiciary121526&stt=0",
+    "watch_url": "https://www.judiciary.senate.gov/committee-activity/hearings/hiding-in-plain-sight-the-deadly-rise-of-kratom-and-its-spin-offs",
+    "committee_name": "U.S. Senate Judiciary Committee",
+    "official_role": "us_senate",
+    "campaign_slug": "federal-dea-7-oh-order-keep-kratom-leaf-legal",
+    "feature_until": "2026-12-22T05:00:00Z",
+    "source": "manual",
+    "source_key": "senate-judiciary:judiciary121526",
+    "call_script": "Hi, my name is ____, and I'm a constituent from ____ (city, state).\n\nI'm calling about kratom, after the Judiciary Committee's hearing on December 15. I use natural kratom leaf because ____ (one sentence: what it does for you).\n\nI'm sorry for the families who lost loved ones. I'm asking the Senator to keep the line where the DEA drew it: act on concentrated, lab-made 7-OH products, not natural kratom leaf or mitragynine. Please back adult-use rules instead of a ban: sales only to adults 21 and over, honest labels, and lab testing.\n\nThank you. Can I count on the Senator's support?",
+    "body_md": "## What happened\n\n- **It was a hearing, not a vote.** Nothing was banned or scheduled on December 15, and no bill was voted on. Natural kratom leaf and mitragynine are still not federally scheduled.\n- The hearing was called \"Hiding in Plain Sight: The Deadly Rise of Kratom and Its Spin-Offs.\" Chairman Chuck Grassley (R-Iowa) ran it.\n- **Six witnesses testified**, in this order:\n  - Susan Eppard, mother of Matthew Eller, of Michigan\n  - Rebecca Strang, mother of Robert Strang, of Atlanta\n  - Dr. Chris Holstege, professor of emergency medicine and pediatrics, University of Virginia\n  - Dr. Andrew Kolodny, medical director of the Opioid Policy Research Collaborative, Brandeis University\n  - Dr. Peter Lurie, president of the Center for Science in the Public Interest\n  - Scott Wehrli, mayor of Naperville, Illinois, whose city voted to ban kratom sales\n- **The two mothers asked for a ban on all kratom, including the leaf**, according to the Washington Times.\n- The doctors spoke mostly about processed and concentrated products and about how the DEA's 7-OH order was written. Dr. Kolodny said the order still leaves highly processed, concentrated products on the market. Dr. Lurie said officials gave the kratom industry preferential treatment.\n- Chairman Grassley said the administration \"made a mistake and listened to the wrong people\" on its 7-OH order.\n- **No consumer, industry or administration witness testified.** Ranking Member Dick Durbin (D-Ill.) said he regretted that. The American Kratom Association had asked for a consumer witness seat.\n- As far as we have seen, no bill, markup or new letter was announced at the hearing. We will update this page if that changes.\n\n## Why it matters\n\nA hearing cannot ban anything by itself. But it builds the record that later bills and DEA rules lean on. In October, Chairman Grassley asked federal health officials to develop a scheduling recommendation for \"the full kratom plant.\" Today two witnesses asked for exactly that. The kratom bills now in Congress all exempt natural leaf:\n\n- [S. 5383, the End Gas Station Heroin Act](/bills/6aa4566c-2f3f-47c6-8419-ef23b5c5cf1c), in this committee\n- [H.R. 10272](/bills/3923f0a8-5dae-41e7-8275-a3a51efabc55), the House version\n- [H.R. 8000, the END 7-OH Act](/bills/d8ef8b71-0f68-4bb7-84b0-690ff49dc6e4)\n\nWhat senators hear from their own voters this week decides whether that line holds.\n\n## What to do now\n\n1. **Call or email your own two senators.** Use the one-click email above, or the call list. If one of them sits on this committee, call that office first.\n2. **Tell your own story in two or three sentences:** why you use kratom leaf, and what losing it would mean.\n3. **Make two asks:** keep the DEA's line at concentrated 7-OH products, not natural leaf; and back adult-use rules (21 and over, honest labels, lab testing) instead of a ban.\n4. **Be kind about the families.** They lost their children, and senators heard their stories today. You can honor that and still explain the difference between plain leaf and concentrated lab-made products.\n\nIf you or someone you love is coming off 7-OH, [our step-down guide](/7-oh) has a plan and free help lines. Our [background explainer from before the hearing](/library/c51c809d-378f-4e80-a195-da5c7275c609) covers where federal law stands and how a ban could happen.\n\n---\n\n*iKratom is an independent, nonpartisan advocacy tool, not affiliated with any kratom organization, company or party. This page describes public records and news reports; it is not legal or medical advice. Updated December 15, 2026.*\n\n## Sources\n\n- Senate Judiciary Committee: [hearing page, witness list and video](https://www.judiciary.senate.gov/committee-activity/hearings/hiding-in-plain-sight-the-deadly-rise-of-kratom-and-its-spin-offs)\n- U.S. Senate: [Judiciary Committee membership](https://www.senate.gov/general/committee_membership/committee_memberships_SSJU.htm)\n- The Washington Times: [Grassley to Trump administration: You 'listened to the wrong people' on kratom](https://www.washingtontimes.com/news/2026/dec/15/grassley-trump-administration-listened-wrong-people-kratom/) (December 15, 2026)\n- Naperville: [Mayor Scott Wehrli to testify before the Senate Judiciary Committee](https://www.naperville.il.us/m/newsflash/Home/Detail/107)\n"
+  },
+  "committee": {
+    "name": "U.S. Senate Judiciary Committee",
+    "chamber": "senate",
+    "session_id": "119th-congress",
+    "official_role": "us_senate",
+    "members": [
+      { "last": "Grassley", "state": "IA", "role": "chair" },
+      { "last": "Durbin", "state": "IL", "role": "ranking_member" },
+      { "last": "Cornyn", "state": "TX", "role": "member" },
+      { "last": "Lee", "state": "UT", "role": "member" },
+      { "last": "Cruz", "state": "TX", "role": "member" },
+      { "last": "Hawley", "state": "MO", "role": "member" },
+      { "last": "Tillis", "state": "NC", "role": "member" },
+      { "last": "Kennedy", "state": "LA", "role": "member" },
+      { "last": "Blackburn", "state": "TN", "role": "member" },
+      { "last": "Schmitt", "state": "MO", "role": "member" },
+      { "last": "Britt", "state": "AL", "role": "member" },
+      { "last": "Moody", "state": "FL", "role": "member" },
+      { "last": "Graham", "state": "SC", "role": "member" },
+      { "last": "Whitehouse", "state": "RI", "role": "member" },
+      { "last": "Klobuchar", "state": "MN", "role": "member" },
+      { "last": "Coons", "state": "DE", "role": "member" },
+      { "last": "Blumenthal", "state": "CT", "role": "member" },
+      { "last": "Hirono", "state": "HI", "role": "member" },
+      { "last": "Booker", "state": "NJ", "role": "member" },
+      { "last": "Padilla", "state": "CA", "role": "member" },
+      { "last": "Welch", "state": "VT", "role": "member" },
+      { "last": "Schiff", "state": "CA", "role": "member" }
+    ]
+  }
+}
