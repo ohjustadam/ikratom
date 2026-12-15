@@ -19,6 +19,7 @@ export const REPORT_TARGETS = [
   "group_resource",
   "wall_post",
   "wall_comment",
+  "live_chat_message",
 ] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 
@@ -47,6 +48,7 @@ export const TARGET_LABEL: Record<ReportTarget, string> = {
   group_resource: "Group resource",
   wall_post: "Wall post",
   wall_comment: "Wall comment",
+  live_chat_message: "Hearing chat message",
 };
 
 export const NOTE_MAX = 1000;
@@ -95,5 +97,7 @@ export function targetHref(type: ReportTarget, id: string): string | null {
     // The reports queue shows the text itself and links the wall.
     case "wall_post":
     case "wall_comment": return null;
+    // Opens the line in its hearing's chat (src/app/live/go/[id]/route.ts).
+    case "live_chat_message": return `/live/go/${encodeURIComponent(id)}`;
   }
 }

@@ -8,11 +8,13 @@ import { getCommitteeOfficials, getLiveEvent } from "@/lib/live-events-data";
 import { LiveBadge } from "./LiveBadge";
 import { CallScript } from "./CallScript";
 import { CommitteeCallList } from "./CommitteeCallList";
+import { LiveChat } from "./LiveChat";
 
 /**
  * /live/<slug>: one hearing or meeting, streamed on our own page. The official
  * player is embedded (allowlisted hosts only), the officials to call sit right
- * under it, and the write-up follows. Everything comes from one live_events row,
+ * under it, and the write-up follows. The watch-party chat (0357) sits beside the
+ * video on a wide screen and under it on a phone, like YouTube's live chat. Everything comes from one live_events row,
  * so a new hearing, or the recap of this one, needs no build.
  */
 
@@ -60,7 +62,7 @@ export default async function LiveEventPage({ params }: { params: Params }) {
   const chamberLabel = CHAMBER_LABEL[ev.official_role ?? ""] ?? "officials";
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex items-center justify-between gap-3">
         <Link href="/live" className="text-xs text-zinc-500 hover:text-emerald-400">
           ← All live hearings
@@ -77,7 +79,8 @@ export default async function LiveEventPage({ params }: { params: Params }) {
         {ev.summary && <p className="mt-3 text-base text-zinc-300">{ev.summary}</p>}
       </header>
 
-      <section aria-label="Video" className="mt-5">
+      <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section aria-label="Video">
         {embed ? (
           <div className="aspect-video w-full overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <iframe
@@ -103,6 +106,13 @@ export default async function LiveEventPage({ params }: { params: Params }) {
           </p>
         )}
       </section>
+        {/* Absolute on a wide screen, so a long chat scrolls instead of growing the row past the video. */}
+        <div className="relative h-96 lg:h-auto">
+          <div className="h-full lg:absolute lg:inset-0">
+            <LiveChat eventId={ev.id} slug={ev.slug} startsAt={ev.starts_at} featureUntil={ev.feature_until} />
+          </div>
+        </div>
+      </div>
 
       <section aria-label="Take action" className="mt-6 grid gap-3 sm:grid-cols-2">
         {ev.campaign_slug && (
@@ -121,7 +131,7 @@ export default async function LiveEventPage({ params }: { params: Params }) {
       {officials.length > 0 && <CommitteeCallList officials={officials} chamberLabel={chamberLabel} />}
 
       {ev.body_md && (
-        <article className="mt-8 rounded-lg border border-zinc-800 bg-zinc-950/40 p-5">
+        <article className="mt-8 max-w-4xl rounded-lg border border-zinc-800 bg-zinc-950/40 p-5">
           <Markdown>{ev.body_md}</Markdown>
         </article>
       )}
