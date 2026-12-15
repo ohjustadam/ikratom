@@ -30,6 +30,7 @@ import { reconcileLocality } from "./lib/geo-resolver.mjs";
 import { bestSourceUrl } from "./lib/source-url.mjs";
 import { STALE_NEWS_DAYS, freshNewsFloor, isStaleNews } from "./lib/news-freshness.mjs";
 import { sameStoryHeadline } from "./lib/story-dedupe.mjs";
+import { SAME_EVENT_SYSTEM, sameEventCandidates, buildSameEventPrompt, pickSameEvent } from "./lib/same-event.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -219,10 +220,38 @@ function findSameStory(alerts, title) {
   return alerts.find((a) => sameStoryHeadline(title, a.title)) ?? null;
 }
 
+/**
+ * The recent alert that reports the same EVENT in other words (one DEA order
+ * became ~40 items under rewritten headlines, 2026-12-07..14). Asked of the
+ * free AI pool only when the item would otherwise become a new alert; any
+ * failure returns null and the item is published as before.
+ */
+async function findSameEvent(alerts, item, result) {
+  if (!item.title) return null;
+  const candidates = sameEventCandidates(alerts, `${item.title} ${result?.summary ?? ""}`);
+  if (!candidates.length) return null;
+  try {
+    const r = await aiRouter({
+      systemPrompt: SAME_EVENT_SYSTEM,
+      userPrompt: buildSameEventPrompt(item, result, candidates),
+      maxTokens: 400,
+      reasoningEffort: "low",
+      providerOverride: PROVIDER_OVERRIDE,
+      verbose: false,
+    });
+    const hit = pickSameEvent(r.parsed, candidates, item.title);
+    if (hit) console.log(`\n  ≈ ${r.provider}: same event as ${hit.id.slice(0, 8)}: ${String(r.parsed?.why ?? "").slice(0, 100)}`);
+    return hit;
+  } catch (e) {
+    console.log(`\n  ⚠ same-event check skipped: ${e?.message ?? e}`);
+    return null;
+  }
+}
+
 const recentAlerts = await loadRecentAlerts();
 console.log(`Same-story check: ${recentAlerts.length} alert(s) from the last ${SAME_STORY_DAYS} days.\n`);
 
-let alertsCreated = 0, classified = 0, skipped = 0, failed = 0, sameStoryLinked = 0;
+let alertsCreated = 0, classified = 0, skipped = 0, failed = 0, sameStoryLinked = 0, sameEventLinked = 0;
 
 for (const item of items) {
   if (DEADLINE && Date.now() > DEADLINE) {
@@ -331,12 +360,14 @@ for (const item of items) {
       }
 
       // One story, one alert: another outlet's copy of a story we already
-      // carry links to that alert instead of minting a second one.
-      const twin = findSameStory(recentAlerts, item.title);
+      // carry links to that alert instead of minting a second one. The
+      // headline test is free; the AI is asked only when it finds nothing.
+      const sameHeadline = findSameStory(recentAlerts, item.title);
+      const twin = sameHeadline ?? await findSameEvent(recentAlerts, item, result);
       if (twin) {
         alertId = twin.id;
-        sameStoryLinked++;
-        console.log(`\n  ↪ same story already published as ${twin.id.slice(0, 8)} (${twin.locality ?? "?"}, ${twin.moderation_status}) — linked, no new alert`);
+        if (sameHeadline) sameStoryLinked++; else sameEventLinked++;
+        console.log(`\n  ↪ same ${sameHeadline ? "story" : "event"} already published as ${twin.id.slice(0, 8)} (${twin.locality ?? "?"}, ${twin.moderation_status}) — linked, no new alert`);
       } else {
         const { data: alert, error: aerr } = await sb.from("policy_alerts").insert({
           kind,
@@ -441,7 +472,7 @@ for (const item of items) {
   await new Promise((r) => setTimeout(r, 1500)); // polite delay
 }
 
-console.log(`\nDone. classified=${classified}, alerts=${alertsCreated}, same-story linked=${sameStoryLinked}, skipped=${skipped}, failed=${failed}`);
+console.log(`\nDone. classified=${classified}, alerts=${alertsCreated}, same-story linked=${sameStoryLinked}, same-event linked=${sameEventLinked}, skipped=${skipped}, failed=${failed}`);
 
 // Best-effort scraper_runs logging for /admin/intel-health.
 logProviderSummary();
@@ -454,7 +485,7 @@ try {
     status: guard.status(classified),
     rows_added: alertsCreated,
     rows_updated: classified,
-    notes: `${alertsCreated} alerts, ${sameStoryLinked} same-story linked, ${skipped} not-event, ${failed} failed · ${providerNote()}`,
+    notes: `${alertsCreated} alerts, ${sameStoryLinked} same-story linked, ${sameEventLinked} same-event linked, ${skipped} not-event, ${failed} failed · ${providerNote()}`,
     error_message: guard.note(),
   });
 } catch { /* best-effort */ }

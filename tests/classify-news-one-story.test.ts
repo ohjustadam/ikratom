@@ -29,12 +29,20 @@ describe("classify-news-policy one-story gate", () => {
   });
 
   it("checks for a twin before it inserts, and only inserts when there is none", () => {
-    const check = src.indexOf("const twin = findSameStory(recentAlerts, item.title)");
+    const check = src.indexOf("const sameHeadline = findSameStory(recentAlerts, item.title)");
     const insert = src.indexOf('sb.from("policy_alerts").insert(');
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(insert);
     const between = src.slice(check, insert);
     expect(between).toMatch(/if \(twin\) \{[\s\S]*alertId = twin\.id;[\s\S]*\} else \{/);
+  });
+
+  it("asks the AI about a rewritten copy only when the headline test finds nothing", () => {
+    expect(src).toMatch(/import \{ SAME_EVENT_SYSTEM, sameEventCandidates, buildSameEventPrompt, pickSameEvent \} from "\.\/lib\/same-event\.mjs"/);
+    expect(src).toMatch(/const twin = sameHeadline \?\? await findSameEvent\(recentAlerts, item, result\);/);
+    // A failed call must publish the item as before, never stop the run.
+    const fn = src.slice(src.indexOf("async function findSameEvent("), src.indexOf("const recentAlerts = await loadRecentAlerts()"));
+    expect(fn).toMatch(/catch \(e\) \{[\s\S]*return null;/);
   });
 
   it("remembers each new alert so a later copy in the same run links to it", () => {
