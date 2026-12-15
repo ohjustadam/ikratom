@@ -21,7 +21,7 @@
  * These tests pin the distinction: a row only counts if it carried a reading.
  */
 import { describe, it, expect } from "vitest";
-import { getEgressStatus, checkEgressBudget, BILLABLE_RATIO, TIER_LIMITS } from "../scripts/lib/egress-budget.mjs";
+import { getEgressStatus, checkEgressBudget, cycleStart, BILLABLE_RATIO, TIER_LIMITS } from "../scripts/lib/egress-budget.mjs";
 
 type Row = { finished_at: string; rows_updated: number | null };
 
@@ -77,18 +77,26 @@ describe("egress status ignores runs that measured nothing", () => {
     // derived from the live calibration + ceiling so recalibrating (monthly,
     // scripts/egress-calibrate.mjs) never silently weakens this test.
     // 3,600 MB of raw delta is well under the ceiling at any plausible ratio.
+    //
+    // Pinned to the middle of a billing cycle. Past its line, a tier only sheds
+    // when the projection to the cycle's end crosses PROJECTION_CEILING, and on
+    // the cycle's last day there is no time left to cross it: run against the
+    // real clock, this test went red every month on the day before the reset
+    // (2026-12-15, cycle anchor day 16).
+    const mid = new Date(cycleStart(new Date(Date.UTC(2026, 10, 20))).getTime() + 10 * 864e5);
+    const at = (h: number) => new Date(mid.getTime() - h * 3_600_000).toISOString();
     const under = await checkEgressBudget("bulk", stubClient([
-      { finished_at: hoursAgo(24), rows_updated: 10_000 },
-      { finished_at: hoursAgo(1), rows_updated: 13_600 },
-    ]));
+      { finished_at: at(24), rows_updated: 10_000 },
+      { finished_at: at(1), rows_updated: 13_600 },
+    ]), mid);
     expect(under.skip).toBe(false);
 
     // Enough raw delta to land 5 points over the bulk ceiling.
     const rawOver = Math.ceil(((TIER_LIMITS.bulk + 0.05) * 5000) / BILLABLE_RATIO);
     const over = await checkEgressBudget("bulk", stubClient([
-      { finished_at: hoursAgo(24), rows_updated: 10_000 },
-      { finished_at: hoursAgo(1), rows_updated: 10_000 + rawOver },
-    ]));
+      { finished_at: at(24), rows_updated: 10_000 },
+      { finished_at: at(1), rows_updated: 10_000 + rawOver },
+    ]), mid);
     expect(over.skip).toBe(true);
     expect(over.pct).toBeGreaterThan(TIER_LIMITS.bulk);
   });
