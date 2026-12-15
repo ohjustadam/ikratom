@@ -119,3 +119,26 @@ export function telHref(phone: string | null): string | null {
   const digits = (phone ?? "").replace(/[^\d+]/g, "");
   return digits.length >= 10 ? `tel:${digits}` : null;
 }
+
+/**
+ * A chat line's stamp. During the hearing it is how far in the line was posted
+ * ("1:02:33"), the way a YouTube replay labels its chat, so the record reads
+ * against the video. Before or long after, null: the caller shows the clock.
+ */
+export function chatOffset(createdAt: string, startsAt: string): string | null {
+  const ms = Date.parse(createdAt) - Date.parse(startsAt);
+  if (!Number.isFinite(ms) || ms < 0 || ms > 12 * 3_600_000) return null;
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+/** Whether members may post: a day before the start until the page leaves the home page (0357). */
+export function chatWindow(startsAt: string, featureUntil: string | null, now = Date.now()): "before" | "open" | "closed" {
+  const start = Date.parse(startsAt);
+  const close = featureUntil ? Date.parse(featureUntil) : start + 7 * 86_400_000;
+  if (now < start - 86_400_000) return "before";
+  return now <= close ? "open" : "closed";
+}

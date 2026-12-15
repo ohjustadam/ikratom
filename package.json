@@ -14,7 +14,7 @@
     "verify:full": "node scripts/run-heavy.mjs npm run verify:full:run",
     "verify:full:run": "npm run typecheck && npm run test && npm run lint",
     "test:coverage": "vitest run --exclude '**/rls.test.ts' --exclude '**/*.db.test.ts' --coverage",
-    "test:db": "vitest run tests/social-privacy.db.test.ts tests/coalition-groups.db.test.ts",
+    "test:db": "vitest run tests/social-privacy.db.test.ts tests/coalition-groups.db.test.ts tests/live-chat.db.test.ts",
     "coverage": "npm run test:coverage && node scripts/report-coverage.mjs",
     "size:baseline": "node scripts/record-size-baseline.mjs",
     "coverage:baseline": "npm run test:coverage && node scripts/report-coverage.mjs --write",
