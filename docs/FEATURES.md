@@ -859,6 +859,11 @@ Owner, 2026-12-15: every kratom hearing should play live on iKratom as it happen
   - It inserts new pages and lets the source move a known page's time, player and links. It never touches a page a person made (`source = 'manual'`) and matches one by body and start time, so a hand-made page is never doubled. A Senate meeting that is dropped or postponed is set inactive.
   - Each new page sends the owner and admins one notice and clears Cloudflare's copy of `/`, `/news` and `/live`. **Members are never messaged from here:** announcing a hearing is a mass send and waits for the owner.
   - `--dry-run` reads and prints. `--match "<regex>"` tries the whole pipeline on any title and is always a dry run.
+- **Watch-party chat (#1295, migration 0357).** Owner, 2026-12-15: watch together with a chat beside the video, like YouTube's live chat. `live_event_messages` is one flat table on the group-chat pattern (`LiveChat.tsx`, `LiveChatLine.tsx`, actions in `src/modules/live/chat-actions.ts`). It sits beside the player on a wide screen and under it on a phone.
+  - **Who sees what.** Anyone reads the chat of an active page. Signed-in members post from a day before the start until `feature_until` (a week after the start when that is unset; `live_chat_open()` in SQL, `chatWindow()` in TS, and a test pins them together). After that the chat stays as the record. Live updates and the "N members here now" count run over realtime for members only, so visitors never take one of the free tier's realtime connections.
+  - **Replay stamps.** A line posted in the first 12 hours after the start shows how far in it came (`1:02:33`, `chatOffset()`), so the chat reads against the replay.
+  - **Safety.** `@handle` only. No selling (`sellingIssue`), no links in a member's first day, 10 lines a minute and 300 a day, no repeats within a minute. The author or an admin deletes; there is no edit. Every line but your own is reportable (`live_chat_message` on the one report system); `/live/go/<id>` opens a reported line for moderators.
+  - **Proof.** `tests/sql/live-chat.sql` (`npm run test:db`) proves the RLS live and rolls back: anon reads but never posts, members can't post as someone else or after the close, inactive pages are hidden, admins remove lines, reports land.
 
 ## The 2026-11-25 merge window
 
