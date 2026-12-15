@@ -231,3 +231,110 @@ export function autoBody({ kind, when, where, agenda, noticeUrl, isFederal }) {
     .filter((l) => l !== null)
     .join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// House video. docs.house.gov carries no player, but each committee schedules
+// its YouTube live stream days ahead, titled like the hearing, and the
+// channel's keyless feed (youtube.com/feeds/videos.xml) lists it. Channels
+// were read from each committee's own site (house.gov/committees), 2026-12-15.
+// A committee without a channel here keeps the notice link.
+
+/** House committee name (as house.gov lists it) → its YouTube channel id. */
+export const HOUSE_CHANNELS = {
+  "Agriculture": "UCWtWf-QUTnJ-UMP5ZNWVB5Q",
+  "Appropriations": "UCMaSlF09S0fpoRshS2t_7XA",
+  "Armed Services": "UCD506yORW2voSanqEgLOUIQ",
+  "Budget": "UCHPaSWprI94UTePSMv0tqnw",
+  "Education and Workforce": "UC8Ewe7WqGg01KRNjJCO5cjg",
+  "Energy and Commerce": "UC5s1kIfkfWbap31d5ef-VtQ",
+  "Financial Services": "UCDQFSLK68yQLJPb8E9ZWmQQ",
+  "Foreign Affairs": "UCtxAmeCl0xtSuo7tHZpgcQA",
+  "Homeland Security": "UChdT2snPVxfp2m8n4VDdMag",
+  "House Administration": "UC8dXTgFnWF8NraBKhF040Qg",
+  "Judiciary": "UCdvbanLNRlC0Af1QWeJ9foA",
+  "Natural Resources": "UCY08wEbJ8fztRofQ9eZs0-g",
+  "Oversight and Government Reform": "UCn8TJ6Tyq2aGvhybME_itDQ",
+  "Rules": "UCDNcorctkmOpBfr4sgu6t3w",
+  "Science, Space, and Technology": "UCaYdb96bylkWGJgkij-Sk3Q",
+  "Small Business": "UCoXvuW2IhFawuNyk4yL3EkQ",
+  "Transportation and Infrastructure": "UCP4BbluxW-H6i0VreCszbFA",
+  "Veterans' Affairs": "UCOQgnjFDCT6kbC-b-Hy6cqg",
+  "Ways and Means": "UC8FSgDMEzdK7j3lsQ4G4L0A",
+};
+
+const letters = (s) => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
+
+/** "Subcommittee on Health (Committee on Energy and Commerce)" → "Energy and Commerce";
+ *  "Committee on the Judiciary" → "Judiciary". */
+export function houseParentCommittee(line) {
+  const s = String(line ?? "").trim();
+  const paren = s.match(/\((?:Permanent Select |Select )?Committee on ([^)]+)\)\s*$/i);
+  const name = paren ? paren[1] : s.replace(/^(Permanent Select |Select )?Committee on\s+/i, "");
+  return name.replace(/^the\s+/i, "").trim();
+}
+
+/** The committee's YouTube channel id, or null. */
+export function houseChannelFor(line) {
+  const key = letters(houseParentCommittee(line));
+  if (!key) return null;
+  for (const [name, id] of Object.entries(HOUSE_CHANNELS)) if (letters(name) === key) return id;
+  return null;
+}
+
+/** A YouTube channel feed → [{ videoId, title, published }]. */
+export function parseYoutubeFeed(xml) {
+  const out = [];
+  for (const m of String(xml ?? "").matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const b = m[1];
+    const videoId = b.match(/<yt:videoId>([A-Za-z0-9_-]{6,20})<\/yt:videoId>/)?.[1];
+    const title = decodeEntities(b.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "").trim();
+    const published = b.match(/<published>([^<]+)<\/published>/)?.[1] ?? null;
+    if (videoId && title) out.push({ videoId, title, published });
+  }
+  return out;
+}
+
+const titleWords = (s) =>
+  String(s ?? "")
+    .toLowerCase()
+    .replace(/[‘’`]/g, "'")
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const STOP = new Set(
+  "a an and are as at be by for from hearing hearings honorable in is it its of on or our s the to with mr ms dr markup meeting full committee subcommittee purpose u us".split(" "),
+);
+/** Content words, crudely stemmed, so "Receive" and "Receiving" meet. */
+const contentWords = (s) =>
+  new Set(
+    titleWords(s)
+      .split(" ")
+      .filter((w) => w && !STOP.has(w))
+      .map((w) => (w.length > 4 ? w.replace(/(ing|ed|es|s|e)$/, "") : w)),
+  );
+
+/**
+ * The committee's stream for this hearing: a video titled like the hearing,
+ * posted in the 30 days before it starts (the stream is scheduled ahead; clips
+ * come later). Titles match when they are the same, or when nearly all the
+ * content words of the shorter one (names, subjects) are in the longer one,
+ * at least four of them; generic titles ("Full Committee Markup") never match
+ * loosely. The earliest match wins, so the answer does not drift to a clip.
+ */
+export function matchHearingVideo(entries, hearingTitle, startsAtIso) {
+  const want = titleWords(hearingTitle);
+  const start = Date.parse(startsAtIso);
+  if (want.length < 8 || !Number.isFinite(start)) return null;
+  const wantSet = contentWords(hearingTitle);
+  const hits = (entries ?? []).filter((e) => {
+    const t = Date.parse(e.published ?? "");
+    if (!Number.isFinite(t) || t > start + 3_600_000 || t < start - 30 * 86_400_000) return false;
+    if (titleWords(e.title) === want) return true;
+    const gotSet = contentWords(e.title);
+    const shared = [...wantSet].filter((w) => gotSet.has(w)).length;
+    return shared >= 4 && shared / Math.min(wantSet.size, gotSet.size) >= 0.8;
+  });
+  hits.sort((a, b) => Date.parse(a.published) - Date.parse(b.published));
+  return hits[0]?.videoId ?? null;
+}
