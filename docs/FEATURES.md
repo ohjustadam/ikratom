@@ -843,6 +843,17 @@ phrasings hit Google's 100-item cap over a year. `sync-news-rss.mjs` now also
 asks `"kratom" county` and `"kratom" city` over the last 7 days in the FED
 scope. The extractor also reads "tightens" and "commissioners" headlines.
 
+## Live hearings on our own pages (2026-12-15, migration 0356)
+
+Owner, 2026-12-15: every kratom hearing should play live on iKratom as it happens. The Senate Judiciary hearing that day had no page, no video and no notice; this is the fix.
+
+- **One row, one page.** `live_events` (flat, RLS public read of active rows, admin write) drives `/live/<slug>`: the official video player, the officials to call, a call script, the one-click campaign, and the write-up (`body_md`). A new hearing, or the recap of one, is a row edit, never a build. `/live` lists them all.
+- **The player is allowlisted twice.** `safeEmbedUrl()` in `src/lib/live-events.ts` only lets the Senate player (`www.senate.gov/isvp`), YouTube embeds and Vimeo into the iframe, and the CSP `frame-src` lists the same hosts. A test fails if the two drift. Senate committee hearing pages embed `senate.gov/isvp/?comm=<committee>&filename=<committee><mmddyy>`; the same URL plays live and then the replay.
+- **The call list** reads `legislator_committees` by exact `committee_name` (plus `official_role`), so the roster is written by the same job that writes the event. A signed-in member's own state is picked from `/api/me` and their officials move to the top. Each card has the phone (tap to call), the email or contact form, and the intel brief.
+- **The site-wide bar** (`LiveNowBar` in the root layout) reads through the cookieless anon client, cached 15 minutes (the same window as the emergency banner beside it, so pages stay static). The client half decides by the visitor's clock: "Coming up" from 24 hours before, "LIVE NOW" while it runs (4 hours when no end is posted), then the replay until `feature_until`.
+- **Adding one:** write `scripts/live-events/<date>-<name>.json` and run `node --env-file=.env.local scripts/live-event-upsert.mjs <file>` (dry run), then `--apply`. Every roster member must match exactly one active official by last name and state, or nothing is written.
+- **Not built yet:** finding hearings and their streams automatically (Senate and House committee calendars, the state hearing sources from #1274/#1280). Until then a session adds the row by hand when a hearing is announced.
+
 ## The 2026-11-25 merge window
 
 One production build (18:42 UTC, `cbb0ef7b`) carried everything merged since

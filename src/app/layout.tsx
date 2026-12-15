@@ -9,6 +9,7 @@ import { HeaderShare } from "@/components/HeaderShare";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { CookieBanner } from "@/components/CookieBanner";
 import { EmergencyBanner } from "@/components/EmergencyBanner";
+import { LiveNowBar } from "@/components/LiveNowBar";
 import { GlobalAnnouncement } from "@/components/GlobalAnnouncement";
 import { DonateStrip } from "@/components/DonateStrip";
 import { MobileNav } from "@/components/MobileNav";
@@ -175,6 +176,9 @@ export default function RootLayout({
             </div>
           </div>
         )}
+
+        {/* Live-hearing bar: LIVE NOW / coming up / replay, from live_events (/live). */}
+        <LiveNowBar />
 
         {/* Site-wide emergency banner — renders only when admin toggles emergency_mode on */}
         <EmergencyBanner />

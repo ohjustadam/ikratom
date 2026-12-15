@@ -183,6 +183,8 @@
     {"route":"/legislators/committee","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":true,"loginGated":false,"redirectOnly":false},
     {"route":"/library","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/library/[id]","dynamic":true,"forceDynamic":false,"revalidate":900,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
+    {"route":"/live","dynamic":false,"forceDynamic":false,"revalidate":300,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
+    {"route":"/live/[slug]","dynamic":true,"forceDynamic":false,"revalidate":300,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/locked","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":true,"redirectOnly":false},
     {"route":"/login","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/login/mfa","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":true,"loginGated":true,"redirectOnly":false},

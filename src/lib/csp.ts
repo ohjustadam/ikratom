@@ -21,6 +21,9 @@
  * still denied, and all user-rendered content is sanitized — so there is no
  * inline-script XSS sink despite 'unsafe-inline'.
  *
+ * www.senate.gov (frame) is the Senate's own video player (/isvp), embedded on
+ * /live/<slug> hearing pages; src/lib/live-events.ts allowlists the same hosts.
+ *
  * challenges.cloudflare.com (script + frame) is the Turnstile bot check on the
  * sign-in, sign-up, reset and re-auth forms (src/components/auth/useTurnstile.ts).
  */
@@ -39,7 +42,7 @@ export function buildCsp(opts: { supabaseHost: string; scriptEval: string }): st
     `script-src-elem 'self' 'unsafe-inline' https://us-assets.i.posthog.com https://cdn.jsdelivr.net https://challenges.cloudflare.com`.trim(),
     "worker-src 'self' blob:",
     "frame-ancestors 'none'",
-    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://open.spotify.com https://embed.podcasts.apple.com https://challenges.cloudflare.com",
+    "frame-src 'self' https://www.senate.gov https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://open.spotify.com https://embed.podcasts.apple.com https://challenges.cloudflare.com",
     "base-uri 'self'",
     "form-action 'self'",
     "object-src 'none'",
