@@ -30,6 +30,9 @@ export const REGISTRY = [
       // Before the Vote (0341): reads new local alerts for pending votes and
       // gives in-state members the heads-up. Silent = bans pass unannounced again.
       "watch_pending_votes",
+      // Live hearings (owner 12-15): finds kratom hearings 14 days ahead and
+      // makes their /live pages. Silent = a hearing streams without us again.
+      "discover_live_hearings",
       "auto_approve_campaigns",
       // Registered 2026-07-16 (audit): user-facing hourly automations that
       // previously wrote no telemetry — a silent death was undetectable.

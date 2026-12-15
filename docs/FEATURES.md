@@ -852,7 +852,13 @@ Owner, 2026-12-15: every kratom hearing should play live on iKratom as it happen
 - **The call list** reads `legislator_committees` by exact `committee_name` (plus `official_role`), so the roster is written by the same job that writes the event. A signed-in member's own state is picked from `/api/me` and their officials move to the top. Each card has the phone (tap to call), the email or contact form, and the intel brief.
 - **The site-wide bar** (`LiveNowBar` in the root layout) reads through the cookieless anon client, cached 15 minutes (the same window as the emergency banner beside it, so pages stay static). The client half decides by the visitor's clock: "Coming up" from 24 hours before, "LIVE NOW" while it runs (4 hours when no end is posted), then the replay until `feature_until`.
 - **Adding one:** write `scripts/live-events/<date>-<name>.json` and run `node --env-file=.env.local scripts/live-event-upsert.mjs <file>` (dry run), then `--apply`. Every roster member must match exactly one active official by last name and state, or nothing is written.
-- **Not built yet:** finding hearings and their streams automatically (Senate and House committee calendars, the state hearing sources from #1274/#1280). Until then a session adds the row by hand when a hearing is announced.
+- **Found automatically (every 2 h, `scripts/discover-live-hearings.mjs`, source `discover_live_hearings`):** 14 days ahead, three keyless sources, parsers in `scripts/lib/live-hearing-sources.mjs`:
+  - **Senate:** `senate.gov/general/committee_schedules/hearings.xml`. A kratom title (`KRATOM_RE`: kratom, 7-OH, mitragynine and the like) gets a page with the Senate's own player embedded, plus the full committee roster from senate.gov's membership page written to `legislator_committees`, so the call list fills itself.
+  - **House:** `docs.house.gov` day calendar and meeting page. No player there (committees stream on their own YouTube), so the page links the official notice.
+  - **States:** our `bill_hearings` rows with a known time (NJ agenda, LegiScan calendar, OpenStates events): one page per committee meeting, with that state's committee members if we have them.
+  - It inserts new pages and lets the source move a known page's time, player and links. It never touches a page a person made (`source = 'manual'`) and matches one by body and start time, so a hand-made page is never doubled. A Senate meeting that is dropped or postponed is set inactive.
+  - Each new page sends the owner and admins one notice and clears Cloudflare's copy of `/`, `/news` and `/live`. **Members are never messaged from here:** announcing a hearing is a mass send and waits for the owner.
+  - `--dry-run` reads and prints. `--match "<regex>"` tries the whole pipeline on any title and is always a dry run.
 
 ## The 2026-11-25 merge window
 

@@ -450,6 +450,15 @@ jobs:
         # lets a held, code-verified meeting publish (scripts/lib/vote-watch.mjs).
         continue-on-error: true
         run: node --import=./scripts/lib/egress-meter.mjs scripts/watch-pending-votes.mjs
+      - name: Live hearings — find kratom hearings and give each its live page
+        # Owner 2026-12-15: every kratom hearing plays live on our site. Reads the
+        # Senate schedule (with its own player), the House calendar and our state
+        # bill_hearings, 14 days ahead. Writes live_events; members are never
+        # messaged from here. Keyless official sources; ~17 small requests.
+        continue-on-error: true
+        env:
+          CLOUDFLARE_CACHE_TOKEN: ${{ secrets.CLOUDFLARE_CACHE_TOKEN }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/discover-live-hearings.mjs
       - name: Auto-approve high-confidence municipal meetings
         continue-on-error: true
         run: node --import=./scripts/lib/egress-meter.mjs scripts/auto-approve-meetings.mjs
