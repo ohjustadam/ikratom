@@ -29,7 +29,7 @@ export type LiveEvent = {
   feature_until: string | null;
 };
 
-export type LiveBarEvent = Pick<LiveEvent, "slug" | "title" | "starts_at" | "ends_at" | "feature_until">;
+export type LiveBarEvent = Pick<LiveEvent, "slug" | "title" | "summary" | "host_body" | "starts_at" | "ends_at" | "feature_until">;
 
 const EVENT_COLS =
   "id, slug, title, summary, body_md, jurisdiction, host_body, location, starts_at, ends_at, embed_url, watch_url, committee_name, official_role, campaign_slug, call_script, feature_until";
@@ -47,7 +47,7 @@ export const getLiveBarEvents = unstable_cache(
       const now = Date.now();
       const { data } = await createAnonClient()
         .from("live_events")
-        .select("slug, title, starts_at, ends_at, feature_until")
+        .select("slug, title, summary, host_body, starts_at, ends_at, feature_until")
         .gte("starts_at", new Date(now - 30 * 86_400_000).toISOString())
         .lte("starts_at", new Date(now + 7 * 86_400_000).toISOString())
         .order("starts_at", { ascending: true })
