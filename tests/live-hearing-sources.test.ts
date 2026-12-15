@@ -11,6 +11,11 @@ import {
   parseSenateRoster,
   slugify,
   autoBody,
+  houseParentCommittee,
+  houseChannelFor,
+  parseYoutubeFeed,
+  matchHearingVideo,
+  HOUSE_CHANNELS,
 } from "../scripts/lib/live-hearing-sources.mjs";
 
 // Trimmed copies of the real formats, as served 2026-12-15.
@@ -169,5 +174,51 @@ describe("page text", () => {
     expect(autoBody({ ...base, kind: "Markup" })).toContain("the committee can vote");
     expect(autoBody({ ...base, kind: "Open Hearing" })).toContain("A hearing is not a vote");
     expect(autoBody({ ...base, kind: "hearing" })).toContain("[The official notice](https://x.gov/n)");
+  });
+});
+
+// A committee channel feed, trimmed; titles and dates as served 2026-12-15.
+const FEED = `<feed><title>House Agriculture Committee</title>
+<entry><yt:videoId>0-qVx7ldt3k</yt:videoId><title>Hearing to Receive Testimony from USDA Under Secretary Scott Hutchins</title><published>2026-12-09T18:24:36+00:00</published></entry>
+<entry><yt:videoId>noaJFhOMdSA</yt:videoId><title>Hearing to Receive Testimony from USDA Under Secretary Dudley Hoskins</title><published>2026-12-09T13:58:30+00:00</published></entry>
+<entry><yt:videoId>AaIStltDyfM</yt:videoId><title>Industry Perspectives: Congress&#39;s Efforts to Improve Aviation</title><published>2026-12-08T16:55:25+00:00</published></entry>
+<entry><yt:videoId>_XRY1Wm6H5g</yt:videoId><title>Full Committee Markup (December 10, 2026)</title><published>2026-12-11T04:20:47+00:00</published></entry>
+<entry><yt:videoId>clipClip123</yt:videoId><title>Industry Perspectives: Congress’s Efforts to Improve Aviation</title><published>2026-12-15T19:00:00+00:00</published></entry>
+</feed>`;
+
+describe("House committee video", () => {
+  it("finds the parent committee of a subcommittee", () => {
+    expect(houseParentCommittee("Subcommittee on Health (Committee on Energy and Commerce)")).toBe("Energy and Commerce");
+    expect(houseParentCommittee("Committee on Transportation and Infrastructure")).toBe("Transportation and Infrastructure");
+    expect(houseParentCommittee("Permanent Select Committee on Intelligence")).toBe("Intelligence");
+  });
+  it("knows the channels of the committees that write kratom law", () => {
+    expect(houseChannelFor("Subcommittee on Health (Committee on Energy and Commerce)")).toBe(HOUSE_CHANNELS["Energy and Commerce"]);
+    expect(houseChannelFor("Committee on the Judiciary")).toBe(HOUSE_CHANNELS["Judiciary"]);
+    expect(houseChannelFor("Subcommittee on Crime and Federal Government Surveillance (Committee on the Judiciary)")).toBe(HOUSE_CHANNELS["Judiciary"]);
+    expect(houseChannelFor("Committee on the Budget")).toBe(HOUSE_CHANNELS["Budget"]);
+    expect(houseChannelFor("Committee on Veterans’ Affairs")).toBe(HOUSE_CHANNELS["Veterans' Affairs"]);
+    expect(houseChannelFor("Permanent Select Committee on Intelligence")).toBeNull();
+    for (const id of Object.values(HOUSE_CHANNELS)) expect(id).toMatch(/^UC[\w-]{22}$/);
+  });
+  const entries = parseYoutubeFeed(FEED);
+  it("reads a channel feed", () => {
+    expect(entries).toHaveLength(5);
+    expect(entries[2]).toEqual({ videoId: "AaIStltDyfM", title: "Industry Perspectives: Congress's Efforts to Improve Aviation", published: "2026-12-08T16:55:25+00:00" });
+  });
+  it("matches the scheduled stream, not a later clip", () => {
+    expect(matchHearingVideo(entries, "Industry Perspectives: Congress's Efforts to Improve Aviation", "2026-12-15T15:00:00Z")).toBe("AaIStltDyfM");
+  });
+  it("matches a differently worded title by its names, and tells two hearings apart", () => {
+    const hoskins =
+      "For the Purpose of Receiving Testimony from the Honorable Dudley Hoskins, Under Secretary of Agriculture for Marketing and Regulatory Programs, U.S. Department of Agriculture";
+    expect(matchHearingVideo(entries, hoskins, "2026-12-16T15:00:00Z")).toBe("noaJFhOMdSA");
+    expect(matchHearingVideo(entries, hoskins.replace("Dudley Hoskins", "Scott Hutchins"), "2026-12-16T15:00:00Z")).toBe("0-qVx7ldt3k");
+  });
+  it("never matches a generic title loosely, or a video from another month", () => {
+    expect(matchHearingVideo(entries, "Full Committee Markup", "2026-12-17T15:00:00Z")).toBeNull();
+    expect(matchHearingVideo(entries, "Industry Perspectives: Congress's Efforts to Improve Aviation", "2027-02-15T15:00:00Z")).toBeNull();
+    expect(matchHearingVideo(entries, "Industry Perspectives: Congress's Efforts to Improve Aviation", "2026-12-01T15:00:00Z")).toBeNull();
+    expect(matchHearingVideo(entries, "Kratom and the FDA", "2026-12-16T15:00:00Z")).toBeNull();
   });
 });

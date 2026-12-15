@@ -12,7 +12,8 @@
  * Sources and formats: scripts/lib/live-hearing-sources.mjs.
  *   - Senate schedule XML: title filter, the Senate's own player (embedded), and
  *     the full committee roster from senate.gov for the call list.
- *   - House day calendar: title filter; the page links the official notice.
+ *   - House day calendar: title filter; the committee's own YouTube stream,
+ *     found in its channel feed by title, or the official notice if none yet.
  *   - bill_hearings (states, time known): one page per committee meeting.
  *
  * Writes: live_events (insert new; on a known row only the timing, player and
@@ -35,6 +36,9 @@ import {
   parseSenateRoster,
   slugify,
   autoBody,
+  houseChannelFor,
+  parseYoutubeFeed,
+  matchHearingVideo,
 } from "./lib/live-hearing-sources.mjs";
 
 const MATCH_AT = process.argv.indexOf("--match");
@@ -137,9 +141,12 @@ async function upsertEvent(ev) {
       return existing.source_key;
     }
     const patch = {};
+    // A later run may not see a stream it found before (a feed holds 15 videos).
+    const keepPlayer = !ev.embed_url && existing.embed_url;
     for (const k of ["source_key", "starts_at", "ends_at", "embed_url", "watch_url", "location", "feature_until"]) {
       const a = existing[k] ? new Date(existing[k]).getTime() || existing[k] : null;
       const b = ev[k] ? new Date(ev[k]).getTime() || ev[k] : null;
+      if (keepPlayer && (k === "embed_url" || k === "watch_url")) continue;
       if (a !== b) patch[k] = ev[k] ?? null;
     }
     if (!existing.active) patch.active = true;
@@ -288,6 +295,25 @@ async function senate() {
   }
 }
 
+const feeds = new Map();
+/** The committee's YouTube stream for this hearing, or null. One feed read per channel per run. */
+async function houseStream(committeeLine, title, startsAt) {
+  const channel = houseChannelFor(committeeLine);
+  if (!channel) return null;
+  if (!feeds.has(channel)) {
+    feeds.set(
+      channel,
+      await fetchText(`https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`)
+        .then(parseYoutubeFeed)
+        .catch((e) => {
+          stats.errors.push(`youtube feed: ${e.message}`);
+          return [];
+        }),
+    );
+  }
+  return matchHearingVideo(feeds.get(channel), title, startsAt);
+}
+
 async function house() {
   let days = 0;
   const hits = [];
@@ -314,17 +340,19 @@ async function house() {
     const endsAt = p.endTime ? easternToUtcIso(p.date, p.endTime) : null;
     const committee = p.committee || "House committee";
     const notice = HOUSE_EVENT + h.eventId;
+    const video = await houseStream(committee, p.title || h.title, startsAt);
+    if (video) log(`  video: youtube ${video}`);
     await upsertEvent({
       slug: `house-${slugify(committee.replace(/^(Committee|Subcommittee) on /i, ""), 30)}-${p.date}`,
       title: `House ${committee.replace(/^Committee on /i, "")}: ${p.title || h.title}`.slice(0, 200),
-      summary: `A U.S. House ${p.kind} on kratom. Follow it here, then call your representative.`,
+      summary: `A U.S. House ${p.kind} on kratom. ${video ? "Watch it here live" : "Follow it here"}, then call your representative.`,
       jurisdiction: "US",
       host_body: `U.S. House ${committee}`.slice(0, 200),
       location: p.room ? `House room ${p.room}` : null,
       starts_at: startsAt,
       ends_at: endsAt,
-      embed_url: null,
-      watch_url: notice,
+      embed_url: video ? `https://www.youtube-nocookie.com/embed/${video}` : null,
+      watch_url: video ? `https://www.youtube.com/watch?v=${video}` : notice,
       committee_name: null,
       official_role: "us_house",
       campaign_slug: await getFederalCampaign(),
