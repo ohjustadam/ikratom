@@ -1,6 +1,7 @@
 import { listAllRecentNews } from "@/modules/news/actions";
 import { NewsList } from "./NewsList";
 import { PageShareWithAttribution } from "@/components/PageShareWithAttribution";
+import { LiveHomeFeature } from "@/components/LiveHomeFeature";
 
 export const metadata = { alternates: { canonical: "/news" }, title: "Kratom news" };
 
@@ -39,6 +40,7 @@ export default async function NewsPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+      <LiveHomeFeature />
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold">Kratom news</h1>

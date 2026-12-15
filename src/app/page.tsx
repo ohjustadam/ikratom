@@ -9,6 +9,7 @@ import { HomeMemorialBand } from "@/components/HomeMemorialBand";
 import { HomeHubGrid } from "@/components/HomeHubGrid";
 import { HomeLivePulse } from "@/components/HomeLivePulse";
 import { HomeCommunityStrip } from "@/components/HomeCommunityStrip";
+import { LiveHomeFeature } from "@/components/LiveHomeFeature";
 import { StateLegalMap } from "@/components/StateLegalMap";
 import { HomeOnboarding } from "@/components/HomeOnboarding";
 import { HomeDonateBand } from "@/components/HomeDonateBand";
@@ -193,6 +194,9 @@ export default async function HomePage() {
           🌏 {t.intl.farmerCallout}
         </div>
       )}
+
+      {/* A hearing we stream sits above everything while it is live or featured (owner 2026-12-15) */}
+      <LiveHomeFeature />
 
       {/* Community first: the Lounge, groups and this week's letters (owner 2026-10-28) */}
       <HomeCommunityStrip />
