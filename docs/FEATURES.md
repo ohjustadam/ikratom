@@ -18,6 +18,17 @@ How each feature works and why. Moved word for word from `STATE_OF_PLAY.md` on 2
   marked `is_baseline`, and backlog or press-release hits go to the review
   queue. Unrelated non-PDF links are no longer stored, and PDFs are classified
   in full, not just the first 50KB.
+- **Agency-watch pings stay quiet for repeats** (migrations 0304, 0358). A
+  finding pings admins at most once, and only when the AI is sure it is about
+  kratom. Since 0358 these stay quiet:
+  - a press release whose newest written date is over 45 days before it was
+    found (CDPH's January and May releases surfaced in December);
+  - a twin whose title is another finding's title plus its date and opening
+    sentence;
+  - a second finding from the same source within 6 hours, unless it is more
+    hostile than the one that already pinged.
+
+  An old meeting document still pings, but its intel item waits in the queue.
 - **Campaign staleness gate** (migration 0278). The alert-to-campaign trigger
   skips an expired alert, a past hearing, a sine-die bill, or a story more
   than 21 days old. `alertStaleReason()` in `scripts/lib/campaign-eligibility.mjs`
