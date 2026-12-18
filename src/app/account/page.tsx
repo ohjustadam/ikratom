@@ -9,6 +9,7 @@ import { TestLetterButton } from "@/modules/auth/components/TestLetterButton";
 import { getEmailIntegration } from "@/lib/email/user-send";
 import { SMTP_PROVIDERS, isSmtpProvider } from "@/lib/email/smtp";
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 import { E2EFingerprint } from "@/modules/auth/components/E2EFingerprint";
 import { BlockedUsersList } from "@/modules/auth/components/BlockedUsersList";
 import { DangerZone } from "@/modules/auth/components/DangerZone";
@@ -53,11 +54,14 @@ export default async function AccountPage({
   }>;
 }) {
   const sp = await searchParams;
+  // Signed-out visitors go to sign in first, like every other private page
+  // (AGENTS.md pitfall 9). It leaked nothing, but it rendered an empty account.
+  const { data: { user: me } } = await (await createServerClient()).auth.getUser();
+  if (!me) redirect("/login?redirect=/account");
   const { profile, email } = await getProfile();
   const notifPrefs = await getNotificationPrefs();
   const gmailStatus = await getGmailStatus();
   // Yahoo / AOL / iCloud (app password) connection, if that's what they use.
-  const { data: { user: me } } = await (await createServerClient()).auth.getUser();
   const anyIntegration = me ? await getEmailIntegration(me.id) : null;
   const gmailOpen = gmailStatus || !me ? true : await gmailConnectOpenFor(me.id);
   const smtpConnected = anyIntegration && isSmtpProvider(anyIntegration.provider)

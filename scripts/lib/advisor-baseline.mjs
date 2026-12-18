@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto";
 
-export const BASELINE_TOTAL = 129; // 0337 closed 4 (anon EXECUTE on academy functions); was 131 (+1 press_contacts, 0316)
+export const BASELINE_TOTAL = 132; // 2026-12-18 audit: +3 reviewed and intended (live_chat_open anon+authenticated EXECUTE: a public yes/no on whether an event chat is open, 0357; openstates_checks RLS with no policy: server-only, 0354). Was 129: 0337 closed 4 (anon EXECUTE on academy functions); was 131 (+1 press_contacts, 0316)
 export const BASELINE_TYPES = new Set([
   "5cca109bf0f23243", "5ef23c8e87a9b262", "7315b323c230fbf8", "db2dd3591be93007", "f05671f0e276f3cb",
 ]);

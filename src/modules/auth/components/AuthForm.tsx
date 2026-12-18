@@ -8,6 +8,7 @@ import { useTurnstile } from "@/components/auth/useTurnstile";
 import { CAPTCHA_FIELD } from "@/lib/captcha";
 import { AuthNotice } from "./AuthNotice";
 import { ResendLinkForm } from "./ResendLinkForm";
+import { safeRelativePath } from "@/lib/safe-redirect";
 
 type Mode = "signin" | "signup";
 
@@ -19,7 +20,10 @@ type Mode = "signin" | "signup";
  */
 export function AuthForm({ redirectTo: redirectProp }: { redirectTo?: string }) {
   const params = useSearchParams();
-  const redirectTo = redirectProp ?? params.get("redirect") ?? undefined;
+  // Our own paths only: the signup branch below hands this to
+  // window.location.assign, where "https://evil…" or "javascript:" would run
+  // (security audit 2026-12-18; the server action already checked its copy).
+  const redirectTo = safeRelativePath(redirectProp ?? params.get("redirect")) ?? undefined;
   // ?mode=signup opens on "Create account" (a group invite sends new people here).
   const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "signin");
   const [error, setError] = useState<string | null>(null);
