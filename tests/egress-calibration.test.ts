@@ -23,7 +23,7 @@ describe("egress calibration", () => {
 
   it("the daily watchdog has no private copy of the ratio or anchor", () => {
     const src = fs.readFileSync("scripts/check-egress-usage.mjs", "utf8");
-    expect(src).toMatch(/import \{ BILLABLE_RATIO, EGRESS_CYCLE_ANCHOR_DAY \} from "\.\/lib\/egress-budget\.mjs"/);
+    expect(src).toMatch(/import \{ BILLABLE_RATIO, EGRESS_CYCLE_ANCHOR_DAY[^}]*\} from "\.\/lib\/egress-budget\.mjs"/);
     expect(src).not.toMatch(/^const (BILLABLE_RATIO|EGRESS_CYCLE_ANCHOR_DAY)\s*=/m);
   });
 

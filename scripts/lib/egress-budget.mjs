@@ -100,6 +100,46 @@ function client() {
 }
 
 /**
+ * Bytes the counter moved between two readings, in whatever unit both share.
+ *
+ * The counter only resets when the database instance restarts, and a restart
+ * takes it back to roughly zero. So a reading that came in only slightly
+ * LOWER is noise, not a reset: stored readings are whole MB (Math.round), and
+ * a run less than a minute after the last one reads the exact counter, which
+ * is below the rounded-UP stored value about half the time. Treating that as
+ * a restart counted the instance's whole lifetime (~70 GB raw, ~11.5 GB
+ * billable) as this month's use: 7 false 200%+ readings and 5 "about to be
+ * RESTRICTED" pages to the owner between 2026-11-30 and 2026-12-18, every one
+ * the daily and the hourly job reading the meter in the same minute.
+ */
+export function counterDelta(prev, next) {
+  if (!(prev > 0)) return 0;
+  if (next >= prev) return next - prev;
+  return next < prev * 0.5 ? next : 0; // a real restart, or jitter
+}
+
+/**
+ * Which egress page thresholds (as "50", "75", "90") this cycle already
+ * used, given the cycle's watchdog rows and the current month-to-date share.
+ *
+ * Month-to-date use never falls within a cycle, so a row that recorded MORE
+ * than the reading now was a miscount, and its page should not stop a real
+ * crossing from paging. The false 237% readings of 2026-12 had used up all
+ * three thresholds for the cycle by 12-18.
+ */
+export function pagedThresholds(rows, pctNow) {
+  const used = new Set();
+  for (const r of rows ?? []) {
+    const marks = r?.notes?.match(/ paged@(\d+)%/g);
+    if (!marks) continue;
+    const rowPct = Number(r.notes.match(/^MTD ~[0-9.]+GB\/[0-9.]+GB \(([0-9.]+)%\)/)?.[1]);
+    if (Number.isFinite(rowPct) && rowPct / 100 > pctNow + 0.05) continue;
+    for (const m of marks) used.add(m.replace(" paged@", "").replace("%", ""));
+  }
+  return used;
+}
+
+/**
  * Month-to-date billable egress, derived from the watchdog's counter history.
  *
  * `scraper_runs.rows_updated` for source `egress_watchdog` stores the RAW
@@ -152,9 +192,8 @@ export async function getEgressStatus(sb = client(), now = new Date()) {
 
   let usedMb = 0;
   for (let i = 1; i < pts.length; i++) {
-    // A counter that went DOWN means the instance restarted; count the new
-    // reading itself rather than a negative delta.
-    usedMb += pts[i] >= pts[i - 1] ? pts[i] - pts[i - 1] : pts[i];
+    // A counter that went far DOWN means the instance restarted (counterDelta).
+    usedMb += counterDelta(pts[i - 1], pts[i]);
   }
   usedMb *= BILLABLE_RATIO;
   const last = withReading[withReading.length - 1]?.finished_at;
@@ -171,7 +210,7 @@ export async function getEgressStatus(sb = client(), now = new Date()) {
       let windowMb = 0;
       for (let i = 1; i < recent.length; i++) {
         const a = Number(recent[i - 1].rows_updated), b = Number(recent[i].rows_updated);
-        windowMb += b >= a ? b - a : b;
+        windowMb += counterDelta(a, b);
       }
       mbPerDay = (windowMb * BILLABLE_RATIO) / spanDays;
       const daysLeft = Math.max(0, (nextCycleStart(now).getTime() - now.getTime()) / 864e5);
