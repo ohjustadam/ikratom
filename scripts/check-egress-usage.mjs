@@ -75,7 +75,7 @@ const BUDGET_GB = 5;
 // now also drives the load-shedding gate, so reading high means deferring real
 // work for no reason.
 // Shared with the egress gate; measured against the dashboard (see the file).
-import { BILLABLE_RATIO, EGRESS_CYCLE_ANCHOR_DAY } from "./lib/egress-budget.mjs";
+import { BILLABLE_RATIO, EGRESS_CYCLE_ANCHOR_DAY, counterDelta, pagedThresholds } from "./lib/egress-budget.mjs";
 const THRESHOLDS = [0.5, 0.75, 0.9]; // page at 50%, 75%, 90%
 /**
  * VERIFIED AGAINST THE DASHBOARD 2026-09-24, which read "18 Sep 2026 - 18 Oct
@@ -207,7 +207,9 @@ const readings = (prior ?? []).map((r) => (r.rows_updated ?? 0) * 1e6).filter((v
 let mtdBytes = 0;
 let prev = null;
 for (const v of [...readings, currentBytes]) {
-  if (prev !== null) mtdBytes += v >= prev ? v - prev : v; // reset → count the new reading itself
+  // Only a FAR lower reading is a restart; a sub-MB dip against a rounded
+  // stored reading is not (counterDelta, the 2026-12 false 237% pages).
+  if (prev !== null) mtdBytes += counterDelta(prev, v);
   else mtdBytes += 0; // first reading of the cycle anchors the baseline
   prev = v;
 }
@@ -246,8 +248,8 @@ if (readings.length === 0) {
     .order("finished_at", { ascending: false })
     .limit(1);
   const anchorBytes = (preCycle?.[0]?.rows_updated ?? 0) * 1e6;
-  if (anchorBytes > 0 && currentBytes >= anchorBytes) {
-    mtdBytes = currentBytes - anchorBytes;
+  if (anchorBytes > 0 && currentBytes >= anchorBytes * 0.5) {
+    mtdBytes = Math.max(0, currentBytes - anchorBytes); // a sub-MB dip is rounding, not a reset
     baselineNote = ` · anchored to the ${String(preCycle[0].finished_at).slice(0, 10)} reading`;
   } else {
     // No usable anchor — either no prior reading, or the instance restarted and
@@ -326,7 +328,9 @@ async function pageOwner(message) {
 
 // 3. Threshold paging — once per threshold per cycle (dedupe via notes history).
 const crossed = THRESHOLDS.filter((t) => pct >= t);
-const already = new Set((prior ?? []).flatMap((r) => (r.notes?.match(/ paged@(\d+)%/g) ?? []).map((m) => m.replace(" paged@", "").replace("%", ""))));
+// A page recorded by a row that read MORE than now was a miscount and does not
+// use up its threshold (pagedThresholds).
+const already = pagedThresholds(prior, pct);
 const toPage = crossed.filter((t) => !already.has(String(t * 100)));
 let pagedNote = "";
 if (toPage.length > 0) {
