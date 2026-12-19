@@ -3,6 +3,7 @@ import { getBillOfficialGroups, type BillOfficialGroups } from "@/modules/compos
 import { findSimilarBillsCached } from "@/lib/bill-similarity";
 import { dedupNews, type NewsItem } from "@/lib/news-dedup";
 import { computeBillMomentum } from "@/lib/bill-momentum";
+import { billSessionTexts } from "@/lib/bill-sessions";
 import type { LocalOfficial } from "./BillLocalActionCard";
 import type { BillRow, StakeholderRow } from "./bill-types";
 import {
@@ -169,7 +170,7 @@ export async function loadBillPublic(id: string) {
   const none = Promise.resolve({ data: null, error: null });
 
   // Round two: the reads that needed the bill row or round-one results.
-  const [forumRes, legsRes, newsRes, donorRes, similarRes, officialGroups] = await Promise.all([
+  const [forumRes, legsRes, newsRes, donorRes, similarRes, officialGroups, [sessionLabel]] = await Promise.all([
     // Forum thread: approved-only replicates the forum_threads public RLS.
     bill.forum_thread_id
       ? sb
@@ -224,7 +225,9 @@ export async function loadBillPublic(id: string) {
     !isLocalScope && !isFederalBill
       ? getBillOfficialGroups(sb, { state: bill.state, scope: bill.scope }, null)
       : Promise.resolve(null as BillOfficialGroups | null),
+    billSessionTexts([bill]),
   ]);
+  bill.session_text = sessionLabel;
 
   const forumThread = (forumRes.data as unknown as ForumThreadSummary | null) ?? null;
   const localOfficials = (legsRes.data ?? []) as LocalOfficial[];

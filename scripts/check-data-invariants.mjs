@@ -16,6 +16,7 @@
  *   - states an admin marked legal/KCPA/protected whose derived leaf status says banned
  *   - officials whose district-numbered inbox names another district (VA Sen. Rouse, 2026-12-11)
  *   - bills stored twice in one session under two labels (NJ S 2271, 2026-12-11)
+ *   - roll calls from a year outside their bill's session (MS HB 1121, 2026-12-19)
  *
  * Health check 2026-12-08: fixes had grown to 50-60% of merges, mostly data
  * accuracy. This makes the accuracy debt a number that is watched.
@@ -28,7 +29,7 @@ import { runWithLogging } from "./lib/scraper-run.mjs";
 import { alertOwner } from "./lib/owner-alert.mjs";
 import { TERMINAL_STATUSES } from "./lib/bill-status.mjs";
 import {
-  INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, districtEmailMismatches, leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm,
+  INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, districtEmailMismatches, leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm, votesOutsideSession,
 } from "./lib/data-invariants.mjs";
 import { findTwinGroups, sessionsByState } from "./lib/bill-twins.mjs";
 
@@ -110,6 +111,9 @@ async function count() {
   const sessions = await fetchAll(() => sb.from("legislative_sessions")
     .select("id, state, legiscan_session_id, session_name, year_start, year_end, special").order("id"));
   const twins = findTwinGroups(stateBills, sessionsByState(sessions));
+  const rollCalls = await fetchAll(() => sb.from("bill_votes").select("id, bill_id, vote_date").order("id"));
+  const strayVotes = votesOutsideSession(rollCalls, stateBills, sessionsByState(sessions));
+  const billById = new Map(stateBills.map((b) => [b.id, b]));
 
   const counts = {
     bill_dead_but_enacted: deadButEnacted.length,
@@ -120,6 +124,7 @@ async function count() {
     leaf_derived_banned_vs_admin: leafVsAdmin.length,
     legislator_email_wrong_district: wrongInbox.length,
     bill_twin_pairs: twins.length,
+    vote_outside_session: strayVotes.length,
   };
   const bill = (b) => `${b.state} ${b.bill_number} (${b.status}: ${String(b.last_action ?? "").slice(0, 60)})`;
   const samples = {
@@ -130,6 +135,7 @@ async function count() {
     alert_bill_wrong_state: wrongState.slice(0, 5).map((a) => `${a.locality} alert on ${a.bill_state} ${a.bill_number}: ${String(a.title ?? "").slice(0, 60)}`),
     leaf_derived_banned_vs_admin: leafVsAdmin.slice(0, 10).map((r) => `${r.state}: admin ${r.admin_leaf_status}, derived banned`),
     legislator_email_wrong_district: wrongInbox.slice(0, 10).map((l) => `${l.full_name} ${l.state}-${l.district}: ${l.email}`),
+    vote_outside_session: [...new Set(strayVotes.map((v) => `${billById.get(v.bill_id).state} ${billById.get(v.bill_id).bill_number} (${billById.get(v.bill_id).session_id}): vote ${String(v.vote_date).slice(0, 4)}`))].slice(0, 8),
     bill_twin_pairs: twins.slice(0, 5).map((g) => `${g.rows[0].state} ${g.rows[0].bill_number}: session labels ${g.rows.map((r) => r.session_id).join(" / ")}`),
   };
   return { counts, samples };

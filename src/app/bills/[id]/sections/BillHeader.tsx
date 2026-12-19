@@ -51,12 +51,12 @@ export function BillHeader({ ctx }: { ctx: BillPageCtx }) {
               📍 {bill.locality}
             </span>
           )}
-          {bill.session_id && (
+          {bill.session_text && (
             <span
               className="rounded bg-zinc-900 px-2 py-1 text-zinc-400"
               title="Legislative session this bill belongs to"
             >
-              Session {bill.session_id}
+              {bill.session_text}
             </span>
           )}
           <span className={`rounded border px-2 py-1 font-semibold ${relevance.cls}`}>

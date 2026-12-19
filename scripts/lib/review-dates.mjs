@@ -32,6 +32,30 @@ export function computeBillReviewBy(sessionId) {
 }
 
 /**
+ * LegiScan's ids for the 2022-2024 sessions run from about 2005 to 2160, so a
+ * label like "2025" can be a year or an id: LegiScan's 2025 is Louisiana's 2023
+ * session. The last action settles it. When it falls outside the session the id
+ * names but beside the year the label spells, the label is a year.
+ */
+function labelIsPlainYear(sid, bill, byId) {
+  const label = /^20\d{2}$/.test(sid) ? Number(sid) : null;
+  const acted = Number(String(bill.last_action_at ?? "").slice(0, 4)) || null;
+  if (!label || !acted || Math.abs(acted - label) > 1) return false;
+  return acted < byId.year_start - 1 || acted > byId.year_end;
+}
+
+const NTH = [null, "1st|first", "2nd|second", "3rd|third", "4th|fourth", "5th|fifth", "6th|sixth"];
+
+/** OpenStates' special sessions: "891" is the 89th Texas Legislature's first, "2025S1" Utah's first of 2025. */
+export function calledSession(sid, rows) {
+  const [, assembly, year] = sid.match(/^(?:(\d{2})|(\d{4})S)[1-6]$/i) ?? [];
+  if (!assembly && !year) return null;
+  const nth = new RegExp(`\\b(?:${NTH[Number(sid.slice(-1))]})\\b.*special`, "i");
+  const own = assembly ? new RegExp(`^${assembly}(?:st|nd|rd|th)\\b`, "i") : new RegExp(`^${year}\\b`);
+  return (rows ?? []).find((r) => r.special && own.test(r.session_name ?? "") && nth.test(r.session_name.replace(own, ""))) ?? null;
+}
+
+/**
  * Which legislative_sessions row a bill belongs to. session_id is not one
  * format: LegiScan rows carry LegiScan's numeric session id ("2161"), and
  * OpenStates rows a year label ("2025-2026") or a General Assembly number
@@ -46,7 +70,9 @@ export function matchSession(bill, rows) {
   if (!rows?.length) return null;
   const sid = String(bill.session_id ?? "").trim();
   const byId = sid ? rows.find((r) => r.legiscan_session_id != null && String(r.legiscan_session_id) === sid) : null;
-  if (byId) return byId;
+  if (byId && !labelIsPlainYear(sid, bill, byId)) return byId;
+  const called = calledSession(sid, rows);
+  if (called) return called;
   const ordinal = sid.match(/^(\d{1,3})(?:st|nd|rd|th)?$/)?.[1];
   const named = ordinal ? rows.filter((r) => new RegExp(`\\b${ordinal}(?:st|nd|rd|th)\\b`, "i").test(r.session_name ?? "")) : [];
   if (named.length) return named.find((r) => !r.special) ?? named[0];

@@ -12,6 +12,8 @@ import {
   normBillNumber,
   statusFromOwnLegiscanBill,
   actionInSession,
+  isOwnLegiscanBill,
+  titlesAgree,
 } from "../scripts/lib/bill-session.mjs";
 
 const IL = [
@@ -90,6 +92,50 @@ describe("sessionMismatch", () => {
     expect(sessionMismatch("222", IL_104, [])).toBe(false);
     expect(sessionMismatch(null, IL_104, IL)).toBe(false);
     expect(sessionMismatch("101st", {}, IL)).toBe(false);
+  });
+});
+
+const MS = [
+  { legiscan_session_id: 2092, session_name: "2024 Regular Session", year_start: 2024, year_end: 2024, special: false },
+  { legiscan_session_id: 2184, session_name: "2025 Regular Session", year_start: 2025, year_end: 2025, special: false },
+];
+const ls = (session_id: number, year: number, title: string, session_name = `${year} Regular Session`) =>
+  ({ title, session: { session_id, year_start: year, year_end: year, session_name } });
+
+describe("isOwnLegiscanBill", () => {
+  const ban = { state: "MS", session_id: "2025", last_action_at: "2025-02-13", title: "Kratom; add to Schedule III of the Uniform Controlled Substances Act." };
+  it("refuses the same number from the year before (MS HB 1121, 2025, took 2024's roll calls)", () => {
+    expect(isOwnLegiscanBill(ban, ls(2092, 2024, "State officers; make minor, nonsubstantive changes regarding"), MS)).toBe(false);
+  });
+  it("takes its own session's bill even when the title was reworded", () => {
+    expect(isOwnLegiscanBill(ban, ls(2184, 2025, "Controlled substances schedules; revise."), MS)).toBe(true);
+  });
+  it("takes a carried-over bill a year off when the titles agree (OK HB 1784, enacted 2021, labelled 2022)", () => {
+    const hb = { state: "OK", session_id: "2022", last_action_at: "2021-05-24", title: "Public health and safety; creating the Oklahoma Kratom Consumer Protection Act" };
+    expect(isOwnLegiscanBill(hb, ls(1780, 2021, "Public health and safety; creating the Oklahoma Kratom Consumer Protection Act; requiring kratom vendors"), OK)).toBe(true);
+    expect(isOwnLegiscanBill(hb, ls(1990, 2023, "Public finance; creating the Information Services Agency Act"), OK)).toBe(false);
+  });
+  it("refuses a title that shares only bill words (UT SB 328: alcohol, not municipal service districts)", () => {
+    const sb = { state: "UT", session_id: "2025", last_action_at: "2025-03-24", title: "Alcohol Amendments" };
+    expect(isOwnLegiscanBill(sb, ls(2240, 2026, "Municipal Service District Amendments"), [])).toBe(false);
+  });
+  it("reads a row with no label by its last action, else by the year it was added", () => {
+    const row = { state: "MS", session_id: null, title: "[MS] HB 1 — auto-extracted from coverage" };
+    expect(isOwnLegiscanBill({ ...row, created_at: "2025-03-01" }, ls(2184, 2025, "Kratom; regulate."), MS)).toBe(true);
+    expect(isOwnLegiscanBill({ ...row, last_action_at: "2025-03-01" }, ls(2092, 2024, "Schools; fund."), MS)).toBe(false);
+  });
+  it("matches a federal bill by its Congress, whatever its title became", () => {
+    const hr = { state: "US", session_id: "119", title: "To amend the Federal Food, Drug, and Cosmetic Act" };
+    expect(isOwnLegiscanBill(hr, ls(2199, 2025, "END 7-OH Act", "119th Congress"), [])).toBe(true);
+    expect(isOwnLegiscanBill(hr, ls(2041, 2023, "Post office naming", "118th Congress"), [])).toBe(false);
+  });
+});
+
+describe("titlesAgree", () => {
+  it("compares what a title is about, not its bill words", () => {
+    expect(titlesAgree("RELATING TO CONSUMER PROTECTION.", "Relating To Consumer Protection.")).toBe(true);
+    expect(titlesAgree("Specialized Product Amendments", "Wetlands Study Amendments")).toBe(false);
+    expect(titlesAgree("", "Anything")).toBe(false);
   });
 });
 

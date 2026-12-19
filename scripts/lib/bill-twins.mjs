@@ -10,8 +10,9 @@
 // Two rows are the same bill when they share a state, a bill number (spacing and
 // leading zeros ignored) and the session matchSession() resolves them to. A
 // number is unique within one session, so that alone identifies the bill; the
-// merge also asks for the same title, so a mis-resolved special session (where
-// numbers restart) can never be folded into the regular one.
+// merge also asks for the same last-action day or the same title, so a
+// mis-resolved special session (where numbers restart) can never be folded into
+// the regular one.
 
 import { matchSession } from "./review-dates.mjs";
 import { normBillNumber } from "./bill-session.mjs";
@@ -54,23 +55,55 @@ export function findTwinGroups(bills, byState) {
   return [...groups.entries()].filter(([, rows]) => rows.length > 1).map(([key, rows]) => ({ key, rows }));
 }
 
+const day = (r) => String(r.last_action_at ?? "").slice(0, 10);
+
 /**
  * Which row to keep and which to fold in, or why the pair is held for a person.
- * The safe merge: exactly two rows, one from LegiScan (it carries the LegiScan
- * id, the AI work and usually the forum thread) and one from the OpenStates
- * sweep, the same title, and no disagreement about a final outcome.
+ *
+ * The row to keep is the one LegiScan's dataset wrote: its session label is the
+ * session's own LegiScan id, so its bill id is right too. (All 78 pairs left on
+ * 2026-12-19 had exactly one such row, checked against LegiScan bill by bill.)
+ * Failing that, the only row with a LegiScan id.
+ *
+ * Two rows that last moved on the same day are one bill, however each source
+ * words the title: New York's copies differ in nothing else. On different days
+ * the titles must agree, and the row being folded in must not carry a LegiScan id
+ * of its own, because an old lookup by number could have filled it with another
+ * year's bill (MS HB 1077: 2024's facts on a 2025 label).
+ *
+ * `stray` is the dropped row's own LegiScan id. No two rows can hold one id, so
+ * it belongs to some other bill, and whatever LegiScan gave that row (roll calls,
+ * actions) must be thrown away before the merge, never moved.
+ *
+ * `after` is what the merge function can't know: a law either row showed as
+ * current stays current, and "dead" beats an open status once the session is over.
  */
 export function planTwinMerge(group) {
   const rows = group.rows ?? [];
   if (rows.length !== 2) return { hold: `${rows.length} rows` };
   const ls = rows.filter((r) => r.legiscan_bill_id != null);
-  if (ls.length !== 1) return { hold: ls.length ? "both rows carry a LegiScan id" : "no LegiScan row" };
-  const keep = ls[0];
+  if (!ls.length) return { hold: "no LegiScan row" };
+  const own = ls.filter((r) => String(r.session_id) === String(group.key ?? "").split("::")[2]);
+  const keep = own.length === 1 ? own[0] : ls.length === 1 ? ls[0] : null;
+  if (!keep) return { hold: "both rows carry a LegiScan id" };
   const drop = rows.find((r) => r !== keep);
-  if (titleKey(keep.title) !== titleKey(drop.title)) return { hold: "titles differ" };
-  const statuses = new Set(rows.map((r) => r.status));
-  if (statuses.size > 1 && rows.some((r) => isTerminalStatus(r.status))) return { hold: `final status disagrees (${[...statuses].join(" vs ")})` };
-  return { keep, drop };
+  const sameDay = Boolean(day(keep)) && day(keep) === day(drop);
+  if (!sameDay && drop.legiscan_bill_id != null) return { hold: "the other row may hold another year's bill" };
+  if (!sameDay && titleKey(keep.title) !== titleKey(drop.title)) return { hold: "titles differ" };
+
+  const statuses = [...new Set(rows.map((r) => r.status))];
+  const law = statuses.includes("enacted");
+  const over = rows.every((r) => r.active === false);
+  const terminal = statuses.filter(isTerminalStatus);
+  if (terminal.length > 1 || (statuses.length > 1 && terminal.length && !law && !(over && terminal[0] === "dead"))
+    || (law && statuses.length > 1 && !sameDay)) {
+    return { hold: `final status disagrees (${statuses.join(" vs ")})` };
+  }
+  /** @type {{ active?: true, status?: "dead" }} */
+  const after = {};
+  if (law && rows.some((r) => r.active)) after.active = true;
+  if (statuses.length > 1 && terminal[0] === "dead") after.status = "dead";
+  return { keep, drop, after, stray: drop.legiscan_bill_id ?? null };
 }
 
 /**

@@ -23,20 +23,25 @@
  * De-conflating hides a row but leaves the other bill's data on it. To put the
  * row's OWN bill back, from LegiScan:
  *   node --env-file=.env.local scripts/audit-bill-session-drift.mjs \
- *     --restore <billId>[,<billId>...] [--plan-out plan.json] [--apply]
+ *     --restore <billId>[,<billId>...] [--plan-out plan.json] [--accept-titles] [--apply]
  * It finds the bill in the session its label names (one getMasterList per
  * session, one getBill per row), and holds any row it can't confirm. A
  * confirmed row gets its own status, last action, LegiScan id, history,
  * sponsors and roll calls. The other bill's text versions and the AI summaries
- * written from them are cleared. `active` is left as it is.
+ * written from them are cleared. `active` is left as it is, unless the bill's
+ * session is over and it did not pass. --apply writes a backup of each row first
+ * (private/bill-twin-backups/bill-restore-*.json).
  */
 import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { createLegiscanClient } from "./lib/legiscan-budget.mjs";
 import { TERMINAL_RANK as RANK, deriveStatusFromAction, terminalStatusFromAction } from "./lib/bill-status.mjs";
 import {
-  actionInSession, normBillNumber, sessionsForLabel, sortedHistory, statusFromOwnLegiscanBill,
+  BORROWED_FIELDS, actionInSession, sessionsForLabel, sortedHistory, statusFromOwnLegiscanBill, titlesAgree,
 } from "./lib/bill-session.mjs";
+import { billNumberKey } from "./lib/bill-number.mjs";
+import { matchSession } from "./lib/review-dates.mjs";
+import { backupFile, snapshotBills } from "./lib/bill-backup.mjs";
 
 const sb = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -51,6 +56,9 @@ const deconflateIdx = args.indexOf("--deconflate");
 const DECONFLATE_ID = deconflateIdx >= 0 ? args[deconflateIdx + 1] : null;
 const restoreIdx = args.indexOf("--restore");
 const RESTORE_IDS = restoreIdx >= 0 ? String(args[restoreIdx + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean) : [];
+// Only for rows a person has read: the number is right for the session, but the
+// stored title is a placeholder ("auto-extracted from coverage").
+const ACCEPT_TITLES = args.includes("--accept-titles");
 const planIdx = args.indexOf("--plan-out");
 const PLAN_OUT = planIdx >= 0 ? args[planIdx + 1] : null;
 const NOW_YEAR = new Date().getFullYear();
@@ -219,22 +227,13 @@ async function verifyAndRepair(apply) {
 }
 
 // ── Restore a row's own bill ──────────────────────────────────────────────
-// Fields written from the other bill's text or timeline. They go, rather than
-// stay wrong: the AI enrichers only rerun on active rows.
-const BORROWED_FIELDS = [
-  "bill_text_versions", "text_synced_at", "summary_ai", "advocacy_callout", "summary_long",
-  "journey_narrative", "journey_analyzed_at", "amendments_count", "substance_targeting",
-  "substance_targeting_analyzed_at", "substance_targeting_source", "deep_analyzed_at", "enriched_at",
-  "opposition_summary_md", "repeal_plan_md", "sunset_date", "current_committee_name",
-  "current_committee_chamber", "current_committee_updated_at",
-];
 const RESTORE_COLS = `id, state, bill_number, session_id, title, summary, status, last_action, last_action_at, legiscan_bill_id, legiscan_change_hash, active, signed_at, ${BORROWED_FIELDS.join(", ")}`;
 
 const sessionsByState = new Map();
 async function stateSessions(state) {
   if (!sessionsByState.has(state)) {
     const { data } = await sb.from("legislative_sessions")
-      .select("legiscan_session_id, session_name, year_start, year_end, special, sine_die").eq("state", state);
+      .select("legiscan_session_id, session_name, year_start, year_end, special, sine_die").eq("state", state).order("id");
     sessionsByState.set(state, data ?? []);
   }
   return sessionsByState.get(state);
@@ -244,7 +243,7 @@ async function masterList(sessionId) {
   if (!masterLists.has(sessionId)) {
     const ml = (await legiscan.call("getMasterList", { id: sessionId })).masterlist ?? {};
     const byNumber = new Map();
-    for (const [k, v] of Object.entries(ml)) if (k !== "session" && v?.number) byNumber.set(normBillNumber(v.number), v);
+    for (const [k, v] of Object.entries(ml)) if (k !== "session" && v?.number) byNumber.set(billNumberKey(v.number), v);
     masterLists.set(sessionId, byNumber);
   }
   return masterLists.get(sessionId);
@@ -255,10 +254,13 @@ const actionKey = (date, text) => `${date}|${String(text ?? "").slice(0, 800)}`;
 /** Work out the repair for one row, writing nothing. */
 async function planRestore(row) {
   const tag = `${row.state} ${row.bill_number}`;
-  const candidates = sessionsForLabel(row.session_id, await stateSessions(row.state)).slice(0, 3);
+  // matchSession first: it tells a year from a LegiScan id ("2025" is also
+  // Louisiana's 2023 session) and reads a row with no label by its last action.
+  const rows = await stateSessions(row.state);
+  const candidates = [...new Set([matchSession(row, rows), ...sessionsForLabel(row.session_id, rows)])].filter(Boolean).slice(0, 3);
   let own = null;
   for (const s of candidates) {
-    own = (await masterList(s.legiscan_session_id)).get(normBillNumber(row.bill_number)) ?? null;
+    own = (await masterList(s.legiscan_session_id)).get(billNumberKey(row.bill_number)) ?? null;
     if (own) break;
   }
   if (!own) return { row, tag, hold: `LegiScan has no ${row.bill_number} in ${candidates.map((c) => c.session_name).join(", ") || `a session matching "${row.session_id}"`}` };
@@ -287,11 +289,14 @@ async function planRestore(row) {
   };
   const ownSurnames = new Set((detail?.sponsors ?? []).map((s) => surname(s.name)));
   const foreignSponsors = (oldSponsors ?? []).length > 0 && ownSurnames.size > 0 && !(oldSponsors ?? []).some((s) => ownSurnames.has(surname(s.name)));
+  const { data: oldVotes } = await sb.from("bill_votes").select("id, legiscan_roll_call_id, vote_date, motion").eq("bill_id", row.id);
+  const ownRollCalls = new Set((detail?.votes ?? []).map((v) => Number(v.roll_call_id)));
+  const foreignVotes = (oldVotes ?? []).filter((v) => v.legiscan_roll_call_id && !ownRollCalls.has(Number(v.legiscan_roll_call_id))).length;
   const ownText = `${detail?.title ?? ""} ${detail?.description ?? ""}`;
   const overlap = titleOverlap(`${row.title ?? ""} ${row.summary ?? ""}`, ownText);
-  const base = { row, tag, own: { bill_id: Number(own.bill_id), session: session.session_name, years: `${session.year_start}-${session.year_end}`, title: detail?.title, description: detail?.description }, overlap, foreignId, lastOutside, foreignSponsors, stapledActions: stapled.size };
-  if (!foreignId && !lastOutside && !foreignSponsors && stapled.size === 0) return { ...base, hold: "nothing on it belongs to another bill" };
-  if (!KRATOM_RE.test(ownText) && overlap < 0.3) return { ...base, hold: `LegiScan's ${row.bill_number} doesn't match this row (title overlap ${overlap.toFixed(2)})` };
+  const base = { row, tag, own: { bill_id: Number(own.bill_id), session: session.session_name, years: `${session.year_start}-${session.year_end}`, title: detail?.title, description: detail?.description }, overlap, foreignId, lastOutside, foreignSponsors, stapledActions: stapled.size, foreignVotes };
+  if (!foreignId && !lastOutside && !foreignSponsors && !foreignVotes && stapled.size === 0) return { ...base, hold: "nothing on it belongs to another bill" };
+  if (!ACCEPT_TITLES && !KRATOM_RE.test(ownText) && overlap < 0.3 && !titlesAgree(row.title, detail?.title)) return { ...base, hold: `LegiScan's ${row.bill_number} doesn't match this row (title overlap ${overlap.toFixed(2)})` };
 
   const { data: holders } = await sb.from("bills").select("id, bill_number, session_id")
     .eq("legiscan_bill_id", Number(own.bill_id)).neq("id", row.id);
@@ -362,8 +367,6 @@ async function planRestore(row) {
     sponsors.push({ bill_id: row.id, name: String(s.name).slice(0, 200), classification, party: s.party || null, district: s.district || null, legislator_id: legislatorByPeople.get(s.people_id) ?? null });
   }
 
-  const { data: oldVotes } = await sb.from("bill_votes").select("id, legiscan_roll_call_id, vote_date, motion").eq("bill_id", row.id);
-  const ownRollCalls = new Set((detail?.votes ?? []).map((v) => Number(v.roll_call_id)));
   const dropVotes = (oldVotes ?? []).filter((v) => !ownRollCalls.has(Number(v.legiscan_roll_call_id)));
   const votes = (detail?.votes ?? []).map((v) => ({
     bill_id: row.id, legiscan_roll_call_id: v.roll_call_id, vote_date: v.date ?? null,
@@ -387,6 +390,7 @@ function printPlan(p) {
     p.lastOutside && `last action ${r.last_action_at} is outside ${p.own.years}`,
     p.stapledActions && `${p.stapledActions} LegiScan action(s) not in its own history`,
     p.foreignSponsors && "none of its sponsors are its own bill's",
+    p.foreignVotes && `${p.foreignVotes} roll call(s) that aren't its own`,
   ].filter(Boolean).join("; ")}`);
   console.log(`  status     ${r.status} → ${p.patch.status}`);
   console.log(`  last act.  ${r.last_action_at} ${String(r.last_action ?? "").slice(0, 60)}`);
@@ -453,10 +457,12 @@ async function restore(ids, apply) {
   console.log(`\n${ready.length} ready · ${plans.length - ready.length} held · ${legiscan.calls} LegiScan calls`);
   if (!apply) { console.log("(dry-run: pass --apply to write)"); return { ready: ready.length, written: 0 }; }
   let written = 0;
+  const backup = ready.length ? backupFile("bill-restore") : null;
   for (const p of ready) {
-    try { await applyRestore(p); written++; console.log(`  ✓ ${p.tag}`); }
+    try { backup.add({ tag: p.tag, rows: await snapshotBills(sb, [p.row.id]) }); await applyRestore(p); written++; console.log(`  ✓ ${p.tag}`); }
     catch (e) { console.log(`  ✗ ${e.message.slice(0, 160)}`); }
   }
+  if (backup) console.log(`Backup: ${backup.file}`);
   console.log(`\n✓ ${written} of ${ready.length} rows restored`);
   return { ready: ready.length, written };
 }

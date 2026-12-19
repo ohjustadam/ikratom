@@ -434,10 +434,29 @@ derived 7-OH status said "banned" because of it.
   differently and moving both would double every step and vote. The sweep
   now lends newer progress to the existing row instead of inserting a twin.
   `check-data-invariants.mjs` counts the pairs left (`bill_twin_pairs`); the
-  held ones (different titles, both rows from LegiScan, a final status in
-  dispute) need a person. Run 2026-12-12 (owner's yes): 208 pairs merged (NJ
+  held ones need a person. Run 2026-12-12 (owner's yes): 208 pairs merged (NJ
   S 2271 and A 1203, then 206 more), 71 held: 30 titles differ, 34 both
   LegiScan, 7 final status in dispute. Backups in `private/bill-twin-backups/`.
+  All 78 pairs left were checked against LegiScan on 2026-12-19: one row is
+  always its record, the row whose label is the session's own LegiScan id. So
+  that row is kept, and copies that last moved on the same day merge however
+  each source words the title. When the other copy holds a LegiScan id too, the
+  id is some other bill's, and its votes, actions and text are thrown away.
+- **Session years on bills (2026-12-19).** `bills.session_id` is the syncs'
+  matching key and stays as each source wrote it: a year, an assembly number
+  ("119") or LegiScan's own session number, which can look like a year ("2055"
+  is Oklahoma's 2024 session). Never print it. `scripts/lib/session-label.mjs`
+  turns it into "2024 session" through `legislative_sessions`, and
+  `src/lib/bill-sessions.ts` caches those rows for a day.
+- **One bill's votes on another bill (2026-12-19).** Bill numbers start over
+  every session. The LegiScan syncs let a one-year label be a year off, so 59
+  rows took the next or previous year's bill (MS HB 1121, a 2025 kratom ban, got
+  the 2024 HB 1121's). 115 roll calls on 38 bills came from unrelated bills; 24
+  of those are pro or anti, so the votes sat on 1,001 officials' records. `isOwnLegiscanBill` (`scripts/lib/bill-session.mjs`) now asks for
+  the same session, or a nearby one AND the same title, before any sync copies
+  anything. `check-data-invariants.mjs` counts what is left
+  (`vote_outside_session`). The repair is `audit-bill-session-drift.mjs
+  --restore <ids>`, which rebuilds a row from its own LegiScan record.
 - **The dataset import (`sync-legiscan-datasets.mjs`, manual, 2026-12-14).**
   It claims a bill the sweep filed under another label or spelling (the same
   twin lookup) and only moves a status forward. It had not run since `yauzl`

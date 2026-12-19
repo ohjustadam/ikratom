@@ -51,6 +51,33 @@ describe("planTwinMerge", () => {
     expect(p.drop?.id).toBe("19fcb156");
   });
 
+  it("says when the copy holds another bill's LegiScan id, so its votes are not moved", () => {
+    const key = "NJ::S2271::2250";
+    const p = planTwinMerge({ key, rows: [lsRow, { ...osRow, legiscan_bill_id: 815221, last_action_at: lsRow.last_action_at }] });
+    expect(p.keep?.id).toBe("b6fab9a4");
+    expect(p.stray).toBe(815221);
+    expect(planTwinMerge({ key, rows: [lsRow, osRow] }).stray).toBeNull();
+  });
+
+  it("holds a copy with its own LegiScan id that last moved on another day (MS HB 1077)", () => {
+    expect(planTwinMerge({ key: "NJ::S2271::2250", rows: [lsRow, { ...osRow, legiscan_bill_id: 815221 }] }).hold).toMatch(/another year's bill/);
+  });
+
+  it("merges copies that moved on the same day however each source words the title", () => {
+    const p = planTwinMerge({ rows: [lsRow, { ...osRow, title: "Relates to the sale of kratom", last_action_at: lsRow.last_action_at }] });
+    expect(p.keep?.id).toBe("b6fab9a4");
+  });
+
+  it("keeps a law current when either copy showed it as current", () => {
+    const rows = [{ ...lsRow, status: "enacted", active: false }, { ...osRow, status: "enacted", active: true }];
+    expect(planTwinMerge({ rows }).after).toEqual({ active: true });
+  });
+
+  it("lets dead beat an open status once both copies are retired", () => {
+    const rows = [{ ...lsRow, active: false }, { ...osRow, status: "dead", active: false }];
+    expect(planTwinMerge({ rows }).after).toEqual({ status: "dead" });
+  });
+
   it("holds a pair whose titles differ (a special session restarts numbers)", () => {
     expect(planTwinMerge({ rows: [lsRow, { ...osRow, title: "Relates to the sale of kratom" }] }).hold).toBe("titles differ");
   });
