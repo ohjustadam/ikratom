@@ -98,12 +98,14 @@ export const LEGISTAR_TENANTS = [
   },
 
   // Midwest
+  // Chicago's record is now the City Clerk's own eLMS, read through its public
+  // API by clerk-readers.mjs. "chicago" stays as our key for that reader.
   {
     subdomain: "chicago",
     state: "IL",
     locality: "Chicago, IL",
     body: "City Council",
-    calendarUrl: "https://chicago.legistar.com/Calendar.aspx",
+    calendarUrl: "https://chicityclerkelms.chicago.gov/Meetings/",
   },
   {
     subdomain: "cookcountyil",

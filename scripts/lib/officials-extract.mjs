@@ -358,7 +358,7 @@ export async function findAndExtractOfficials({ sb, city, state, locality, level
         return {
           ok: true, source: "legistar", provider: "legistar",
           officials: lg.officials.map((o) => ({ ...o, source_kind: "legistar" })),
-          sources: [`https://${tenant.subdomain}.legistar.com/People.aspx`],
+          sources: [lg.rosterUrl],
         };
       }
     }

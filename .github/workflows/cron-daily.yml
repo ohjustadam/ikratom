@@ -1486,14 +1486,16 @@ jobs:
   scan-legistar-tenants:
     needs: budget
     if: needs.budget.outputs.run == 'true'
-    # Reads upcoming agendas for every Legistar tenant we know (live rows in
-    # legistar_tenants + the static big-city list) through the KEYLESS
-    # webapi (/events + /eventitems) and files meetings with a kratom
-    # agenda item. Rewritten 2026-10-08: the old Calendar.aspx scrape found
-    # "no meeting links" on every tenant (the page renders client-side).
+    # Reads upcoming city and county agendas from the clerks' own systems and
+    # files meetings with a kratom agenda item: New York City and Chicago
+    # directly (scripts/lib/clerk-readers.mjs), every other Legistar tenant
+    # through the KEYLESS webapi. Legistar has refused our client since
+    # ~2026-10-24, so those log "blocked" and the run is "partial"
+    # (STATE_OF_PLAY "Things that will bite you" #17).
     #
-    # Free — structured JSON, ~4 req/sec. Rows go in as legistar_scan, which
-    # auto-approve-meetings may publish; a bare "7-OH" match is held for a
+    # Free. Rows go in as legistar_scan, which auto-approve-meetings may
+    # publish; a bare "7-OH" match, or a sign or awning permit for a shop
+    # with "Kratom" in its name, is held for a
     # human. Self-limits with --max-minutes 30 (default) under this timeout.
     runs-on: ubuntu-24.04
     timeout-minutes: 45

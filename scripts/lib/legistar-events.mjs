@@ -1,6 +1,8 @@
 /**
  * legistar-events.mjs — pure helpers for reading upcoming agendas from the
- * keyless Legistar webapi (`/v1/{client}/events` + `/events/{id}/eventitems`).
+ * keyless Legistar webapi (`/v1/{client}/events` + `/events/{id}/eventitems`),
+ * and from the two clerk sites read directly (clerk-readers.mjs), which map
+ * their meetings and items to the same field names.
  *
  * WHY (2026-10-08): scan-legistar-tenants.mjs scraped Calendar.aspx HTML, which
  * is built client-side — every tenant returned "no meeting links found", so the
@@ -19,19 +21,60 @@ const STRONG_RX = /\b(kratom[s]?|kratomite|mitragyna|mitragynine|7-?hydroxymitra
 export const CONF_STRONG = 0.95;
 export const CONF_WEAK = 0.8; // below AUTOPUBLISH_FLOOR (0.85) on purpose
 
+// A street-furniture or sign permit for a shop whose NAME contains "Kratom"
+// ("Awning(s) for CBD Kratom", "Grant(s) of privilege in public way for CBD
+// Kratom", both real Chicago Council items) is not kratom policy. Kept for a
+// human, never auto-published: members would be told their city is voting on kratom.
+const PREMISES_RX = /\b(awning|canop(?:y|ies)|sign ?boards?|permits? for signs?|permits? for sign\(s\)|privileges? in (?:the )?public way|sidewalk caf[eé]s?|driveway|loading zone)\b|\bsign\(s\)/i;
+
+/** Why a tenant could not be read, from the HTTP answer. */
+export function classifyFailure(status, text) {
+  // Akamai's block page. Not a missing token, and no token would fix it.
+  if (status === 403 && /Access Denied/i.test(text ?? "")) return "blocked";
+  if (status === 401 || status === 403) return "token";   // tenant requires an API token
+  return `http-${status}`;
+}
+
 const stripTags = (s) => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 /**
  * Agenda items that mention kratom. Looks at the item title, its matter name
- * and the agenda note (HTML stripped).
- * @returns {{ title: string, strong: boolean }[]}
+ * and the agenda note (HTML stripped). The same item listed twice (New York
+ * prints one row per action) counts once.
+ * @returns {{ title: string, strong: boolean, premises: boolean }[]}
  */
 export function kratomItems(items) {
   const out = [];
+  const seen = new Set();
   for (const it of items ?? []) {
     const hay = [it.EventItemTitle, it.EventItemMatterName, stripTags(it.EventItemAgendaNote)].filter(Boolean).join(" · ");
     if (!KRATOM_KEYWORD_RX.test(hay)) continue;
-    out.push({ title: stripTags(it.EventItemTitle || it.EventItemMatterName || hay).slice(0, 600), strong: STRONG_RX.test(hay) });
+    const title = stripTags(it.EventItemTitle || it.EventItemMatterName || hay).slice(0, 600);
+    if (seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    const premises = PREMISES_RX.test(hay);
+    out.push({ title, strong: STRONG_RX.test(hay) && !premises, premises });
+  }
+  return out;
+}
+
+/**
+ * Agenda PDFs have no item rows, so quote the text around each kratom mention
+ * as an item of its own. Overlapping mentions share one quote.
+ */
+export function kratomExcerpts(text, { around = 220, max = 6 } = {}) {
+  const s = String(text ?? "").replace(/\s+/g, " ");
+  const rx = new RegExp(KRATOM_KEYWORD_RX.source, [...new Set(`${KRATOM_KEYWORD_RX.flags}g`)].join(""));
+  const out = [];
+  let end = -1;
+  for (const m of s.matchAll(rx)) {
+    if (m.index < end) continue;
+    let a = Math.max(0, m.index - around);
+    end = Math.min(s.length, m.index + m[0].length + around);
+    if (a > 0) a = s.indexOf(" ", a) + 1;                  // start and end on whole words
+    const b = end < s.length ? s.lastIndexOf(" ", end) : end;
+    out.push({ EventItemTitle: `${a > 0 ? "…" : ""}${s.slice(a, b).trim()}${b < s.length ? "…" : ""}` });
+    if (out.length >= max) break;
   }
   return out;
 }
@@ -53,15 +96,24 @@ export function parseEventTime(s) {
  * @returns {{ iso: string, timeKnown: boolean, tz: string } | null}
  */
 export function eventMeetingAt(event, state) {
+  const zone = TZ_BY_STATE[String(state).toUpperCase()] ?? "America/New_York";
+  // Chicago's clerk publishes the real instant, so there is no wall clock to place.
+  if (event?.EventUtc) {
+    const t = Date.parse(event.EventUtc);
+    return Number.isFinite(t) ? { iso: new Date(t).toISOString(), timeKnown: true, tz: zone } : null;
+  }
   const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(event?.EventDate ?? ""));
   if (!d) return null;
   const t = parseEventTime(event.EventTime);
   const wall = { y: Number(d[1]), m: Number(d[2]), d: Number(d[3]), hh: t?.hh ?? 12, mm: t?.mm ?? 0 };
-  return { iso: toUtcIso(wall, state), timeKnown: !!t, tz: TZ_BY_STATE[String(state).toUpperCase()] ?? "America/New_York" };
+  return { iso: toUtcIso(wall, state), timeKnown: !!t, tz: zone };
 }
 
-/** One municipal_meetings row for an event that has kratom agenda items. */
-export function buildMeetingRow(tenant, event, hits) {
+/**
+ * One municipal_meetings row for an event that has kratom agenda items.
+ * @param {string} [source] where it was read, for the reviewer's note
+ */
+export function buildMeetingRow(tenant, event, hits, source = `Legistar webapi (${tenant.client})`) {
   const when = eventMeetingAt(event, tenant.state);
   if (!when || hits.length === 0) return null;
   const strong = hits.some((h) => h.strong);
@@ -78,8 +130,8 @@ export function buildMeetingRow(tenant, event, hits) {
     agenda_text: hits.map((h) => `• ${h.title}`).join("\n").slice(0, 4000),
     discovered_via: "legistar_scan",
     ai_confidence: strong ? CONF_STRONG : CONF_WEAK,
-    ai_notes: `Legistar webapi (${tenant.client}) event ${event.EventId}: ${hits.length} kratom agenda item(s)` +
-      `${strong ? "" : ", matched only on a bare '7-OH', held for review"}; ` +
+    ai_notes: `${source} event ${event.EventId}: ${hits.length} kratom agenda item(s)` +
+      `${strong ? "" : hits.some((h) => h.premises) ? ", looks like a permit for a shop's premises, held for review" : ", matched only on a bare '7-OH', held for review"}; ` +
       `${when.timeKnown ? `time read in ${when.tz}` : `no time published, set to local noon (${when.tz})`}.`,
     kratom_relevance: "confirmed",
     moderation_status: "pending_review", // auto-approve-meetings publishes legistar_scan rows at/above the floor
@@ -94,6 +146,16 @@ export function buildMeetingRow(tenant, event, hits) {
  */
 export function scanIsBroken({ answered, events, agendaOk }) {
   return answered === 0 || (events > 0 && agendaOk === 0);
+}
+
+/**
+ * The run's status word. "partial" = some cities were read and others could not
+ * be, so an outage at most of them never hides behind the few that still answer.
+ */
+export function scanStatus({ broken, unread, inserted }) {
+  if (broken) return "error";
+  if (unread > 0) return "partial";
+  return inserted > 0 ? "success" : "empty";
 }
 
 /**

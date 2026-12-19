@@ -56,7 +56,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
   }
   console.log(`Legistar officials sync${DRY ? " (DRY RUN)" : ""} — ${tenants.length} tenant(s)\n`);
 
-  let inserted = 0, updated = 0, fulfilledReqs = 0, covered = 0, skipped = 0;
+  let inserted = 0, updated = 0, fulfilledReqs = 0, covered = 0, skipped = 0, blocked = 0;
   const todayIso = new Date().toISOString();
 
   for (const t of tenants) {
@@ -65,7 +65,12 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
     const res = await fetchLegistarOfficials({
       client: webapiClientFor(t), bodyHint: t.body, level, subdomain: t.subdomain, todayIso,
     });
-    if (res.error) { console.log(`  ✗ ${tag} ${res.error}`); skipped++; continue; }
+    if (res.error) {
+      console.log(`  ✗ ${tag} ${res.error}`);
+      skipped++;
+      if (/\bblocked\b/.test(res.error)) blocked++;
+      continue;
+    }
     covered++;
     console.log(`  ✓ ${tag} ${res.officials.length} on "${res.body}" (${res.officials.filter((o) => o.email).length} emails)`);
     if (DRY) continue;
@@ -82,7 +87,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
         body: level === "municipal" ? "city_council" : "county_commission",
         active: true, term_end_date: o.term_end_date,
         verified_sources_md: [
-          `- Tier: **verified** (Legistar — official clerk system)`,
+          `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — official clerk system)`,
           `- Source: ${o.source_url}`,
           `- ${o.source_note}`,
         ].join("\n"),
@@ -94,7 +99,8 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
       if (existingId) {
         // Refresh contact info on the existing row (term/email may change).
         const { error } = await sb.from("legislators").update({
-          email: row.email, phone: row.phone, website: row.website,
+          // A contact page that didn't load says nothing about the address on file.
+          ...(o.contact_unread ? {} : { email: row.email, phone: row.phone }), website: row.website,
           title: row.title, term_end_date: row.term_end_date,
           verified_sources_md: row.verified_sources_md, last_synced_at: row.last_synced_at,
         }).eq("id", existingId);
@@ -118,6 +124,6 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
   return {
     rowsAdded: DRY ? 0 : inserted,
     rowsUpdated: DRY ? 0 : updated,
-    notes: `${DRY ? "dry-run " : ""}${covered}/${tenants.length} covered, ${skipped} no-roster, ${inserted} inserted, ${updated} updated, ${fulfilledReqs} reqs fulfilled`,
+    notes: `${DRY ? "dry-run " : ""}${covered}/${tenants.length} covered, ${skipped} no-roster${blocked ? ` (${blocked} blocked by Legistar)` : ""}, ${inserted} inserted, ${updated} updated, ${fulfilledReqs} reqs fulfilled`,
   };
 });

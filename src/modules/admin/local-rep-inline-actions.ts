@@ -113,7 +113,7 @@ export async function previewSuggestions(input: {
   for (const o of suggestion.officials) {
     // Legistar officials are authoritative clerk data — skip the page fetch.
     const v = o.source_kind === "legistar"
-      ? { ok: true as const, tier: "verified" as const, matchedAt: o.source_url ?? "", pageSnippet: "Legistar — official clerk roster" }
+      ? { ok: true as const, tier: "verified" as const, matchedAt: o.source_url ?? "", pageSnippet: o.source_note ?? "Official clerk roster" }
       : await verifyOfficialAgainstSource({
           fullName: o.full_name,
           sourceUrl: o.source_url,

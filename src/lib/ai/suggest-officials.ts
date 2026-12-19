@@ -92,7 +92,7 @@ export async function suggestLocalOfficials(input: {
           ok: true,
           locality,
           officials,
-          sources: [`https://${tenant.subdomain}.legistar.com/People.aspx`],
+          sources: [officials[0].source_url ?? `https://${tenant.subdomain}.legistar.com/People.aspx`],
         };
       }
     } catch {

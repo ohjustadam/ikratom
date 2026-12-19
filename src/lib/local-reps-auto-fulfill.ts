@@ -90,7 +90,7 @@ export async function autoFulfillLocality(input: {
     // Legistar officials are authoritative clerk data — already verified at
     // source; skip the page-fetch check (legistar.com isn't a .gov domain).
     const v = o.source_kind === "legistar"
-      ? { ok: true as const, tier: "verified" as const, matchedAt: o.source_url ?? "", pageSnippet: "Legistar — official clerk roster" }
+      ? { ok: true as const, tier: "verified" as const, matchedAt: o.source_url ?? "", pageSnippet: o.source_note ?? "Official clerk roster" }
       : await verifyOfficialAgainstSource({
           fullName: o.full_name,
           sourceUrl: o.source_url,
