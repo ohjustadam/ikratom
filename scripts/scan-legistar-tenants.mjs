@@ -52,6 +52,11 @@ async function getJson(path) {
       headers: { "User-Agent": "iKratom Civic Data (contact@ikratom.org)", Accept: "application/json" },
     });
     const text = await res.text();
+    // Since ~2026-10-24 webapi.legistar.com answers every request (any IP, any
+    // user agent) with an Akamai "Access Denied" page: that is a block, not a
+    // missing token. Each city's own site (<city>.legistar.com) still serves
+    // its calendar and RSS (checked 2026-12-18).
+    if (res.status === 403 && /Access Denied/i.test(text)) return { fail: "blocked" };
     if (res.status === 401 || res.status === 403) return { fail: "token" };   // tenant requires an API token
     if (/not set up in InSite/i.test(text)) return { fail: "gone" };          // client no longer on Legistar
     if (!res.ok) return { fail: `http-${res.status}` };

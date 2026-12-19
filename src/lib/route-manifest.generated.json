@@ -7,7 +7,7 @@
     {"route":"/academy/certificate/[code]","dynamic":true,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/academy/exam","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/academy/lesson/[id]","dynamic":true,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
-    {"route":"/account","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":true,"loginGated":false,"redirectOnly":false},
+    {"route":"/account","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":true,"loginGated":true,"redirectOnly":false},
     {"route":"/account/appearance","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":false,"redirectOnly":false},
     {"route":"/account/badges","dynamic":false,"forceDynamic":false,"revalidate":null,"usesSearchParams":false,"loginGated":true,"redirectOnly":false},
     {"route":"/account/calls","dynamic":false,"forceDynamic":true,"revalidate":null,"usesSearchParams":false,"loginGated":true,"redirectOnly":false},
