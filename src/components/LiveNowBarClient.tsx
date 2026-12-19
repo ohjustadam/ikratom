@@ -31,10 +31,10 @@ export function LiveNowBarClient({ events }: { events: LiveBarEvent[] }) {
 
   const tone =
     status === "live"
-      ? "border-red-500 bg-red-950/60 text-red-50"
+      ? "border-red-500 bg-red-950/60 text-red-100"
       : status === "upcoming"
-        ? "border-amber-500 bg-amber-950/40 text-amber-50"
-        : "border-emerald-600 bg-emerald-950/40 text-emerald-50";
+        ? "border-amber-500 bg-amber-950/40 text-amber-100"
+        : "border-emerald-600 bg-emerald-950/40 text-emerald-100";
   const label = status === "live" ? "Live now" : status === "upcoming" ? "Coming up" : "Watch the replay";
   const cta = status === "replay" ? "Watch + call →" : "Watch on iKratom →";
 

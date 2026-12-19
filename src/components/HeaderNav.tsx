@@ -91,7 +91,7 @@ function NavDropdown({
         <a
           href={group.href}
           onFocus={onOpen}
-          className="rounded py-1 pl-2.5 pr-1 hover:text-emerald-400"
+          className="rounded py-1 pl-1.5 pr-0.5 hover:text-emerald-400"
         >
           {group.label}
         </a>
@@ -101,7 +101,7 @@ function NavDropdown({
           aria-expanded={open}
           aria-label={`Open ${group.label} menu`}
           onClick={() => (open ? onClose() : onOpen())}
-          className="rounded py-1 pl-0.5 pr-2 text-[8px] hover:text-emerald-400"
+          className="rounded py-1 pl-0.5 pr-1.5 text-[8px] hover:text-emerald-400"
         >
           <span aria-hidden>▾</span>
         </button>

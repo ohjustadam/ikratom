@@ -194,6 +194,7 @@ export default async function ChecklistPage() {
       <ManualGroup title="📥 Review queues">
         <Tool href="/admin/campaigns/pending" name="Campaign review" what="Auto-generated campaigns held for approval. Drafts marked 🔗 link box came from a member's shared link and only a person can publish them." when="Step 4. Approving publishes + notifies matching users — be sure." />
         <Tool href="/admin/intel-queue" name="Intel queue" what="Advocate tips + scraper alerts pending moderation. A blue 🔗 line means a member shared it with the Share it box, with the free AI's reading." when="Step 5. Action-required approvals spawn campaigns; news-only approvals just publish." />
+        <Tool href="/tutorials" name="Member tutorials" what="Picture guides for every role, with each picture and its words ready to save and share at /tutorials/pictures." when="A member asks how something works. Send the guide instead of typing it out." />
         <Tool href="/how-it-works/for-leaders/walkthrough" name="Step-by-step walkthrough" what="Plain tick-as-you-go guide for leaders and admins: share a link, write a campaign, review the queues." when="Send it to a new leader or admin. The campaign and intel screens link to it too." />
         <Tool href="/admin/forum" name="Forum moderation" what="Flagged posts/threads." when="Step 6. Hide abuse, leave anger at policy alone, escalate hard calls." />
         <Tool href="/admin/lounge" name="Lounge moderation" what="Live-chat message deletion + mutes." when="Step 6." />

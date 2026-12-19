@@ -876,6 +876,31 @@ Owner, 2026-12-15: every kratom hearing should play live on iKratom as it happen
   - **Safety.** `@handle` only. No selling (`sellingIssue`), no links in a member's first day, 10 lines a minute and 300 a day, no repeats within a minute. The author or an admin deletes; there is no edit. Every line but your own is reportable (`live_chat_message` on the one report system); `/live/go/<id>` opens a reported line for moderators.
   - **Proof.** `tests/sql/live-chat.sql` (`npm run test:db`) proves the RLS live and rolls back: anon reads but never posts, members can't post as someone else or after the close, inactive pages are hidden, admins remove lines, reports land.
 
+## Tutorials and the guided tour (2026-12-19)
+
+- **The tour** (`src/modules/tutorials/`): one tour for everyone, with an extra
+  step for shops, health professionals, leaders and admins. It starts by itself
+  on `/dashboard` once per member for each version. `SITE_TOUR` in
+  `tour-steps.ts` is the version, stored in `profiles.tour_seen`. **To make
+  everyone see it again, change that key.** Nothing is written in bulk.
+- **Reset all tutorials** (dashboard, Settings, `/tutorials`) empties
+  `tour_seen` and clears the per-device tips listed in `reset-device.ts`. A new
+  first-time tip that remembers itself on the device goes on that list.
+- **The guides** are `/tutorials`, `/tutorials/[slug]` and
+  `/tutorials/pictures` (every picture to save, every guide's words to copy).
+  The words are in `guides.ts`. The saved pictures and copied words carry no web
+  address, because Reddit blocks posts that mention it.
+- **The pictures** are never edited by hand. `scripts/tutorial-shots/shots.mjs`
+  names each screen and what each number points at. To retake them after a
+  screen changes: start `serve.mjs` (a local copy of the site with a made-up
+  member, which can't write to the real database), then run `shoot.mjs`. The
+  circles and arrows are drawn on the page (framer-motion), so a clean picture
+  and a marked one come out of the same run.
+- `tests/tutorials.test.ts` fails on a dead link, a missing picture, a mark
+  outside its picture, or a reset key nothing uses.
+- **Light mode** now swaps the pale and dark ends of every color (`globals.css`).
+  Before, red, amber and blue text was unreadable on white.
+
 ## The 2026-11-25 merge window
 
 One production build (18:42 UTC, `cbb0ef7b`) carried everything merged since

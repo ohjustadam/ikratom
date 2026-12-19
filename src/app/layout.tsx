@@ -31,6 +31,7 @@ import { ChromeProvider } from "@/components/chrome/ChromeProvider";
 import { StateQuestionGate } from "@/components/chrome/StateQuestionGate";
 import { AttributionCapture } from "@/components/chrome/AttributionCapture";
 import { SetupRefresher } from "@/modules/onboarding/SetupRefresher";
+import { TourPrompt } from "@/modules/tutorials/TourPrompt";
 import { LeaderTourGate, MobileNavGate, LocaleSwitcherGate, PresenceHeartbeatGate, BuildStampGate, SendQueueDriverGate } from "@/components/chrome/ChromeGates";
 import "./globals.css";
 
@@ -140,7 +141,7 @@ export default function RootLayout({
             fall back to the app defaults: dark / emerald / normal). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var d=document.documentElement;try{var t=d.dataset.theme;if(t==='light'||t==='dark'){localStorage.setItem('ikratom-theme',t)}else{var s=localStorage.getItem('ikratom-theme');d.dataset.theme=(s==='light'||s==='dark')?s:'dark'}function rmp(hex){var mm=/^#?([0-9a-f]{6})$/i.exec(hex);if(!mm)return;var nn=parseInt(mm[1],16),rr=(nn>>16&255)/255,gg=(nn>>8&255)/255,bb=(nn&255)/255,mx=Math.max(rr,gg,bb),mn=Math.min(rr,gg,bb),Lf=(mx+mn)/2,df=mx-mn,sf=df===0?0:df/(1-Math.abs(2*Lf-1)),Hf=0;if(df){if(mx===rr)Hf=((gg-bb)/df)%6;else if(mx===gg)Hf=(bb-rr)/df+2;else Hf=(rr-gg)/df+4;Hf*=60;if(Hf<0)Hf+=360}var SP=sf*100,LP=Lf*100,st=d.style;st.setProperty('--accent',hex);var dl={500:0,400:8,300:18,200:30,100:42,50:50,600:-8,700:-16,800:-24,900:-32,950:-40};var cp={400:40,300:34,200:30},li=d.dataset.theme==='light';for(var kk in dl){var ll=Math.max(0,Math.min(100,LP+dl[kk]));if(li&&cp[kk]!=null)ll=Math.min(ll,cp[kk]);st.setProperty('--color-emerald-'+kk,'hsl('+Hf+' '+SP+'% '+ll+'%)')}d.dataset.accent='custom'}var a=d.dataset.accent;if(a==='custom'){var hx=d.dataset.accentHex;if(hx){localStorage.setItem('ikratom-accent-hex',hx);localStorage.setItem('ikratom-accent','custom');rmp(hx)}}else if(a){localStorage.setItem('ikratom-accent',a);localStorage.removeItem('ikratom-accent-hex')}else{var shx=localStorage.getItem('ikratom-accent-hex');var sa=localStorage.getItem('ikratom-accent');if(sa==='custom'&&shx){rmp(shx)}else if(sa){d.dataset.accent=sa}}var m=d.dataset.mode;if(m){localStorage.setItem('ikratom-mode',m)}else{var sm=localStorage.getItem('ikratom-mode');if(sm)d.dataset.mode=sm}}catch(e){if(!d.dataset.theme)d.dataset.theme='dark'}})();`,
+            __html: `(function(){var d=document.documentElement;try{var t=d.dataset.theme;if(t==='light'||t==='dark'){localStorage.setItem('ikratom-theme',t)}else{var s=localStorage.getItem('ikratom-theme');d.dataset.theme=(s==='light'||s==='dark')?s:'dark'}function rmp(hex){var mm=/^#?([0-9a-f]{6})$/i.exec(hex);if(!mm)return;var nn=parseInt(mm[1],16),rr=(nn>>16&255)/255,gg=(nn>>8&255)/255,bb=(nn&255)/255,mx=Math.max(rr,gg,bb),mn=Math.min(rr,gg,bb),Lf=(mx+mn)/2,df=mx-mn,sf=df===0?0:df/(1-Math.abs(2*Lf-1)),Hf=0;if(df){if(mx===rr)Hf=((gg-bb)/df)%6;else if(mx===gg)Hf=(bb-rr)/df+2;else Hf=(rr-gg)/df+4;Hf*=60;if(Hf<0)Hf+=360}var SP=sf*100,LP=Lf*100,st=d.style;st.setProperty('--accent',hex);var dl={500:0,400:8,300:18,200:30,100:42,50:50,600:-8,700:-16,800:-24,900:-32,950:-40};var cp={400:34,300:28,200:24,100:20},tn={900:84,950:92},li=d.dataset.theme==='light';for(var kk in dl){var ll=Math.max(0,Math.min(100,LP+dl[kk]));if(li&&cp[kk]!=null)ll=Math.min(ll,cp[kk]);if(li&&tn[kk]!=null)ll=tn[kk];st.setProperty('--color-emerald-'+kk,'hsl('+Hf+' '+SP+'% '+ll+'%)')}d.dataset.accent='custom'}var a=d.dataset.accent;if(a==='custom'){var hx=d.dataset.accentHex;if(hx){localStorage.setItem('ikratom-accent-hex',hx);localStorage.setItem('ikratom-accent','custom');rmp(hx)}}else if(a){localStorage.setItem('ikratom-accent',a);localStorage.removeItem('ikratom-accent-hex')}else{var shx=localStorage.getItem('ikratom-accent-hex');var sa=localStorage.getItem('ikratom-accent');if(sa==='custom'&&shx){rmp(shx)}else if(sa){d.dataset.accent=sa}}var m=d.dataset.mode;if(m){localStorage.setItem('ikratom-mode',m)}else{var sm=localStorage.getItem('ikratom-mode');if(sm)d.dataset.mode=sm}}catch(e){if(!d.dataset.theme)d.dataset.theme='dark'}})();`,
           }}
         />
         <PostHogProvider>
@@ -159,6 +160,7 @@ export default function RootLayout({
         <LeaderTourGate />
         <StateQuestionGate />
         <SetupRefresher />
+        <TourPrompt />
 
         {/* Site-wide soft announcement (editable from /admin/content) — renders
             only when admin sets global.announcement content. */}
@@ -187,7 +189,7 @@ export default function RootLayout({
           className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/85 backdrop-blur"
           style={{ paddingTop: "env(safe-area-inset-top)" }}
         >
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <Link
               href="/"
               className="flex items-center gap-2 text-lg font-bold leading-none"
@@ -212,7 +214,7 @@ export default function RootLayout({
                 rendered (HeaderShare) so we can pre-pick the user's
                 personal /i/CODE link or a generic URL depending on
                 auth state without round-tripping to the client. */}
-            <nav className="hidden items-center gap-3 text-sm lg:flex">
+            <nav className="hidden items-center gap-2 text-sm lg:flex xl:gap-3">
               <HeaderNav />
               <a
                 href="/search"
@@ -224,8 +226,11 @@ export default function RootLayout({
               </a>
               <ThemeQuickControls placement="toolbar" />
               <span className="mx-1 h-5 w-px bg-zinc-800" aria-hidden />
-              <InstallAppButton variant="desktop" />
-              <HeaderShare />
+              {/* Not on small laptops: they pushed Sign out off the screen. */}
+              <span className="hidden items-center gap-3 xl:flex">
+                <InstallAppButton variant="desktop" />
+                <HeaderShare />
+              </span>
               <HeaderAuth />
             </nav>
 
@@ -259,13 +264,14 @@ export default function RootLayout({
           <div className="mx-auto max-w-6xl px-4 text-center text-xs text-zinc-500 sm:px-6 lg:px-8">
             <nav className="mb-4 flex flex-wrap justify-center gap-x-4 gap-y-2">
               <a href="/how-it-works" className="hover:text-emerald-400">How it works</a>
+              <Link href="/tutorials" className="hover:text-emerald-400">Tutorials</Link>
               <a href="/academy" className="hover:text-emerald-400">Academy</a>
               <a href="/roles" className="hover:text-emerald-400">Roles</a>
               <a href="/spread" className="hover:text-emerald-400">Storefront kit</a>
               <a href="/ethics" className="hover:text-emerald-400">Ethics</a>
               <Link href="/research" className="hover:text-emerald-400">Research</Link>
               <a href="/intel" className="hover:text-emerald-400">Intel hub</a>
-              <a href="/briefings" className="hover:text-emerald-400">Special reports</a>
+              <Link href="/briefings" className="hover:text-emerald-400">Special reports</Link>
               <a href="/connect" className="hover:text-emerald-400">Groups and friends</a>
               <a href="/calendar" className="hover:text-emerald-400">Calendar</a>
               <a href="/deadlines" className="hover:text-emerald-400">Deadlines</a>

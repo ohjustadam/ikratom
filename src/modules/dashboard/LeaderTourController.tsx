@@ -51,6 +51,11 @@ export function startLeaderTourReplay() {
   window.location.assign("/dashboard");
 }
 
+/** Is a replay in progress? The member tour stays out of its way. */
+export function leaderTourRunning(): boolean {
+  return !!loadState().replay;
+}
+
 type PageSteps = {
   pageKey: string;
   matchesPath: (p: string) => boolean;

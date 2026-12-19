@@ -1,0 +1,364 @@
+/**
+ * Every tutorial picture: which screen, which part of it, and what each
+ * number points at. Taken by shoot.mjs, shown by src/modules/tutorials.
+ *
+ * The labels are the captions under the picture, so write them as
+ * instructions. frame() is the part of the page to cut out; marks() point at
+ * real elements, so a renamed button fails the run instead of leaving an
+ * arrow pointing at nothing.
+ */
+const btn = (name, o = {}) => (p) => p.getByRole("button", { name, ...o });
+const link = (name, o = {}) => (p) => p.locator("main").getByRole("link", { name, ...o });
+const css = (sel) => (p) => p.locator(sel);
+const card = (heading) => (p) => p.locator("main h3, main h2", { hasText: heading }).first().locator("xpath=..");
+
+export const SHOTS = [
+  // ── Start here ───────────────────────────────────────────────
+  {
+    id: "start-signup", title: "Create your free account", path: "/signup", role: "visitor",
+    alt: "The sign-up form, with an email, a username and a password.",
+    frame: (p) => [p.locator("main h1"), p.locator("main form")], pad: [20, 110, 30, 110],
+    marks: [
+      { at: (p) => p.locator("main").getByRole("button", { name: "Create account" }).first(), label: "Pick Create account, not Sign in", from: "e" },
+      { at: css('main input[name="username"]'), label: "Choose the @name other members see. Your real name stays private", from: "w" },
+      { at: css('main input[name="password"]'), label: "Make up a password you don't use anywhere else", from: "e" },
+      { at: (p) => p.locator('main form button[type="submit"]'), label: "Press Create account, then open the email we send you", from: "w" },
+    ],
+  },
+  {
+    id: "start-dashboard", title: "Your dashboard at a glance", path: "/dashboard", keep: ["header"],
+    alt: "The dashboard, with the share box and today's briefing under the main menu.",
+    frame: (p) => [p.locator("body header"), p.locator('[data-tour="briefing"]')], pad: [0, 0, 20, 0],
+    marks: [
+      { at: (p) => p.locator('[data-tour="briefing"] li').first(), label: "What changed in your state today. Tap a line to open it", from: "se" },
+      { at: css('[data-tour="share-link"] input'), label: "Found a kratom story? Paste the link here", from: "s" },
+      { at: css("[data-cockpit-customize-button]"), label: "Arrange this page your way", from: "e", gap: 1.9 },
+      { at: css('header [data-tour="alerts"] button'), label: "Your alerts", from: "sw" },
+      { at: css('header nav [data-tour="appearance"]'), label: "Light, dark and colors", from: "sw" },
+      { at: css('header [data-tour="account"]'), label: "Your settings", from: "s" },
+    ],
+  },
+  // ── Email ────────────────────────────────────────────────────
+  {
+    id: "email-connect", title: "Connect your email once", path: "/account", role: "no-email",
+    alt: "The Integrations section of Settings, with Gmail and the Yahoo, AOL and iCloud options.",
+    frame: (p) => [p.locator("#integrations h2").first(), card(/Yahoo, AOL or iCloud/)(p)], pad: [24, 24, 24, 80],
+    marks: [
+      { at: (p) => p.locator("#integrations").getByText(/Connect Gmail$|Gmail one-click is full/), label: "Gmail: press Connect and pick your account. If it says Gmail is full, use the next one", from: "e" },
+      { at: (p) => ["Yahoo Mail", "AOL Mail", "iCloud Mail"].map((n) => p.getByRole("button", { name: n, exact: true })), label: "Yahoo, AOL or iCloud: pick yours", from: "w" },
+      { at: link(/make an app password/), label: "Follow this link to make an app password. It is not your normal password", from: "e" },
+      { at: btn(/^Connect Yahoo/), label: "Paste the app password above, then press Connect", from: "e" },
+    ],
+  },
+  {
+    id: "email-test", title: "Send yourself a test letter", path: "/account",
+    alt: "Settings showing a connected email and the test letter button.",
+    frame: (p) => [card("Test letter")(p)], pad: [26, 26, 26, 26],
+    marks: [{ at: (p) => card("Test letter")(p).getByRole("button"), label: "Sends one letter from you to you, so you see just what an office gets", from: "e" }],
+  },
+  // ── Letters ──────────────────────────────────────────────────
+  {
+    id: "send-list", title: "Pick a letter", path: "/campaigns",
+    alt: "The campaigns page, with the email status, the state filter and the first letters.",
+    frame: (p) => [p.locator("main h1"), p.locator("main h2").nth(1)], pad: [24, 24, 110, 24],
+    marks: [
+      { at: link(/Email connected/), label: "Green means one tap will send", from: "ne", gap: 1.1 },
+      { at: btn(/^Your state/), label: "Show only letters for your state", from: "s", gap: 1.9 },
+      { at: (p) => p.locator("main h2").first(), label: "Open one to read it", from: "ne", gap: 1.1 },
+    ],
+  },
+  {
+    id: "send-campaign", title: "Make the letter yours", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027",
+    alt: "A campaign's letter: the list of legislators, the Personalize button and the letter itself.",
+    frame: (p) => [p.locator("main h2", { hasText: "Send to your" }), p.locator("main textarea").first()], pad: [28, 26, 26, 26],
+    marks: [
+      { at: btn(/Personalize with my story/), label: "Works your own story into the letter", from: "w" },
+      { at: btn(/Jim Grego/), label: "Everyone it goes to. Tap a name to see their record", from: "e" },
+      { at: (p) => p.locator("main textarea").first(), label: "The letter. Read every line and change anything you like", from: "ne", gap: 1.2 },
+    ],
+  },
+  {
+    id: "send-batch", title: "One tap sends to every office", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027",
+    alt: "The one-click send box with a button to send every letter.",
+    frame: (p) => [p.getByText("⚡ One-click send").locator("xpath=ancestor::div[contains(@class,'border-2')]")], pad: [26, 26, 26, 90],
+    marks: [{ at: btn(/^Send \d+ personal/), label: "One separate letter to each office, from your own address", from: "w" }],
+  },
+  {
+    id: "personalize-story", title: "Tell us your story once", path: "/account/character",
+    alt: "The story page, with boxes for your story and what you would lose.",
+    frame: (p) => [p.locator("main textarea").first(), p.locator("main textarea").nth(1)], pad: [70, 90, 30, 90],
+    marks: [
+      { at: (p) => p.locator("main textarea").first(), label: "Two or three true things: your work, your family, how leaf fits your day", from: "ne", gap: 1.2 },
+      { at: (p) => p.locator("main textarea").nth(1), label: "What a ban would take from you", from: "e", gap: 1.6 },
+    ],
+  },
+  // ── Every day ────────────────────────────────────────────────
+  {
+    id: "daily-now", title: "Only have a minute? Open Do this now", path: "/now",
+    alt: "The Do this now page with one suggested action.",
+    frame: (p) => [p.locator("main h1"), link(/Live pulse feed/)(p)], pad: [40, 90, 24, 90],
+    marks: [
+      { at: (p) => p.locator("main a").first(), label: "The one thing that helps most today", from: "e", gap: 1.6 },
+      { at: link(/full brief/), label: "Got five minutes? Read the full brief", from: "e", gap: 1.6 },
+    ],
+  },
+  {
+    id: "daily-search", title: "Let bills come to you", path: "/account/saved-searches",
+    alt: "The form for a new saved search.",
+    frame: (p) => [p.getByRole("heading", { name: "New saved search" }), btn("Save search")(p)], pad: [24, 40, 34, 90],
+    marks: [
+      { at: (p) => p.locator("main input").first(), label: "Name it, like Oklahoma bans", from: "w" },
+      { at: (p) => p.locator("main select").first(), label: "Pick a state, or leave it on any", from: "w" },
+      { at: (p) => p.locator("main select").nth(3), label: "Choose how we tell you", from: "w" },
+      { at: btn("Save search"), label: "Save. We watch from then on", from: "w" },
+    ],
+  },
+  // ── Colors ───────────────────────────────────────────────────
+  {
+    id: "colors-quick", title: "Change colors from any page", path: "/dashboard", keep: ["header"],
+    prep: (p) => p.locator('header nav [data-tour="appearance"]').click(),
+    alt: "The color menu open under the sun button, with light, dark and five colors.",
+    frame: (p) => [p.locator('header nav [data-tour="appearance"]'), p.getByRole("link", { name: /Full theme studio/ })], pad: [16, 300, 34, 330],
+    marks: [
+      { at: css('header nav [data-tour="appearance"]'), label: "Press the sun at the top of any page", from: "w", gap: 3 },
+      { at: (p) => [/Light/, /Dark/].map((n) => p.locator("header").getByRole("button", { name: n })), label: "Light or dark", from: "e", gap: 3.2 },
+      { at: (p) => [/Emerald/, /Rose/].map((n) => p.locator("header").getByRole("button", { name: n })), label: "Five ready-made colors", from: "w", gap: 3.2 },
+      { at: (p) => p.getByRole("link", { name: /Full theme studio/ }), label: "Any color you like", from: "e", gap: 3.4 },
+    ],
+  },
+  {
+    id: "colors-studio", title: "Make your own color", path: "/account/appearance",
+    alt: "The theme studio, with color buttons, three sliders and a live preview.",
+    frame: (p) => [p.getByRole("heading", { name: "Brand color" }), btn("Reset to Emerald")(p)], pad: [24, 70, 34, 70],
+    marks: [
+      { at: btn("Blue"), label: "Tap a ready-made color and the site changes right away", from: "s", gap: 1.5 },
+      { at: (p) => p.getByRole("slider").first(), label: "Or slide to any color. Hue picks the color itself", from: "e" },
+      { at: btn("Apply color"), label: "Press Apply to keep the one you made", from: "s" },
+      { at: btn("Reset to Emerald"), label: "Back to iKratom green", from: "e" },
+    ],
+  },
+  {
+    id: "colors-light", title: "Light mode in blue", path: "/dashboard", keep: ["header"],
+    prefs: { "ikratom-theme": "light", "ikratom-accent": "blue" },
+    alt: "The same dashboard in light mode with blue buttons.",
+    frame: (p) => [p.locator("body header"), p.locator('[data-tour="briefing"]')], pad: [0, 0, 20, 0],
+    marks: [{ at: css('header nav [data-tour="appearance"]'), label: "The same page, two taps later", from: "sw" }],
+  },
+  {
+    id: "colors-lounge", title: "Make the Lounge easier to read", path: "/campaigns", keep: ["chat"],
+    prep: async (p) => {
+      await p.getByRole("button", { name: /Open the Lounge/ }).first().click();
+      await p.getByRole("button", { name: "Text size, font and colors" }).first().click();
+      await p.locator('[aria-label="Lounge live chat"]').evaluate((e) => Object.assign(e.style, { top: "20px", height: "740px" }));
+    },
+    alt: "The Lounge chat settings, with text size, easy-read letters, high contrast and colors.",
+    frame: (p) => [p.locator('[aria-label="Lounge live chat"]')], pad: [20, 80, 20, 80],
+    marks: [
+      { at: (p) => p.getByRole("button", { name: "Bigger text" }), label: "Bigger or smaller text", from: "w" },
+      { at: (p) => p.getByText("Easy-read letters"), label: "A font where I, l and 1 never look alike", from: "e" },
+      { at: (p) => p.getByText("High contrast"), label: "Black background with white and yellow text", from: "e" },
+      { at: (p) => p.locator('[aria-label="Lounge live chat"] fieldset button').nth(1), label: "The chat has its own colors", from: "s" },
+    ],
+  },
+  // ── Dashboard ────────────────────────────────────────────────
+  {
+    id: "dashboard-arrange", title: "Arrange your dashboard", path: "/dashboard",
+    prep: async (p) => {
+      await p.locator("[data-cockpit-customize-button]").click();
+      // The whole list makes a picture too tall to read. Show the first few.
+      await p.evaluate(() => document.querySelectorAll('[data-tour="customizer"] li').forEach((li, i) => { if (i > 5) li.style.display = "none"; }));
+    },
+    alt: "The Customize panel, with ready-made layouts, show and hide boxes, arrows and colors.",
+    frame: (p) => [p.locator('[data-tour="customizer"]')], pad: [20, 30, 20, 90],
+    marks: [
+      { at: (p) => p.locator('[data-tour="customizer"] button').nth(1), label: "Start from a ready-made layout", from: "w" },
+      { at: (p) => p.locator('[data-tour="customizer"] input[type="checkbox"]').nth(1), label: "Untick anything you don't use", from: "w" },
+      { at: (p) => p.locator('[data-tour="customizer"]').getByRole("button", { name: "Move up" }).nth(2), label: "Move a section up or down", from: "w" },
+      { at: (p) => p.locator('[data-tour="customizer"]').getByRole("button", { name: "violet" }), label: "Change the site's color here too", from: "n", gap: 1.6 },
+      { at: (p) => p.locator('[data-tour="customizer"]').getByRole("button", { name: /^Save/ }), label: "Press Save", from: "w" },
+    ],
+  },
+  {
+    id: "dashboard-tutorials", title: "Find the tutorials again", path: "/dashboard",
+    alt: "The Tutorials card at the bottom of the dashboard.",
+    frame: (p) => [p.locator('[data-tour="tutorials"]')], pad: [40, 24, 24, 100],
+    marks: [
+      { at: link(/Take the tour/), label: "See the two-minute tour again", from: "w" },
+      { at: link(/Picture guides/), label: "Open these guides", from: "n", gap: 1.5 },
+      { at: btn(/Reset all tutorials/), label: "Start every tip over, as if you were new", from: "w" },
+    ],
+  },
+  // ── Settings ─────────────────────────────────────────────────
+  {
+    id: "settings-menu", title: "Your settings, top to bottom", path: "/account",
+    alt: "The settings page, with its menu on the left and your details on the right.",
+    frame: (p) => [p.locator('main a[href="#identity"]'), p.locator('main a[href="#data"]'), p.locator('main input[name="phone"]')], pad: [24, 26, 26, 90],
+    marks: [
+      { at: (p) => p.locator('main a[href="#identity"]'), label: "Jump to any section from this menu", from: "w" },
+      { at: (p) => p.locator('main a[href="#integrations"]'), label: "Connect your email here", from: "w" },
+      { at: css('main input[name="username"]'), label: "Your @name: the only name other members see", from: "n", gap: 1.5 },
+      { at: css('main input[name="full_name"]'), label: "Your real name. It signs your letters, and other members never see it", from: "s", gap: 1.5 },
+    ],
+  },
+  {
+    id: "settings-tools", title: "The three Advocacy tools", path: "/account",
+    alt: "The Advocacy tools section: My templates, Email tone presets and Saved searches.",
+    frame: (p) => [p.locator("#advocacy h2").first(), card("Saved searches")(p)], pad: [20, 26, 26, 26],
+    marks: [
+      { at: link("Preview templates →"), label: "Only a preview. It can't change or send anything", from: "e" },
+      { at: link("Manage email presets →"), label: "Save your own wording to paste into letters", from: "e" },
+      { at: link("Manage saved searches →"), label: "Get told when a matching bill appears", from: "e" },
+    ],
+  },
+  {
+    id: "settings-privacy", title: "Choose who sees what", path: "/account/profile",
+    alt: "The Who can see what list on your profile page.",
+    frame: (p) => [p.getByRole("heading", { name: "Who can see what" }), p.getByRole("combobox", { name: /your friends list/ })], pad: [24, 26, 30, 26],
+    marks: [
+      { at: (p) => p.getByRole("combobox", { name: "Who can see your your profile page" }).or(p.getByRole("combobox", { name: "Who can see your profile page" })), label: "Your whole page: only you, friends, members or everyone", from: "w" },
+      { at: (p) => p.getByRole("combobox", { name: /your friends list/ }).last(), label: "Set each part on its own", from: "w" },
+    ],
+  },
+  // ── Alerts ───────────────────────────────────────────────────
+  {
+    id: "alerts-list", title: "Read your alerts", path: "/notifications",
+    alt: "The notifications page with three alerts.",
+    frame: (p) => [p.locator("main h1"), p.locator("main button").nth(2)], pad: [24, 30, 100, 30],
+    marks: [
+      { at: (p) => p.locator("main h2, main button").filter({ hasText: "New campaign for Oklahoma" }), label: "Tap one to go straight to it", from: "s", gap: 1.5 },
+      { at: link(/Manage preferences/), label: "Choose what reaches you", from: "n", gap: 1.5 },
+      { at: btn("Mark all read"), label: "Clear the number on the bell", from: "n", gap: 2.6 },
+    ],
+  },
+  {
+    id: "alerts-prefs", title: "Choose when we bother you", path: "/account",
+    alt: "The delivery part of the notification settings, with quiet hours and how often.",
+    frame: (p) => [p.getByRole("heading", { name: "How to deliver" }), btn("Save preferences")(p)], pad: [24, 30, 30, 90],
+    marks: [
+      { at: css('main input[name="email"]'), label: "Turn emails on or off", from: "w" },
+      { at: (p) => ["start", "end"].map((n) => p.locator(`main input[name="quiet_hours_${n}"]`)), label: "Quiet hours: nothing buzzes between these times", from: "w" },
+      { at: (p) => p.locator("main select", { hasText: "Instant" }), label: "Right away, or one summary a day", from: "w" },
+      { at: btn("Save preferences"), label: "Press Save", from: "w" },
+    ],
+  },
+  // ── Officials and bills ──────────────────────────────────────
+  {
+    id: "reps-dashboard", title: "Your officials, on your dashboard", path: "/dashboard",
+    alt: "Four officials with their photos, phone numbers and email buttons.",
+    frame: (p) => [p.locator('[data-tour="my-reps"]')], pad: [10, 20, 20, 20], maxHeight: 470,
+    marks: [
+      { at: (p) => p.locator('[data-tour="my-reps"]').getByRole("link", { name: /^202-224/ }).first(), label: "Tap the number to call", from: "e" },
+      { at: (p) => p.locator('[data-tour="my-reps"]').getByRole("link", { name: /intel briefing/i }).nth(1), label: "What they sponsored, voted for and said", from: "e" },
+    ],
+  },
+  {
+    id: "bills-find", title: "Find a bill", path: "/bills",
+    alt: "The bill tracker, with a search box, a state list and bills below.",
+    frame: (p) => [p.locator("main input").first(), p.locator("main h3").nth(1)], pad: [26, 26, 60, 26],
+    marks: [
+      { at: (p) => p.locator("main input").first(), label: "Search by number or topic", from: "n", gap: 1.5 },
+      { at: (p) => p.locator("main select").first(), label: "Your state, or any other", from: "s", gap: 1.5 },
+      { at: btn(/Anti-kratom/), label: "Show only bans, or only good bills", from: "s", gap: 1.5 },
+      { at: (p) => p.locator("main h3").first(), label: "Open a bill for a plain-English summary", from: "e" },
+    ],
+  },
+  // ── Calls ────────────────────────────────────────────────────
+  {
+    id: "calls-make", title: "Make a call", path: "/calls",
+    prep: (p) => p.locator("main summary", { hasText: "James Lankford" }).click(),
+    alt: "The calls page with one official open, the number and the call button.",
+    frame: (p) => [p.locator('[data-tour="call-stats"]'), p.locator("main summary", { hasText: "Tom Cole" })], pad: [20, 24, 20, 90],
+    marks: [
+      { at: (p) => p.locator("main summary", { hasText: "James Lankford" }), label: "Tap a name to open it", from: "w" },
+      { at: (p) => p.locator('main details[open] input[type="checkbox"]').first(), label: "Want a transcript? Tick this first", from: "w" },
+      { at: (p) => p.locator("main details[open]").getByRole("button", { name: /Call now/ }).first(), label: "Your phone dials. Give your name and your town", from: "e" },
+    ],
+  },
+  // ── Community ────────────────────────────────────────────────
+  {
+    id: "community-lounge", title: "Say hi in the Lounge", path: "/forum",
+    alt: "The community page with the Lounge chat and a message box.",
+    frame: (p) => [p.locator("main h1"), p.locator("main textarea").first()], pad: [24, 26, 34, 90],
+    marks: [
+      { at: link(/^Your state/), label: "Your state's own forum", from: "w" },
+      { at: (p) => p.locator("main textarea").first(), label: "Type here. Members see only your @name", from: "w" },
+    ],
+  },
+  {
+    id: "community-forum", title: "Post in your state's forum", path: "/forum/OK",
+    alt: "The Oklahoma forum with three posts and a New thread button.",
+    frame: (p) => [p.locator("main h1"), p.locator("main h3").nth(1), link(/New thread/)(p)], pad: [26, 26, 70, 90],
+    marks: [
+      { at: link(/New thread/), label: "Start your own post. You can add pictures", from: "s", gap: 1.5 },
+      { at: (p) => p.locator("main h3").first(), label: "Open a post to read and reply", from: "w" },
+    ],
+  },
+  {
+    id: "community-groups", title: "Start or join a group", path: "/coalitions",
+    alt: "The groups page with a box to start a group and a list of public groups.",
+    frame: (p) => [p.locator("main input").first(), link(/Norman Neighbors/)(p)], pad: [70, 40, 24, 100],
+    marks: [
+      { at: (p) => p.locator("main input").first(), label: "Name your group and press Start", from: "w" },
+      { at: link(/Oklahoma Shop Owners/), label: "Or open one that's already going", from: "w" },
+    ],
+  },
+  // ── Phone ────────────────────────────────────────────────────
+  {
+    id: "phone-nav", title: "Getting around on your phone", path: "/dashboard", size: "phone", keep: ["header", "tabs"],
+    prep: (p) => p.evaluate(() => {
+      const t = document.querySelector('[data-tour="tabs"]');
+      t.style.setProperty("position", "absolute", "important"); t.style.top = "640px"; t.style.bottom = "auto";
+      document.querySelector("main").style.maxHeight = "560px"; document.querySelector("main").style.overflow = "hidden";
+    }),
+    alt: "The dashboard on a phone, with the top bar and the buttons along the bottom.",
+    frame: (p) => [p.locator("body header"), p.locator('[data-tour="tabs"]')], pad: [0, 0, 0, 0],
+    marks: [
+      { at: css('header [data-tour="menu"]'), label: "Everything else is in this menu, settings and alerts too", from: "sw", gap: 2.2 },
+      { at: (p) => p.locator("header").getByRole("button", { name: /Install iKratom/ }).last(), label: "Put iKratom on your home screen", from: "s", gap: 2 },
+      { at: css('[data-tour="tabs"]'), label: "The five places you'll use most", from: "n", gap: 1.6 },
+    ],
+  },
+  // ── Shops ────────────────────────────────────────────────────
+  {
+    id: "shop-kit", title: "Print a counter card for your shop", path: "/spread", role: "shop",
+    alt: "The counter card page, with a shop name box, a state list and a print button.",
+    frame: (p) => [p.locator("main h1"), p.locator("main h2").first()], pad: [24, 30, 52, 30],
+    marks: [
+      { at: (p) => p.locator("main input").first(), label: "Type your shop's name", from: "n", gap: 1.5 },
+      { at: (p) => p.locator("main select").first(), label: "Pick your state", from: "n", gap: 1.5 },
+      { at: btn("Update kit"), label: "Update the card", from: "n", gap: 1.5 },
+      { at: btn(/Print kit/), label: "Print it and set it by the register", from: "w" },
+    ],
+  },
+  {
+    id: "role-tick", title: "Tell us what you do", path: "/account",
+    alt: "Two boxes in Settings, one for shop owners and one for medical professionals.",
+    frame: (p) => [p.getByRole("heading", { name: /What you do/ }), p.locator('main input[name="is_medical_professional"]').locator("xpath=..")], pad: [30, 40, 70, 100],
+    marks: [
+      { at: css('main input[name="is_shop_owner"]'), label: "Tick this if you own or run a shop", from: "w", gap: 2.2 },
+      { at: css('main input[name="is_medical_professional"]'), label: "Tick this if you work in health care, then press Save changes", from: "sw", gap: 2.2 },
+    ],
+  },
+  // ── Leaders ──────────────────────────────────────────────────
+  {
+    id: "leader-workshop", title: "Your leader workshop", path: "/leader", role: "leader",
+    alt: "The leader workshop page with cards for field signup, campaigns, the forum queue and groups.",
+    frame: (p) => [link(/Field signup/)(p), link(/Run a group/)(p)], pad: [30, 26, 40, 90],
+    marks: [
+      { at: link(/Field signup/), label: "Sign someone up in person in 30 seconds", from: "w" },
+      { at: link(/Write a campaign/), label: "Write a letter for your state or town", from: "w" },
+      { at: link(/Forum queue/), label: "Approve posts that are waiting", from: "w" },
+      { at: link(/Run a group/), label: "Events, call-in days and more", from: "s", gap: 1.4 },
+    ],
+  },
+  {
+    id: "leader-campaign", title: "Write a campaign", path: "/admin/campaigns/new", role: "leader",
+    alt: "The first step of the new campaign form.",
+    frame: (p) => [p.locator("main h1"), btn(/^Next/)(p)], pad: [24, 40, 30, 40],
+    marks: [
+      { at: (p) => p.locator("main form input, main input").first(), label: "Say what the reader should do", from: "ne", gap: 1.1 },
+      { at: (p) => p.locator("main textarea").first(), label: "Why it matters here, in two or three sentences", from: "ne", gap: 1.1 },
+      { at: btn(/^Next/), label: "Next: who gets it, then the letter", from: "w" },
+    ],
+  },
+];

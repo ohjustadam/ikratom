@@ -131,6 +131,7 @@ export function MobileNav({
     <>
       <button
         type="button"
+        data-tour="menu"
         aria-label="Open menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -327,6 +328,11 @@ export function MobileNav({
                 >
                   How it works
                 </a>
+              </li>
+              <li>
+                <Link href="/tutorials" onClick={close} className="block min-h-[44px] px-3 py-2 hover:text-emerald-400">
+                  Tutorials
+                </Link>
               </li>
               <li>
                 <a

@@ -28,8 +28,7 @@ export function MessagesIcon({ count = 0 }: { count?: number }) {
 function ChatIcon() {
   return (
     <svg className="h-5 w-5 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-      <path d="M21 12a9 9 0 11-3.5-7.1L21 3v6h-6" />
-      <path d="M8 10h.01M12 10h.01M16 10h.01" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
     </svg>
   );
 }

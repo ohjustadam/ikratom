@@ -36,9 +36,9 @@ export default async function CallsPage() {
           </p>
           <h1 className="mt-2 text-3xl font-bold">Pick a number. Make a call. Track it.</h1>
           <p className="mt-3 text-sm text-zinc-400">
-            Legislators count phone calls 100x more than emails. iKratom turns
-            every call into a tracked action with optional on-device transcript
-            + AI summary — fully free, no audio ever leaves your phone.
+            A call from a voter in the district is hard to ignore. Pick an official,
+            tap the number, and log how it went. You can keep a written transcript
+            from your own browser. iKratom never receives the audio.
           </p>
           <div className="mt-6 flex justify-center gap-3">
             <Link
@@ -141,9 +141,9 @@ export default async function CallsPage() {
         </p>
         <h1 className="mt-2 text-3xl font-bold">Your call dashboard</h1>
         <p className="mt-2 text-sm text-zinc-400">
-          Phone calls move legislators more than any other channel. Pick a target
-          below — the app launches your dialer, optionally transcribes the call
-          on-device (free), summarizes after, and feeds intel back to the platform.
+          Pick someone below and your phone dials for you. You can keep a written
+          transcript from your own browser, and log how the call went. iKratom
+          never receives the audio.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <Link href="/calls/leaderboard" className="rounded border border-amber-700/40 bg-amber-950/20 px-3 py-1.5 text-amber-200 hover:border-amber-500">
@@ -162,7 +162,7 @@ export default async function CallsPage() {
       </header>
 
       {/* Stats */}
-      <section className="mb-6 grid grid-cols-3 gap-3">
+      <section data-tour="call-stats" className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="Calls tracked" value={totalCalls} />
         <Stat label="Reached" value={reachedCalls} sub={`${totalCalls > 0 ? Math.round((reachedCalls / totalCalls) * 100) : 0}% rate`} />
         <Stat label="Distinct recipients" value={distinctRecipients} />
@@ -300,7 +300,7 @@ export default async function CallsPage() {
 
       {/* Your reps */}
       {myReps.length > 0 && (
-        <section className="mb-6">
+        <section data-tour="call-reps" className="mb-6">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-300">📍 Your reps in {profile?.state}</h2>
           <ul className="space-y-2">
             {myReps.filter((r) => r.phone).map((r) => (

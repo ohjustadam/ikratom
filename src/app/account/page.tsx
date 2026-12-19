@@ -21,6 +21,7 @@ import { PushSubscribe } from "@/modules/auth/components/PushSubscribe";
 import { getDiscordLink } from "@/modules/auth/actions-discord";
 import { DiscordConnect } from "@/modules/auth/components/DiscordConnect";
 import { AccessLevelCard } from "@/modules/auth/components/AccessLevelCard";
+import { TutorialsCard } from "@/modules/tutorials/TutorialsCard";
 import { NOINDEX } from "@/lib/seo";
 
 export const metadata = { title: "Account", robots: NOINDEX };
@@ -96,12 +97,13 @@ export default async function AccountPage({
             <SideLink href="#integrations" emoji="🔌">Integrations</SideLink>
             <SideLink href="#advocacy" emoji="📣">Advocacy tools</SideLink>
             <SideLink href="#growth" emoji="📈">Recognition &amp; growth</SideLink>
+            <SideLink href="#tutorials" emoji="🎓">Tutorials</SideLink>
             <SideLink href="#data" emoji="⚠">Your data</SideLink>
           </ul>
         </nav>
 
         {/* ── Sections ──────────────────────────────────────────── */}
-        <div className="space-y-12">
+        <div className="min-w-0 space-y-12">
           {/* 1. Identity */}
           <Section id="identity" title="Identity" intro="Who you are on the platform.">
             <ProfileForm profile={profile} email={email} />
@@ -292,7 +294,12 @@ export default async function AccountPage({
             />
           </Section>
 
-          {/* 7. Your data — Danger Zone last on purpose */}
+          {/* 7. Tutorials: the tour's last step sends people here */}
+          <Section id="tutorials" title="Tutorials" intro="Take the tour again, open a guide, or start every tip over.">
+            <TutorialsCard />
+          </Section>
+
+          {/* 8. Your data — Danger Zone last on purpose */}
           <Section
             id="data"
             title="Your data"

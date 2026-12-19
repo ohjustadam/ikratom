@@ -63,9 +63,11 @@ export async function PolicyPulseWidget({
       .limit(5),
     supabase
       .from("bill_actions")
-      .select("id, bill_id, action, action_at, bills!inner(state, bill_number)")
-      .gte("action_at", since)
-      .order("action_at", { ascending: false })
+      // A day, not a time: legislatures publish the date only.
+      .select("id, bill_id, description, action_date, bills!inner(state, bill_number)")
+      .gte("action_date", since.slice(0, 10))
+      .lte("action_date", new Date().toISOString().slice(0, 10))
+      .order("action_date", { ascending: false })
       .limit(5),
   ]);
 
@@ -150,16 +152,16 @@ export async function PolicyPulseWidget({
 
   // Bill action joins — Supabase returns the joined row as either an
   // object or single-element array depending on relation, normalize.
-  type BillActionRow = { id: string; bill_id: string; action: string; action_at: string; bills: { state: string; bill_number: string } | Array<{ state: string; bill_number: string }> };
+  type BillActionRow = { id: string; bill_id: string; description: string; action_date: string; bills: { state: string; bill_number: string } | Array<{ state: string; bill_number: string }> };
   for (const ba of ((billActions.data ?? []) as BillActionRow[])) {
     const bill = Array.isArray(ba.bills) ? ba.bills[0] : ba.bills;
     if (!bill) continue;
     events.push({
       id: `billaction-${ba.id}`,
       kind: "bill_event",
-      title: `📜 ${bill.state} ${bill.bill_number} · ${ba.action.slice(0, 70)}`,
+      title: `📜 ${bill.state} ${bill.bill_number} · ${ba.description.slice(0, 70)}`,
       state: bill.state,
-      occurred_at: ba.action_at,
+      occurred_at: ba.action_date,
       link: `/bills/${ba.bill_id}`,
     });
   }

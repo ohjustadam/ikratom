@@ -15,7 +15,6 @@ import { reconcileLayout, type WidgetSlot } from "./widgets/types";
 export type CockpitLayout = {
   widgets: WidgetSlot[];
   accent_color: "emerald" | "amber" | "blue" | "red" | "zinc";
-  onboarded_at: string | null;
 };
 
 export async function getCockpitLayout(): Promise<CockpitLayout | null> {
@@ -25,7 +24,7 @@ export async function getCockpitLayout(): Promise<CockpitLayout | null> {
 
   const { data } = await supabase
     .from("user_dashboard_layouts")
-    .select("widgets, accent_color, onboarded_at")
+    .select("widgets, accent_color")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -33,7 +32,6 @@ export async function getCockpitLayout(): Promise<CockpitLayout | null> {
     widgets: reconcileLayout(data?.widgets),
     accent_color:
       (data?.accent_color as CockpitLayout["accent_color"] | undefined) ?? "emerald",
-    onboarded_at: data?.onboarded_at ?? null,
   };
 }
 
@@ -61,42 +59,6 @@ export async function saveCockpitLayout(input: {
       },
       { onConflict: "user_id" },
     );
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard");
-  return { ok: true };
-}
-
-export async function markOnboardingComplete() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "Not signed in." };
-
-  const { error } = await supabase
-    .from("user_dashboard_layouts")
-    .upsert(
-      {
-        user_id: user.id,
-        onboarded_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
-  if (error) return { error: error.message };
-  return { ok: true };
-}
-
-export async function resetOnboarding() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "Not signed in." };
-
-  const { error } = await supabase
-    .from("user_dashboard_layouts")
-    .update({ onboarded_at: null })
-    .eq("user_id", user.id);
   if (error) return { error: error.message };
   revalidatePath("/dashboard");
   return { ok: true };

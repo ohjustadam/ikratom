@@ -5,10 +5,10 @@ import { MyRepCard } from "./MyRepCard";
 import { StreakBadge } from "@/components/StreakBadge";
 import { getCockpitLayout } from "@/modules/dashboard/actions";
 import { CockpitCustomizer } from "@/modules/dashboard/CockpitCustomizer";
-import { ReplayTourButton } from "@/modules/dashboard/ReplayTourButton";
 import { RetryDistrictsButton } from "@/components/RetryDistrictsButton";
-import { OnboardingTour } from "@/modules/dashboard/OnboardingTour";
-import { TutorialReplay, WelcomeReplayTour } from "@/modules/dashboard/TutorialReplay";
+import { SiteTour } from "@/modules/tutorials/SiteTour";
+import { TutorialsCard } from "@/modules/tutorials/TutorialsCard";
+import { tourDue } from "@/modules/tutorials/tour-steps";
 import { WelcomeExploreWidget } from "@/modules/dashboard/widgets/WelcomeExploreWidget";
 import { BriefingWidget } from "@/modules/dashboard/widgets/BriefingWidget";
 import { MyDistrictWidget } from "@/modules/dashboard/widgets/MyDistrictWidget";
@@ -39,13 +39,12 @@ import { NOINDEX } from "@/lib/seo";
  * /dashboard — the cockpit.
  *
  * Renders widgets in the order saved in user_dashboard_layouts. New
- * users see the default order from widgets/types.ts and the onboarding
- * tour fires automatically on first paint. Each widget is rendered
- * server-side then assembled in the saved order.
+ * users see the default order from widgets/types.ts. The guided tour
+ * (modules/tutorials) starts by itself once per member for each tour
+ * version. Each widget is rendered server-side in the saved order.
  *
  * Customize button (top-right) opens a panel to reorder + show/hide.
- * Replay tour button (in /account) resets onboarded_at so the tour
- * fires again next visit.
+ * The Tutorials card at the bottom replays the tour or resets them all.
  */
 export const metadata = { title: "Dashboard", robots: NOINDEX };
 
@@ -162,7 +161,9 @@ export default async function DashboardPage({
       />
     ),
     active_campaigns: (
-      <ActiveCampaignsWidget userState={profile?.state ?? null} />
+      <div data-tour="campaigns">
+        <ActiveCampaignsWidget userState={profile?.state ?? null} />
+      </div>
     ),
     rep_coverage: (
       <RepCoverageWidget
@@ -237,14 +238,11 @@ export default async function DashboardPage({
       ) : null,
   };
 
-  const isFirstVisit = !!profile && layout?.onboarded_at === null;
-  const leaderTourPending =
-    !!(profile as { leader_tour_pending?: boolean } | null)?.leader_tour_pending;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-      <header className="mb-8 flex items-end justify-between gap-4">
-        <div>
+      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-64">
           <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
             War room
           </p>
@@ -256,12 +254,12 @@ export default async function DashboardPage({
           </p>
         </div>
         {layout && (
-          <div className="shrink-0 flex items-center gap-2">
-            <ReplayTourButton />
-            <CockpitCustomizer
-              initialLayout={layout.widgets}
-              initialAccent={layout.accent_color}
-            />
+          // The open Customize panel takes its own full row; beside the title it ran off the screen.
+          <div className="flex flex-wrap items-center gap-2 has-[[data-tour=customizer]]:w-full">
+            <a href="/dashboard?replay=tour" title="Take the guided tour again" className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs hover:border-emerald-500">
+              ▶ Tour
+            </a>
+            <CockpitCustomizer initialLayout={layout.widgets} />
           </div>
         )}
       </header>
@@ -279,7 +277,7 @@ export default async function DashboardPage({
       />
 
       {/* The smart link box: the top card, one paste and one tap (2026-11-25). */}
-      <div className="mt-6">
+      <div className="mt-6" data-tour="share-link">
         <SmartLinkBox compact heading="Seen something about kratom? Share the link." />
       </div>
 
@@ -306,24 +304,20 @@ export default async function DashboardPage({
         <Card href="/account" title="Account" body="Update civic info & notifications." />
       </section>
 
-      {/* Replay panel — re-watch any walkthrough. Lives below the
-          configurable widget grid so it's always findable. */}
+      {/* Every tutorial in one card. Below the configurable widgets, so it is
+          always findable and the tour's last step can point at it. */}
       <div className="mt-8">
-        <TutorialReplay
-          isLeader={!!(profile as { is_advocate_leader?: boolean } | null)?.is_advocate_leader}
-        />
+        <TutorialsCard />
       </div>
 
-      {/* Tours. Auto-fired (first visit / leader promotion) AND replay
-          via ?replay=<id>. forceShow on replay; the tour itself doesn't
-          touch any persistent flag in that case. */}
-      <OnboardingTour shouldShow={isFirstVisit} forceShow={replay === "onboarding"} />
-      {/* Leader tour now runs from the root layout (LeaderTourController) so
-          it fires on any page, not just /dashboard. The dashboard-specific
-          mount that lived here was removed in PR #92. The replay query
-          param still works because the controller checks
-          leader_tour_pending which the replayLeaderTour() action sets. */}
-      <WelcomeReplayTour forceShow={replay === "welcome"} />
+      {/* Runs by itself once per member for each tour version, and again from
+          ?replay=tour. The leader walkthrough runs from the root layout. */}
+      <SiteTour
+        due={tourDue(profile?.tour_seen)}
+        replay={replay !== null}
+        isShopOwner={!!profile?.is_shop_owner}
+        isMedical={!!profile?.is_medical_professional}
+      />
     </div>
   );
 }

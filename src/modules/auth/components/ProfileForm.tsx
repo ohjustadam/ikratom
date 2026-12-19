@@ -65,7 +65,7 @@ export function ProfileForm({ profile, email }: { profile: Profile | null; email
         </Row>
       </Section>
 
-      <Section title="Recruitment (optional)" subtitle="Helps us tag the community. Boxes can stay unchecked.">
+      <Section title="What you do (optional)" subtitle="Tick what fits and your dashboard shows the tools for it. Leave both empty if neither does.">
         <label className="flex items-center gap-3 text-sm">
           <input
             type="checkbox"

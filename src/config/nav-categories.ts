@@ -30,7 +30,7 @@ export const CATEGORIES: Category[] = [
       { href: "/brief", label: "☕ Daily brief", description: "Today's roll-up for your state: alerts, watched-bill movements, active operations, one-click actions." },
       { href: "/pulse", label: "Pulse", description: "Live alerts: hostile bills, BoP rules, breaking news." },
       { href: "/campaigns", label: "Campaigns", description: "One-click letters to your reps." },
-      { href: "/calls", label: "📞 Call your reps", description: "Phone-tree tracker with achievement badges. Calls beat emails 10:1 for impact." },
+      { href: "/calls", label: "📞 Call your reps", description: "Your officials' numbers, a short script, and a log of every call you make." },
       { href: "/calendar", label: "🗓️ Community Calendar", description: "Every public kratom event in one place: elections + primaries, town halls + hearings, city/county meetings, bill actions, and sessions. Subscribe to your state's .ics feed." },
       { href: "/takeback", label: "🎯 Takeback", description: "Every banned state's repeal plan + named legislators." },
       { href: "/banned", label: "🚫 Banned tracker", description: "Every US state, county, and city where kratom is illegal." },
@@ -77,6 +77,7 @@ export const CATEGORIES: Category[] = [
     href: "/knowledge",
     tagline: "What to read — research, news, briefings, and the library.",
     items: [
+      { href: "/tutorials", label: "🎬 Tutorials", description: "Short picture guides: send letters, colors, alerts, calls, and a page for every role." },
       { href: "/research", label: "🔬 Research", description: "Peer-reviewed kratom + 7-OH evidence library. PubMed-sourced, AI-evaluated." },
       { href: "/news", label: "News", description: "AI-classified kratom news from every state." },
       { href: "/library", label: "Library", description: "Research, white papers, talking points." },
