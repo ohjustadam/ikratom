@@ -226,6 +226,7 @@ export function resolveTenant(tenants, state, locality) {
  * site we had, and New York's lists no email for 7. So a blank never erases.
  */
 export function refreshFields(onFile, o) {
+  /** @type {Record<string, string | null>} */
   const out = { term_end_date: o.term_end_date };
   for (const k of ["email", "phone", "website"]) if (o[k]) out[k] = o[k];
   // Fill a missing ward or district; never change one that's there.
