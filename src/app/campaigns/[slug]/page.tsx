@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAnonClient } from "@/lib/supabase/anon";
 import { getUserLegislators, type Legislator } from "@/lib/legislators";
 import { dedupNewsByOutlet, type NewsItem } from "@/lib/news-dedup";
 import { adaptForHiddenHome, adaptForNonResident, buildVars, renderSenderOnly } from "@/modules/campaigns/templates";
@@ -391,7 +392,7 @@ export default async function CampaignPage({
   // first-person testimony as their letter's opener.
   let attachedStoryTitle: string | null = null;
   if (sp.story && /^[0-9a-f-]{36}$/i.test(sp.story)) {
-    const { data: story } = await supabase
+    const { data: story } = await createAnonClient() // as a visitor (0360)
       .from("kratom_stories")
       .select("title, body, anonymous, display_name")
       .eq("id", sp.story)

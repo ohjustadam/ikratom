@@ -10,6 +10,7 @@ import { HomeHubGrid } from "@/components/HomeHubGrid";
 import { HomeLivePulse } from "@/components/HomeLivePulse";
 import { HomeCommunityStrip } from "@/components/HomeCommunityStrip";
 import { LiveHomeFeature } from "@/components/LiveHomeFeature";
+import { HomeFeaturedVideo } from "@/components/HomeFeaturedVideo";
 import { StateLegalMap } from "@/components/StateLegalMap";
 import { HomeOnboarding } from "@/components/HomeOnboarding";
 import { HomeDonateBand } from "@/components/HomeDonateBand";
@@ -198,6 +199,9 @@ export default async function HomePage() {
       {/* A hearing we stream sits above everything while it is live or featured (owner 2026-12-15) */}
       <LiveHomeFeature />
 
+      {/* The video the owner features (0361), playing here and opening our write-up (owner 2026-12-19) */}
+      <HomeFeaturedVideo />
+
       {/* Community first: the Lounge, groups and this week's letters (owner 2026-10-28) */}
       <HomeCommunityStrip />
 
@@ -276,10 +280,10 @@ export default async function HomePage() {
           className="block rounded-lg border border-red-700/60 bg-red-950/20 p-4 transition hover:border-red-400 sm:p-5"
         >
           <p className="text-xs font-bold uppercase tracking-widest text-red-400">🚨 Special report · DEA · 7-OH</p>
-          <p className="mt-1 text-lg font-bold text-zinc-100 sm:text-xl">7-OH can become Schedule I on or after November 13</p>
+          <p className="mt-1 text-lg font-bold text-zinc-100 sm:text-xl">The DEA&apos;s 7-OH order took effect December 9</p>
           <p className="mt-1 text-sm text-zinc-400">
-            Which products the DEA&apos;s two-part test covers, what is not changing (natural leaf), and how shops and
-            consumers can prepare. Read it →
+            Which products the DEA&apos;s two-part test covers, what it means for natural leaf, and what shops and
+            consumers can do. Read it →
           </p>
         </Link>
         <Link
