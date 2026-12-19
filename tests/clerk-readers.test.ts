@@ -6,7 +6,7 @@ import * as chi from "../scripts/lib/chicago-clerk.mjs";
 import { clerkReaderFor } from "../scripts/lib/clerk-readers.mjs";
 import { kratomItems, kratomExcerpts, buildMeetingRow, classifyFailure, scanStatus, CONF_STRONG, CONF_WEAK } from "../scripts/lib/legistar-events.mjs";
 import { discoverTenant, probedDuringBlock, LegistarBlockedError } from "../scripts/lib/legistar-resolver.mjs";
-import { fetchLegistarOfficials } from "../scripts/lib/legistar-officials.mjs";
+import { fetchLegistarOfficials, refreshFields } from "../scripts/lib/legistar-officials.mjs";
 import { readingOrderName } from "../scripts/lib/official-names.mjs";
 import * as live from "../src/lib/city-clerk-rosters";
 
@@ -188,17 +188,38 @@ describe("readers report failure instead of looking quiet", () => {
     expect(await c.items({ EventId: "x", EventAgendaFiles: ["https://files.example/scan.pdf"] })).toEqual({ fail: "agenda-unreadable" });
   });
 
-  it("keeps an unread address apart from an address the clerk removed", async () => {
+  it("still lists the members when their address pages don't load", async () => {
     answer((u) => (u.includes("Departments.aspx") ? [200, fx("nyc-departments.html")] : u.includes("DepartmentDetail") ? [200, fx("nyc-members.html")] : [404, ""]));
-    const r = await fetchLegistarOfficials({ client: "nyc", bodyHint: "City Council", subdomain: "council.nyc.gov", level: "municipal", todayIso: "2026-12-19T00:00:00Z" }) as { ok: true; officials: { email: string | null; contact_unread: boolean; party: string | null }[]; rosterUrl: string };
+    const r = await fetchLegistarOfficials({ client: "nyc", bodyHint: "City Council", subdomain: "council.nyc.gov", level: "municipal", todayIso: "2026-12-19T00:00:00Z" }) as { ok: true; officials: { email: string | null; party: string | null }[]; rosterUrl: string };
     expect(r.ok).toBe(true);
-    expect(r.officials.every((o) => o.email === null && o.contact_unread)).toBe(true);
+    expect(r.officials.every((o) => o.email === null)).toBe(true);
     expect(r.officials[0].party).toBe("Democratic");
     expect(r.rosterUrl).toBe("https://legistar.council.nyc.gov/People.aspx");
   });
 
   it("every other tenant stays on the webapi path", () => {
     for (const c of ["seattle", "naperville", "toString", undefined]) expect(clerkReaderFor(c)).toBeNull();
+  });
+});
+
+describe("refreshing an official already on file", () => {
+  const onFile = { district: null, title: "President Pro Tempore" };
+  const fresh = { email: "Ward39@cityofchicago.org", phone: null, website: null, district: "39", title: "Alderperson", title_listed: false, term_end_date: "2027-05-16" };
+
+  it("a blank in the clerk's record never erases what we have", () => {
+    expect(refreshFields(onFile, fresh)).toEqual({ email: "Ward39@cityofchicago.org", district: "39", term_end_date: "2027-05-16" });
+    expect(refreshFields({ district: "5", title: null }, { ...fresh, email: null })).toEqual({ title: "Alderperson", term_end_date: "2027-05-16" });
+  });
+
+  it("takes a title from a clerk that lists them, so a former Speaker doesn't stay Speaker", () => {
+    expect(refreshFields({ district: "5", title: "Speaker" }, { ...fresh, title: "Council Member", title_listed: true }).title).toBe("Council Member");
+    expect(refreshFields({ district: "5", title: "Chair" }, { ...fresh, title: "Vice Chair", title_listed: undefined }).title).toBe("Vice Chair");
+  });
+
+  it("ignores an email address typed into the website field", () => {
+    const body = { members: [{ displayName: "Moore, David H.", ward: "17", memberType: "Member", isActive: true, site: "http://www.David.Moore@cityofchicago.org" }] };
+    expect(chi.chicagoMembers(body, "2026-12-19")[0].website).toBeNull();
+    expect(live.chicagoMembers(body, "2026-12-19")[0].website).toBeNull();
   });
 });
 

@@ -219,3 +219,18 @@ export function resolveTenant(tenants, state, locality) {
   const wantLoc = norm(locality);
   return tenants.find((t) => t.state === wantState && norm(t.locality) === wantLoc) ?? null;
 }
+
+/**
+ * The columns a fresh clerk record may change on an official already on file.
+ * A blank is not news: Chicago's clerk lists no website for 23 members whose
+ * site we had, and New York's lists no email for 7. So a blank never erases.
+ */
+export function refreshFields(onFile, o) {
+  const out = { term_end_date: o.term_end_date };
+  for (const k of ["email", "phone", "website"]) if (o[k]) out[k] = o[k];
+  // Fill a missing ward or district; never change one that's there.
+  if (o.district && !onFile.district) out.district = o.district;
+  // Keep "President Pro Tempore" when the clerk's system doesn't list titles.
+  if (o.title_listed !== false || !onFile.title || onFile.title === "Member") out.title = o.title;
+  return out;
+}

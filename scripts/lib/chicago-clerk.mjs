@@ -51,6 +51,6 @@ export function chicagoMembers(body, today) {
       end: day(m.endDate),
       email: /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test((m.email ?? "").trim()) ? m.email.trim() : null,
       phone: (m.phone || m.phone2 || "").trim() || null,
-      website: /^https?:\/\//i.test(m.site ?? "") ? m.site : null,
+      website: /^https?:\/\/[^\s@]+$/i.test(m.site ?? "") ? m.site : null,
     }));
 }

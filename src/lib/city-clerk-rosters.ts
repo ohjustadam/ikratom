@@ -124,7 +124,7 @@ export function chicagoMembers(body: { members?: ChicagoMember[] } | null | unde
       end: day(m.endDate),
       email: EMAIL_RX.test((m.email ?? "").trim()) ? (m.email ?? "").trim() : null,
       phone: (m.phone || m.phone2 || "").trim() || null,
-      website: /^https?:\/\//i.test(m.site ?? "") ? m.site! : null,
+      website: /^https?:\/\/[^\s@]+$/i.test(m.site ?? "") ? m.site! : null,
     }));
 }
 

@@ -54,7 +54,7 @@ async function pool(list, width, fn) {
 }
 
 /** Shared tail: clerk members → the officials shape fetchLegistarOfficials returns. */
-function toOfficials(members, { body, system, rosterUrl, today }) {
+function toOfficials(members, { body, system, rosterUrl, today, titlesListed = true }) {
   return members
     .filter((m) => nameParts(m.name) && !/\bvacan(t|cy)\b/i.test(m.name))
     .map((m) => ({
@@ -70,8 +70,8 @@ function toOfficials(members, { body, system, rosterUrl, today }) {
       source_url: rosterUrl,
       source_note: `${system} (official ${body} roster), retrieved ${today}`,
       clerk_system: system,
-      // The address page failed to load: the caller must not read "no email" as "email removed".
-      contact_unread: m.contactUnread === true,
+      // False when the system lists everyone as a plain member, so `title` is only our default.
+      title_listed: titlesListed,
     }));
 }
 
@@ -112,8 +112,7 @@ const nyc = {
     const sitting = parsed.members.filter((m) => (!m.start || m.start <= today) && (!m.end || m.end >= today));
     await pool(sitting, width, async (m) => {
       const p = m.detailUrl ? await getText(m.detailUrl) : { fail: "no-link" };
-      if (p.fail) m.contactUnread = true;
-      else m.email = parsePersonEmail(p.text);
+      if (!p.fail) m.email = parsePersonEmail(p.text);
       // The rest of the database says "Democratic", not "Democrat".
       if (m.party === "Democrat") m.party = "Democratic";
     });
@@ -159,7 +158,7 @@ const chicago = {
     if (r.fail) return { error: `clerk API: ${r.fail}` };
     const record = r.data?.data?.find?.((b) => b.body === body);
     if (!record) return { error: `clerk API: no "${body}" record` };
-    const officials = toOfficials(chicagoMembers(record, today), { body, system: this.label, rosterUrl: this.rosterUrl, today });
+    const officials = toOfficials(chicagoMembers(record, today), { body, system: this.label, rosterUrl: this.rosterUrl, today, titlesListed: false });
     return officials.length ? { ok: true, officials, body, rosterUrl: this.rosterUrl } : { error: `no current members for body "${body}"` };
   },
 };

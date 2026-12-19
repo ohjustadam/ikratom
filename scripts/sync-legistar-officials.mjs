@@ -21,7 +21,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { LEGISTAR_TENANTS } from "./lib/legistar-tenants.mjs";
-import { fetchLegistarOfficials, webapiClientFor } from "./lib/legistar-officials.mjs";
+import { fetchLegistarOfficials, webapiClientFor, refreshFields } from "./lib/legistar-officials.mjs";
 import { findSameOfficial } from "./lib/official-names.mjs";
 import { normLoc, levelForTenant } from "./lib/legistar-resolver.mjs";
 import { runWithLogging } from "./lib/scraper-run.mjs";
@@ -77,7 +77,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
 
     // Dedupe against existing active rows for this locality.
     const { data: existing } = await sb.from("legislators")
-      .select("id, full_name, district").eq("level", level).eq("locality", t.locality).eq("active", true);
+      .select("id, full_name, district, title").eq("level", level).eq("locality", t.locality).eq("active", true);
 
     for (const o of res.officials) {
       const row = {
@@ -99,11 +99,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
       if (onFile) {
         // Refresh contact info on the existing row (term/email may change).
         const { error } = await sb.from("legislators").update({
-          // A contact page that didn't load says nothing about the address on file.
-          ...(o.contact_unread ? {} : { email: row.email, phone: row.phone }), website: row.website,
-          // Fill a missing ward or district; never change one that's there.
-          ...(row.district && !onFile.district ? { district: row.district } : {}),
-          title: row.title, term_end_date: row.term_end_date,
+          ...refreshFields(onFile, o),
           verified_sources_md: row.verified_sources_md, last_synced_at: row.last_synced_at,
         }).eq("id", onFile.id);
         if (!error) updated++;
