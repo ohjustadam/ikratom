@@ -21,7 +21,7 @@
  * Authors choose anonymous=true or pick a display name at submit time.
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { createAnonClient } from "@/lib/supabase/anon";
 
 export type MatchedStory = {
   id: string;
@@ -53,7 +53,7 @@ export async function matchStoriesForCluster(
   viewer_state: string | null,
   limit = 3,
 ): Promise<MatchedStory[]> {
-  const sb = await createClient();
+  const sb = createAnonClient(); // approved stories, read as a visitor (0360)
   const tags = CLUSTER_TAG_MAP[cluster_slug] ?? [];
 
   // Pull all approved, non-deleted stories. We rank in code rather

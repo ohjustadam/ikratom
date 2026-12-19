@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { createAnonClient } from "@/lib/supabase/anon";
 import { getCreatorContext } from "@/modules/admin/actions";
 import { requireMfaForMutation } from "@/modules/admin/mfa";
 import { recordAdminAction } from "@/lib/audit";
@@ -97,12 +99,16 @@ export async function withdrawStory(storyId: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not signed in." };
-  const { error } = await supabase
+  // Service role: members' own clients cannot read author_id (0359/0360: it
+  // names the author of an anonymous story). The author_id filter is the check.
+  const { data: gone, error } = await createServiceRoleClient()
     .from("kratom_stories")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", storyId)
-    .eq("author_id", user.id);
+    .eq("author_id", user.id)
+    .select("id");
   if (error) return { error: error.message };
+  if (!gone?.length) return { error: "That story isn't yours, or it is already gone." };
   revalidatePath("/stories");
   return { ok: true };
 }
@@ -145,8 +151,9 @@ export async function moderateStory(input: {
 }
 
 export async function listPublicStories(input?: { state?: string; tag?: string; limit?: number }) {
-  const supabase = await createClient();
-  let q = supabase
+  // Read as a visitor: 0360 hides anonymous stories' rows from signed-in clients,
+  // and everyone should see the same approved list.
+  let q = createAnonClient()
     .from("kratom_stories")
     .select("id, title, body, anonymous, display_name, state, tags, upvote_count, created_at")
     .eq("moderation_status", "approved")
@@ -165,10 +172,10 @@ export async function listPublicStories(input?: { state?: string; tag?: string; 
 }
 
 export async function listPendingStoriesForAdmin() {
-  const ctx = await getCreatorContext();
+  const ctx = await getCreatorContext({ require: "moderate_stories" });
   if (!ctx.ok) return [];
-  const supabase = await createClient();
-  const { data } = await supabase
+  // Service role, after the permission check: author_id is server-only (0360).
+  const { data } = await createServiceRoleClient()
     .from("kratom_stories")
     .select("id, author_id, title, body, anonymous, display_name, state, tags, moderation_status, created_at")
     .eq("moderation_status", "pending")

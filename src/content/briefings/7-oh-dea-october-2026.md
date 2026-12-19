@@ -7,11 +7,13 @@ source: "Federal Register docs 2026-20943, 2026-20942, 2026-17429, 2026-13580, 2
 prepared_by: "iKratom Policy Desk"
 read_time: "6 min"
 audience: "Shop owners · Consumers · Advocates"
-description: "7-OH is not federally illegal yet, but the DEA filed its notice on Oct 14, 2026 and the ban can start on or after Nov 13. Which products the two-part test covers, what is not changing, and how to prepare."
-summary: "The DEA filed its notice on October 14: 7-OH above a set level goes to Schedule I on or after November 13, 2026. Natural leaf is not federally scheduled."
+description: "The DEA's 7-OH order took effect on Dec 9, 2026. This October report explains the two-part test that decides which products are covered, what it means for natural leaf, and how to prepare."
+summary: "Update: the DEA's order took effect December 9, 2026. 7-OH above a set level is in Schedule I. This October report explains the two-part test behind it."
 ---
 
 *For information only, not legal advice. Every date and number below comes from the Federal Register documents listed under Sources.*
+
+**Update, December 19, 2026: the order is now in effect.** The DEA published it on December 9, 2026 (Federal Register document 2026-24914), and it runs until December 9, 2028. A product is covered when it has more than 1 mg of 7-OH and pseudo combined per gram (or per mL), or when its mitragynine is less than 100 times that combined amount. Most natural leaf passes, but some published lab reports show leaf that fails the 100-to-1 part. [See the video and our analysis](/news/281de7c0-854d-44d3-b2a3-4f93a1d19430). The rest of this page is the report as written in October.
 
 *Updated October 28, 2026: added what the New York Times reported today and the overdose figures in DEA's notice. **The official status has not changed:** nothing new has been published in the Federal Register since October 14.*
 
@@ -78,7 +80,7 @@ Failing either test is enough. Products that pass both stay outside Schedule I, 
 
 ## If you use kratom or 7-OH products: what to know
 
-- **Natural leaf is not affected by this federal action.** Your state's law still applies.
+- **Natural leaf is not the target, but the ratio test applies to it too.** Most published leaf results pass and some fail, so check the lab report for your lot. Your state's law still applies.
 - **If you use a concentrated 7-OH product, plan now.** Once the order publishes, possessing a covered product is a federal offense.
 - **Don't stockpile** covered products.
 - **If you use 7-OH daily, talk to a doctor or pharmacist before you change how you use it.** Stopping suddenly can cause withdrawal.

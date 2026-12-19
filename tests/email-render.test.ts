@@ -68,6 +68,15 @@ describe("email click counting", () => {
     expect(html).toContain(`${APP}/e/report/briefings/r`);
     expect(html).toContain('href="https://www.federalregister.gov/d/1"');
   });
+  it("a video block opens our page and never the video's host", () => {
+    const video = { image: "https://x.supabase.co/still.jpg", title: "Leaf & the \"rule\"" };
+    const m = renderAnnouncement({ ...base, subject: "s", intro: "i", pageLink: "/news/n1", via: "announce", video } as never) as { html: string; text: string };
+    expect(m.html.split(`href="${APP}/e/announce/news/n1"`).length - 1).toBeGreaterThanOrEqual(2);
+    expect(m.html).toContain('alt="Play the video: Leaf &amp; the &quot;rule&quot;"');
+    expect(m.html + m.text).not.toMatch(/youtu\.?be/i);
+    expect(m.text).toContain(`${APP}/e/announce/news/n1`);
+    expect(() => renderAnnouncement({ ...base, subject: "s", intro: "i", pageLink: "/news/n1", video: { ...video, link: "https://youtu.be/abc" } } as never)).toThrow(/iKratom page/);
+  });
   it("parseClickPath reads the kind and the page back, and skips the sender's probe", () => {
     expect(parseClickPath("/e/digest/bills/x")).toEqual({ kind: "digest", page: "bills" });
     expect(parseClickPath("/e/digest/")).toEqual({ kind: "digest", page: "home" });
