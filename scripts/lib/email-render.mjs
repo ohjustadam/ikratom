@@ -213,10 +213,20 @@ export function renderMeetingAlert({ username, meetings, appUrl, unsubscribeUrl,
  * Announcement / feature email. blocks: [{ heading, body, link?, linkLabel? }]
  * The same content lives on the site at `pageLink`, which the in-app
  * notification also opens, so email and site never disagree.
+ *
+ * video: { image, title, link? }. Mail apps cannot play a video, so it is a
+ * still with a play button that opens OUR page, where it plays (link defaults
+ * to pageLink). Never a link to the video's host.
  */
-export function renderAnnouncement({ username, subject, preheader, intro, blocks = [], md = null, reason: reasonOverride = null, pageLink, appUrl, unsubscribeUrl, via = null }) {
+export function renderAnnouncement({ username, subject, preheader, intro, blocks = [], video = null, md = null, reason: reasonOverride = null, pageLink, appUrl, unsubscribeUrl, via = null }) {
   const html = [`<p style="margin:0 0 12px;">Hi @${esc(username || "advocate")},</p><p style="margin:0 0 14px;">${esc(intro)}</p>`];
   const text = [`Hi @${username || "advocate"},\n\n${intro}\n`];
+  if (video) {
+    const href = abs(appUrl, video.link || pageLink, via);
+    if (!href.startsWith(`${appUrl}/`)) throw new Error("the video must link to an iKratom page");
+    html.push(`<p style="margin:0 0 6px;"><a href="${href}"><img src="${esc(video.image)}" width="552" alt="${esc(`Play the video: ${video.title}`)}" style="display:block;width:100%;max-width:552px;height:auto;border:0;border-radius:8px;"></a></p><p style="margin:0 0 14px;">${button(href, "▶ Watch the video on iKratom")}</p>`);
+    text.push(`Watch the video: ${href}\n`);
+  }
   // A full report (md) reads in the inbox exactly as on the site.
   if (md) {
     html.push(mdToEmailHtml(md, appUrl, via));
