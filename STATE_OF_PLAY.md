@@ -377,14 +377,19 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
    every call came back 422. `node --env-file=.env.local scripts/openstates-usage.mjs`
    shows what each job spent and covered per day. Details: docs/FEATURES.md,
    "The OpenStates key budget".
-17. **Legistar's central API is blocked (since ~2026-10-24).**
+17. **Legistar is closed to our scripts (since ~2026-10-24).**
    `webapi.legistar.com` answers every request, from any IP or browser, with an
    Akamai "Access Denied" page. `scan-legistar-tenants` has found 0 meetings
    since (it now logs `blocked`, not `token`), and four files depend on that API:
    `scripts/scan-legistar-tenants.mjs`, `scripts/lib/legistar-officials.mjs`,
-   `scripts/lib/legistar-resolver.mjs`, `src/lib/legistar-roster.ts`. Each
-   city's own site (`<city>.legistar.com`, `Calendar.aspx`, `Feed.ashx` RSS)
-   still answers, so that is the replacement path. Found in the 2026-12-18 audit.
+   `scripts/lib/legistar-resolver.mjs`, `src/lib/legistar-roster.ts`. The
+   city sites (`<city>.legistar.com`) refuse scripts too: 47 probed once on
+   2026-12-19 with our own user agent, 45 answered 403, Kansas City timed out,
+   and only New York City's own domain (`legistar.council.nyc.gov`) answered.
+   They do open in a normal browser, so this is bot detection. **Do not pose as
+   a browser to get past it.** The open routes are New York City's site,
+   Chicago's keyless clerk API (`api.chicityclerkelms.chicago.gov`), and asking
+   Granicus, which runs Legistar, for access.
 
 ## Where the forward plan is declared
 
