@@ -77,7 +77,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
 
     // Dedupe against existing active rows for this locality.
     const { data: existing } = await sb.from("legislators")
-      .select("id, full_name").eq("level", level).eq("locality", t.locality).eq("active", true);
+      .select("id, full_name, district").eq("level", level).eq("locality", t.locality).eq("active", true);
 
     for (const o of res.officials) {
       const row = {
@@ -95,15 +95,17 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
       };
       // Spelling-tolerant (2026-10-13): an exact match inserted Naperville's
       // "Scott Wehrli" beside the "Scott A. Wehrli" already on file.
-      const existingId = findSameOfficial(existing, o.full_name)?.id;
-      if (existingId) {
+      const onFile = findSameOfficial(existing, o.full_name);
+      if (onFile) {
         // Refresh contact info on the existing row (term/email may change).
         const { error } = await sb.from("legislators").update({
           // A contact page that didn't load says nothing about the address on file.
           ...(o.contact_unread ? {} : { email: row.email, phone: row.phone }), website: row.website,
+          // Fill a missing ward or district; never change one that's there.
+          ...(row.district && !onFile.district ? { district: row.district } : {}),
           title: row.title, term_end_date: row.term_end_date,
           verified_sources_md: row.verified_sources_md, last_synced_at: row.last_synced_at,
-        }).eq("id", existingId);
+        }).eq("id", onFile.id);
         if (!error) updated++;
       } else {
         const { error } = await sb.from("legislators").insert(row);
