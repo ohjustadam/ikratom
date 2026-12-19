@@ -7,6 +7,9 @@
  * reported as blocked. Do not add a city by sending a browser's user agent:
  * that is getting round bot detection on an official records site.
  *
+ * Neither site has a robots.txt, and New York's terms of use don't bar automated
+ * reads (read 2026-12-19). Go gently anyway: one request at a time, PAUSE_MS apart.
+ *
  * A reader is { label, rosterUrl, meetings({from, until}), items(event),
  * roster({todayIso}) }. meetings/items return { data } or { fail }; items may
  * also return { pending: true } when no agenda has been published yet, and
@@ -19,6 +22,8 @@ import { parseCalendar, parseMeetingItems, findDepartmentUrl, parseMembers, pars
 import { CHICAGO_API, CHICAGO_SITE, chicagoEvent, chicagoItems, chicagoMembers } from "./chicago-clerk.mjs";
 
 const UA = "iKratom Civic Data (contact@ikratom.org)";
+/** The gap between requests to a clerk's site. */
+export const PAUSE_MS = 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** GET text, one retry on a timeout or 5xx. → { text } | { fail } */
@@ -43,14 +48,6 @@ async function getJson(url) {
   const r = await getText(url);
   if (r.fail) return r;
   try { return { data: JSON.parse(r.text) }; } catch { return { fail: "bad-shape" }; }
-}
-
-/** Run `fn` over `list`, `width` at a time. */
-async function pool(list, width, fn) {
-  const queue = [...list.entries()];
-  await Promise.all(Array.from({ length: width }, async () => {
-    for (let n = queue.shift(); n; n = queue.shift()) await fn(n[1], n[0]);
-  }));
 }
 
 /** Shared tail: clerk members → the officials shape fetchLegistarOfficials returns. */
@@ -97,7 +94,7 @@ const nyc = {
     if (event.EventTopic) items.push({ EventItemTitle: event.EventTopic });
     return { data: items };
   },
-  async roster({ todayIso, width = 3 }) {
+  async roster({ todayIso }) {
     const body = "City Council";
     const today = todayIso.slice(0, 10);
     const list = await getText(`${NYC}Departments.aspx`);
@@ -110,12 +107,13 @@ const nyc = {
     if (!parsed) return { error: "members: bad-shape" };
     if (!parsed.complete) return { error: "members: the page does not show the whole roster" };
     const sitting = parsed.members.filter((m) => (!m.start || m.start <= today) && (!m.end || m.end >= today));
-    await pool(sitting, width, async (m) => {
+    for (const m of sitting) {
+      await sleep(PAUSE_MS);
       const p = m.detailUrl ? await getText(m.detailUrl) : { fail: "no-link" };
       if (!p.fail) m.email = parsePersonEmail(p.text);
       // The rest of the database says "Democratic", not "Democrat".
       if (m.party === "Democrat") m.party = "Democratic";
-    });
+    }
     const officials = toOfficials(sitting, { body, system: this.label, rosterUrl: this.rosterUrl, today });
     return officials.length ? { ok: true, officials, body, rosterUrl: this.rosterUrl } : { error: `no current members for body "${body}"` };
   },

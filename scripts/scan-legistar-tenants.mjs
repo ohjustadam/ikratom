@@ -32,7 +32,7 @@ import { createClient } from "@supabase/supabase-js";
 import { LEGISTAR_TENANTS } from "./lib/legistar-tenants.mjs";
 import { webapiClientFor } from "./lib/legistar-officials.mjs";
 import { kratomItems, buildMeetingRow, mergeTenants, scanIsBroken, scanStatus, classifyFailure } from "./lib/legistar-events.mjs";
-import { clerkReaderFor } from "./lib/clerk-readers.mjs";
+import { clerkReaderFor, PAUSE_MS } from "./lib/clerk-readers.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -128,7 +128,7 @@ for (const t of tenants) {
   for (const e of list) {
     if (overBudget()) { budgetHit = true; break; }
     if (e.EventOff) { calledOff++; continue; } // deferred or cancelled: nobody should turn up for it
-    await sleep(250);
+    await sleep(clerk ? PAUSE_MS : 250);
     const it = await reader.items(e);
     if (it.pending) { agendaPending++; continue; }
     if (it.fail) { agendaFail++; continue; }
