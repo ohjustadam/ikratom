@@ -110,7 +110,7 @@ describe("Chicago's clerk API", () => {
 });
 
 describe("kratom in a shop's name is not kratom policy", () => {
-  it.each(["Awning(s) for CBD Kratom", "Grant(s) of privilege in public way for CBD Kratom - sign", "Issuance of permits for sign(s)/signboard(s) at 933 W Diversey Pkwy for CBD Kratom"])("holds %s for a human", (title) => {
+  it.each(["Awning(s) for CBD Kratom", "Grant(s) of privilege in public way for CBD Kratom - sign", "Issuance of permits for sign(s)/signboard(s) at 933 W Diversey Pkwy for CBD Kratom", "Sidewalk café for CBD Kratom"])("holds %s for a human", (title) => {
     const [h] = kratomItems([{ EventItemTitle: title }]);
     expect(h).toMatchObject({ strong: false, premises: true });
     const row = buildMeetingRow({ client: "chicago", state: "IL", locality: "Chicago, IL" }, { EventId: "x", EventUtc: "2026-12-21T17:00:00Z", EventInSiteURL: "https://x" }, [h])!;

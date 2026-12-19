@@ -25,7 +25,7 @@ export const CONF_WEAK = 0.8; // below AUTOPUBLISH_FLOOR (0.85) on purpose
 // ("Awning(s) for CBD Kratom", "Grant(s) of privilege in public way for CBD
 // Kratom", both real Chicago Council items) is not kratom policy. Kept for a
 // human, never auto-published: members would be told their city is voting on kratom.
-const PREMISES_RX = /\b(awning|canop(?:y|ies)|sign ?boards?|permits? for signs?|permits? for sign\(s\)|privileges? in (?:the )?public way|sidewalk caf[eé]s?|driveway|loading zone)\b|\bsign\(s\)/i;
+const PREMISES_RX = /\b(awning|canop(?:y|ies)|sign ?boards?|permits? for signs?|privileges? in (?:the )?public way|driveway|loading zone)\b|\bsign\(s\)|\bsidewalk caf/i;
 
 /** Why a tenant could not be read, from the HTTP answer. */
 export function classifyFailure(status, text) {
