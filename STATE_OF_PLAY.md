@@ -377,19 +377,20 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
    every call came back 422. `node --env-file=.env.local scripts/openstates-usage.mjs`
    shows what each job spent and covered per day. Details: docs/FEATURES.md,
    "The OpenStates key budget".
-17. **Legistar is closed to our scripts (since ~2026-10-24).**
-   `webapi.legistar.com` answers every request, from any IP or browser, with an
-   Akamai "Access Denied" page. `scan-legistar-tenants` has found 0 meetings
-   since (it now logs `blocked`, not `token`), and four files depend on that API:
-   `scripts/scan-legistar-tenants.mjs`, `scripts/lib/legistar-officials.mjs`,
-   `scripts/lib/legistar-resolver.mjs`, `src/lib/legistar-roster.ts`. The
-   city sites (`<city>.legistar.com`) refuse scripts too: 47 probed once on
-   2026-12-19 with our own user agent, 45 answered 403, Kansas City timed out,
-   and only New York City's own domain (`legistar.council.nyc.gov`) answered.
-   They do open in a normal browser, so this is bot detection. **Do not pose as
-   a browser to get past it.** The open routes are New York City's site,
-   Chicago's keyless clerk API (`api.chicityclerkelms.chicago.gov`), and asking
-   Granicus, which runs Legistar, for access.
+17. **Legistar refuses our scripts, city sites included (since ~2026-10-24).**
+   `webapi.legistar.com` and every `<city>.legistar.com` site answer our client
+   with an Akamai "Access Denied" page. The same pages open in a normal browser on
+   the same PC, so it is bot detection, not our IP (checked 2026-12-19: 45 of 47
+   tenants blocked). **Never send a browser's user agent to get past it.**
+   New York City and Chicago are read from the clerk's own system instead
+   (`scripts/lib/clerk-readers.mjs`; the live lookup's copy is
+   `src/lib/city-clerk-rosters.ts`). The others are still asked once a day, so
+   they come back by themselves if Granicus lets us in. Until then
+   `scan_legistar_tenants` logs `partial` with the blocked count, which is the
+   true state and not a new fault; `error` means it read nothing at all.
+   **Untried lead:** the NYC Council says its Legistar API works again since
+   2026-12-14 for anyone who registers for a new free key
+   (<https://council.nyc.gov/legislation/api/>). Other cities may need keys too.
 
 ## Where the forward plan is declared
 

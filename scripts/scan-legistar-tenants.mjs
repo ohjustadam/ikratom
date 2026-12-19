@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Scan upcoming Legistar agendas for kratom items — via the keyless webapi.
+ * Scan upcoming city and county agendas for kratom items, from the clerks' own
+ * systems: New York City and Chicago directly (clerk-readers.mjs), every other
+ * Legistar tenant through the keyless webapi.
  *
  * For every Legistar tenant we know (live rows in `legistar_tenants` plus the
  * static big-city list), read the meetings in the next --days days and their
@@ -16,6 +18,12 @@
  * reports per-tenant API outcomes, so an empty night and a broken scan no longer
  * look the same.
  *
+ * SINCE ~2026-10-24 webapi.legistar.com and every <city>.legistar.com site refuse
+ * our client with an Akamai "Access Denied" (a real browser gets in, so it is bot
+ * detection, not our IP). Those tenants are still asked once a day and counted as
+ * "blocked", so they come back by themselves if Granicus lets us in. Never send a
+ * browser's user agent to get past it.
+ *
  * Run:
  *   node --env-file=.env.local scripts/scan-legistar-tenants.mjs --dry-run
  *   node --env-file=.env.local scripts/scan-legistar-tenants.mjs --tenant seattle --days 90
@@ -23,7 +31,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { LEGISTAR_TENANTS } from "./lib/legistar-tenants.mjs";
 import { webapiClientFor } from "./lib/legistar-officials.mjs";
-import { kratomItems, buildMeetingRow, mergeTenants, scanIsBroken } from "./lib/legistar-events.mjs";
+import { kratomItems, buildMeetingRow, mergeTenants, scanIsBroken, scanStatus, classifyFailure } from "./lib/legistar-events.mjs";
+import { clerkReaderFor, PAUSE_MS } from "./lib/clerk-readers.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -52,19 +61,27 @@ async function getJson(path) {
       headers: { "User-Agent": "iKratom Civic Data (contact@ikratom.org)", Accept: "application/json" },
     });
     const text = await res.text();
-    // Since ~2026-10-24 webapi.legistar.com answers every request (any IP, any
-    // user agent) with an Akamai "Access Denied" page: that is a block, not a
-    // missing token. Each city's own site (<city>.legistar.com) still serves
-    // its calendar and RSS (checked 2026-12-18).
-    if (res.status === 403 && /Access Denied/i.test(text)) return { fail: "blocked" };
-    if (res.status === 401 || res.status === 403) return { fail: "token" };   // tenant requires an API token
     if (/not set up in InSite/i.test(text)) return { fail: "gone" };          // client no longer on Legistar
-    if (!res.ok) return { fail: `http-${res.status}` };
+    if (!res.ok) return { fail: classifyFailure(res.status, text) };
     return { data: JSON.parse(text) };
   } catch (e) {
     return { fail: e?.name === "TimeoutError" ? "timeout" : "error" };
   }
 }
+
+/** The webapi as a reader, the same shape as the ones in clerk-readers.mjs. */
+const webapiReader = (client) => ({
+  async meetings({ from, until }) {
+    const filter = encodeURIComponent(`EventDate ge datetime'${from}' and EventDate le datetime'${until}'`);
+    const ev = await getJson(`/${client}/events?$filter=${filter}&$orderby=EventDate&$top=${MAX_EVENTS_PER_TENANT}`);
+    // Answered, but not with a list: a shape change, not "no meetings".
+    return ev.fail || Array.isArray(ev.data) ? ev : { fail: "bad-shape" };
+  },
+  async items(e) {
+    const it = await getJson(`/${client}/events/${e.EventId}/eventitems?AgendaNote=1&MinutesNote=0&Attachments=0`);
+    return it.fail || Array.isArray(it.data) ? it : { fail: "bad-shape" };
+  },
+});
 
 // ---------- tenants ----------
 const { data: dbRows, error: dbErr } = await sb.from("legistar_tenants")
@@ -84,44 +101,43 @@ if (FROM && (!/^\d{4}-\d{2}-\d{2}$/.test(FROM) || (FROM < realToday && !DRY_RUN)
 }
 const today = FROM ?? realToday;
 const until = new Date(Date.parse(today) + DAYS * 86_400_000).toISOString().slice(0, 10);
-console.log(`Scanning ${tenants.length} Legistar tenant(s), meetings ${today} → ${until}${DRY_RUN ? " [DRY RUN]" : ""}…\n`);
+console.log(`Scanning ${tenants.length} city and county clerk(s), meetings ${today} → ${until}${DRY_RUN ? " [DRY RUN]" : ""}…\n`);
 
 const outcome = {}; // fail reason / "ok" → count
 // Liveness counters. "0 kratom items" is the normal answer, so the run must also
 // prove it READ something: a quiet week is "28 answered, 100 meetings, 900 items
 // parsed, 0 matches"; a broken scan is "0 answered" or "0 agendas parsed".
-let events = 0, agendaOk = 0, agendaFail = 0, itemsParsed = 0, hits = 0, inserted = 0, dupes = 0, budgetHit = false;
+let events = 0, agendaOk = 0, agendaFail = 0, agendaPending = 0, calledOff = 0, itemsParsed = 0, filesRead = 0, hits = 0, inserted = 0, dupes = 0, budgetHit = false;
 const goneClients = []; // live in legistar_tenants, but the webapi says the client no longer exists
 
 for (const t of tenants) {
   if (overBudget()) { budgetHit = true; break; }
   process.stdout.write(`  ${t.locality.padEnd(30)} `);
-  const filter = encodeURIComponent(`EventDate ge datetime'${today}' and EventDate le datetime'${until}'`);
-  const ev = await getJson(`/${t.client}/events?$filter=${filter}&$orderby=EventDate&$top=${MAX_EVENTS_PER_TENANT}`);
+  const clerk = clerkReaderFor(t.client);
+  const reader = clerk ?? webapiReader(t.client);
+  const ev = await reader.meetings({ from: today, until });
   if (ev.fail) {
     outcome[ev.fail] = (outcome[ev.fail] ?? 0) + 1;
     if (ev.fail === "gone" && t.fromDb) goneClients.push(t.client);
     console.log(`✗ ${ev.fail}`); await sleep(300); continue;
   }
-  if (!Array.isArray(ev.data)) {
-    // The webapi answered but not with a list — a shape change, not "no meetings".
-    outcome["bad-shape"] = (outcome["bad-shape"] ?? 0) + 1;
-    console.log("✗ bad-shape"); await sleep(300); continue;
-  }
   outcome.ok = (outcome.ok ?? 0) + 1;
   const list = ev.data;
   events += list.length;
-  let tHits = 0;
+  let tHits = 0, tItems = 0, tFiles = 0;
   for (const e of list) {
     if (overBudget()) { budgetHit = true; break; }
-    await sleep(250);
-    const it = await getJson(`/${t.client}/events/${e.EventId}/eventitems?AgendaNote=1&MinutesNote=0&Attachments=0`);
-    if (it.fail || !Array.isArray(it.data)) { agendaFail++; continue; }
+    if (e.EventOff) { calledOff++; continue; } // deferred or cancelled: nobody should turn up for it
+    await sleep(clerk ? PAUSE_MS : 250);
+    const it = await reader.items(e);
+    if (it.pending) { agendaPending++; continue; }
+    if (it.fail) { agendaFail++; continue; }
     agendaOk++;
-    itemsParsed += it.data.length;
+    itemsParsed += it.data.length; tItems += it.data.length;
+    filesRead += it.files ?? 0; tFiles += it.files ?? 0;
     const found = kratomItems(it.data);
     if (!found.length) continue;
-    const row = buildMeetingRow(t, e, found);
+    const row = buildMeetingRow(t, e, found, clerk?.label);
     if (!row) continue;
     hits++; tHits++;
     console.log(`\n    🎯 ${row.body_name} · ${row.meeting_at} · conf ${row.ai_confidence}\n       ${found[0].title.slice(0, 160)}`);
@@ -131,16 +147,18 @@ for (const t of tenants) {
     else if (error.code === "23505") dupes++; // already filed (state + locality + meeting_at)
     else console.log(`    ✗ DB: ${error.message?.slice(0, 120)}`);
   }
-  console.log(`${tHits ? "" : "· "}${list.length} meeting(s)${tHits ? `, ${tHits} with kratom items` : ""}`);
+  console.log(`${tHits ? "" : "· "}${list.length} meeting(s), ${tItems} agenda item(s)${tFiles ? `, ${tFiles} agenda PDF(s)` : ""}${tHits ? `, ${tHits} with kratom items` : ""}`);
   await sleep(300);
 }
 
 const outcomes = Object.entries(outcome).map(([k, v]) => `${v} ${k}`).join(", ");
 const answered = outcome.ok ?? 0;
 // Broken, not quiet: nobody answered, or there were meetings but no agenda parsed.
-const broken = scanIsBroken({ answered, events, agendaOk });
-const notes = `${broken ? "BROKEN SCAN — " : ""}${tenants.length} tenants (${outcomes}) · ${events} meetings · ` +
-  `agendas ${agendaOk} parsed/${agendaFail} failed · ${itemsParsed} agenda items read · ${hits} with kratom items · ${inserted} new` +
+// Meetings with no agenda out yet, or called off, had nothing to parse.
+const broken = scanIsBroken({ answered, events: events - agendaPending - calledOff, agendaOk });
+const unread = Object.values(outcome).reduce((a, b) => a + b, 0) - answered;
+const notes = `${broken ? "BROKEN SCAN — " : unread ? "PARTIAL SCAN — " : ""}${tenants.length} tenants (${outcomes}) · ${events} meetings · ` +
+  `agendas ${agendaOk} parsed/${agendaFail} failed/${agendaPending} not out yet · ${calledOff ? `${calledOff} called off · ` : ""}${itemsParsed} agenda items${filesRead ? ` and ${filesRead} agenda PDFs` : ""} read · ${hits} with kratom items · ${inserted} new` +
   `${dupes ? ` · ${dupes} already filed` : ""}${budgetHit ? " · budget-hit" : ""}`;
 console.log(`\nDone in ${((Date.now() - t0) / 60_000).toFixed(1)} min — ${notes}`);
 
@@ -164,8 +182,9 @@ if (!DRY_RUN) {
       started_at: new Date(t0).toISOString(),
       finished_at: new Date().toISOString(),
       // "error" (the repo's usual failure word) only when the scan is broken;
-      // "empty" means it read agendas and none mentioned kratom.
-      status: broken ? "error" : inserted > 0 ? "success" : "empty",
+      // "partial" when some cities couldn't be read; "empty" means it read
+      // every agenda and none mentioned kratom.
+      status: scanStatus({ broken, unread, inserted }),
       rows_added: inserted,
       notes: notes.slice(0, 500),
     });

@@ -62,7 +62,7 @@ function tierFor(official) {
 function sourcesMd(official, tier) {
   const lines = [`- Tier: **${tier}**${tier === "tentative" ? " (admin spot-check recommended)" : ""}`];
   if (official.source_kind === "legistar") {
-    lines[0] = `- Tier: **verified** (Legistar — official clerk system)`;
+    lines[0] = `- Tier: **verified** (${official.clerk_system ?? "Legistar"} — official clerk system)`;
   }
   if (official.source_url) lines.push(`- Source: ${official.source_url}`);
   if (official.source_note) lines.push(`- ${official.source_note}`);

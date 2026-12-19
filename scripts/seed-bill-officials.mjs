@@ -75,7 +75,7 @@ function tierFor(o) {
 }
 function sourcesMd(o, tier) {
   if (o.source_kind === "legistar") {
-    return [`- Tier: **verified** (Legistar — official clerk system)`, o.source_url ? `- Source: ${o.source_url}` : null, o.source_note ? `- ${o.source_note}` : null].filter(Boolean).join("\n");
+    return [`- Tier: **verified** (${o.clerk_system ?? "Legistar"} — official clerk system)`, o.source_url ? `- Source: ${o.source_url}` : null, o.source_note ? `- ${o.source_note}` : null].filter(Boolean).join("\n");
   }
   return [`- Tier: **${tier}**${tier === "tentative" ? " (admin spot-check recommended)" : ""}`, o.source_url ? `- Source: ${o.source_url}` : null, o.source_note ? `- ${o.source_note}` : null].filter(Boolean).join("\n");
 }

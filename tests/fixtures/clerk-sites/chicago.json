@@ -1,0 +1,355 @@
+{
+ "_source": "api.chicityclerkelms.chicago.gov, saved 2026-12-19; lists shortened",
+ "meetings": {
+  "data": [
+   {
+    "meetingId": "1B5AA8AE-94F8-F111-A2D0-001DD800CF87",
+    "meetingCode": "M26-0001684",
+    "status": "Scheduled & Published",
+    "bodyId": "D99FC72B-B0D7-EC11-A7B4-001DD804F0C4",
+    "body": "Committee on Finance",
+    "comment": "Written Public Comment Deadline: December 18, 2026, 11:00 AM",
+    "bodyAbbreviation": "Finance",
+    "location": "City Council Chamber, 2nd Floor, City Hall, 121 North LaSalle Street - Chicago, IL 60602",
+    "videoLink": [
+     ""
+    ],
+    "transcriptLink": [
+     ""
+    ],
+    "date": "2026-12-21T17:00:00+00:00",
+    "publicCommentDeadline": null,
+    "agenda": null,
+    "files": [
+     {
+      "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/c1d79d22-6526-4683-839c-3c7e06987cbe.pdf",
+      "fileName": "COF Agenda FINAL_12.21.26.pdf",
+      "attachmentType": "Agenda",
+      "sort": 200
+     },
+     {
+      "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/63e8d4dc-94f8-f111-a2ce-001dd800dbb0.pdf",
+      "fileName": "M26-0001684-Notice-12/15/2026 8:35 AM",
+      "attachmentType": "Notice",
+      "sort": 100
+     }
+    ],
+    "attendance": null,
+    "lastPublicationDate": "2026-12-17T16:25:03+00:00",
+    "relatedMeetings": [],
+    "timeline": null
+   },
+   {
+    "meetingId": "9B86D724-7DF9-F111-A2CE-001DD800DBB0",
+    "meetingCode": "M26-0001686",
+    "status": "Scheduled & Published",
+    "bodyId": "BAA9B630-573B-EC11-B6E5-001DD804D4DD",
+    "body": "City Council",
+    "comment": "",
+    "bodyAbbreviation": "City Council",
+    "location": "City Council Chamber, 2nd Floor, City Hall, 121 North LaSalle Street - Chicago, IL 60602",
+    "videoLink": [
+     ""
+    ],
+    "transcriptLink": [
+     ""
+    ],
+    "date": "2026-12-23T16:00:00+00:00",
+    "publicCommentDeadline": null,
+    "agenda": null,
+    "files": [
+     {
+      "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/69b0757c-7ff9-f111-a2ce-001dd800dbb0.pdf",
+      "fileName": "M26-0001686-Notice-12/16/2026 12:19 PM",
+      "attachmentType": "Notice",
+      "sort": 100
+     }
+    ],
+    "attendance": null,
+    "lastPublicationDate": "2026-12-16T18:40:03+00:00",
+    "relatedMeetings": [],
+    "timeline": null
+   },
+   {
+    "meetingId": "5D0B2052-6EEE-F111-84E9-001DD80AA3CC",
+    "meetingCode": "M26-0001672",
+    "status": "Cancelled",
+    "bodyId": "E09FC72B-B0D7-EC11-A7B4-001DD804F0C4",
+    "body": "Committee on Transportation and Public Way",
+    "comment": "Written Public Comments Deadline: December 15, 2026 at 10:00 AM",
+    "bodyAbbreviation": "Transportation",
+    "location": "City Council Chamber, 2nd Floor, City Hall, 121 North LaSalle Street - Chicago, IL 60602",
+    "videoLink": [
+     ""
+    ],
+    "transcriptLink": [
+     ""
+    ],
+    "date": "2026-12-17T16:00:00+00:00",
+    "publicCommentDeadline": null,
+    "agenda": null,
+    "files": [
+     {
+      "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/58efcbe1-09f4-f111-84e9-001dd800cf87.pdf",
+      "fileName": "M26-0001672-Notice-Cancelled-12/9/2026 12:53 PM",
+      "attachmentType": "Notice",
+      "sort": 101
+     },
+     {
+      "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/3117303c-6fee-f111-84e9-001dd80efcf5.pdf",
+      "fileName": "M26-0001672-Notice-12/2/2026 10:35 AM",
+      "attachmentType": "Notice",
+      "sort": 100
+     }
+    ],
+    "attendance": null,
+    "lastPublicationDate": "2026-12-09T19:55:03+00:00",
+    "relatedMeetings": [],
+    "timeline": null
+   }
+  ],
+  "meta": {
+   "skip": 0,
+   "top": 200,
+   "count": 3,
+   "pages": 1
+  }
+ },
+ "detail": {
+  "meetingId": "6E641CF7-3AF3-F111-84EB-001DD80B58E5",
+  "meetingCode": "M26-0001677",
+  "status": "Scheduled & Published",
+  "bodyId": "BAA9B630-573B-EC11-B6E5-001DD804D4DD",
+  "body": "City Council",
+  "comment": "",
+  "bodyAbbreviation": "City Council",
+  "location": "City Council Chamber, 2nd Floor, City Hall, 121 North LaSalle Street - Chicago, IL 60602",
+  "videoLink": [
+   "https://vimeo.com/showcase/citycouncil?video=1255577505"
+  ],
+  "transcriptLink": [
+   ""
+  ],
+  "date": "2026-12-16T16:00:00+00:00",
+  "publicCommentDeadline": "2026-12-16T15:00:00+00:00",
+  "agenda": {
+   "status": null,
+   "version": null,
+   "groups": [
+    {
+     "title": "Legislative Documents",
+     "notes": null,
+     "sort": 1,
+     "groupTag": null,
+     "items": [
+      {
+       "matterId": "D69058AD-88F9-F111-A2CE-001DD800DBB0",
+       "matterTitle": "Issuance of permits for sign(s)/signboard(s) at 933 W Diversey Pkwy - Permit No. 101090739",
+       "matterType": "Order",
+       "recordNumber": "Or2026-0030787",
+       "actionName": "Passed",
+       "actionText": "On motion of Alderperson Villegas, and unsuccessful motion to reconsider by Alderperson Mitchell, the matter was Passed.",
+       "comment": null,
+       "commentId": null,
+       "type": null,
+       "sort": 0,
+       "displayId": null,
+       "agendaItemDescription": null,
+       "hasVotes": true,
+       "voteType": "Roll Call"
+      },
+      {
+       "matterId": "FE36DCC3-9EE3-F111-84EA-001DD80B58E5",
+       "matterTitle": "Issuance of permits for sign(s)/signboard(s) at 1037 N Rush St - Permit No. 101086213",
+       "matterType": "Order",
+       "recordNumber": "Or2026-0030275",
+       "actionName": "Passed",
+       "actionText": "On motion of Alderperson Villegas, and unsuccessful motion to reconsider by Alderperson Mitchell, the matter was Passed.",
+       "comment": null,
+       "commentId": null,
+       "type": null,
+       "sort": 0,
+       "displayId": null,
+       "agendaItemDescription": null,
+       "hasVotes": true,
+       "voteType": "Roll Call"
+      }
+     ]
+    }
+   ]
+  },
+  "files": [
+   {
+    "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/729855ba-3bf3-f111-84e9-001dd800cf87.pdf",
+    "fileName": "M26-0001677-Notice-12/8/2026 1:11 PM",
+    "attachmentType": "Notice",
+    "sort": 100
+   },
+   {
+    "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/d0764b6d-7a19-490a-9767-74094eaddf46.pdf",
+    "fileName": "2026-12-16 Council Agenda v3.pdf",
+    "attachmentType": "Agenda",
+    "sort": 200
+   },
+   {
+    "path": "https://occprodstoragev1.blob.core.usgovcloudapi.net/meetingattachmentspublic/84c94baf-e9fe-4cfb-9b35-94e9c7a5cd02.pdf",
+    "fileName": "Rule41 LaSpata 12.16 Council_20261209163514.pdf",
+    "attachmentType": "Unfinished Business",
+    "sort": 0
+   }
+  ],
+  "attendance": null,
+  "lastPublicationDate": "2026-12-18T22:40:05+00:00",
+  "relatedMeetings": [],
+  "timeline": [
+   {
+    "eventName": "PostedOn",
+    "timestamp": "2026-12-08T19:15:51+00:00",
+    "eventText": ""
+   }
+  ]
+ },
+ "body": {
+  "data": [
+   {
+    "bodyId": "BAA9B630-573B-EC11-B6E5-001DD804D4DD",
+    "body": "City Council",
+    "bodyDescription": "The City Council is the legislative branch of government of the City of Chicago. In accordance with Illinois law (65 ILCS 5/3.1-40-5) it consists of the Mayor and aldermen elected from each of the 50 wards to serve four-year terms. The legislative powers of the City Council are granted by the state legislature and by the home rule provisions of the Illinois constitution. Within specified limits, the City Council has the general right to exercise any power and perform any function pertaining to its government and affairs including, but not limited to, the power to regulate for the protection of the public health, safety and welfare; to license; to tax; and to incur debt.",
+    "bodyType": "Full City Council",
+    "bodyAbbreviation": "City Council",
+    "isActive": true,
+    "lastPublicationDate": "2026-12-04T16:55:14+00:00",
+    "members": [
+     {
+      "personId": "E29E5122-7BB7-EC11-983E-001DD8049E83",
+      "displayName": "Lee, Nicole T.",
+      "ward": "11",
+      "memberType": "Member",
+      "email": "Ward11@cityofchicago.org",
+      "phone": "(773) 254-6677",
+      "fax": "",
+      "site": "",
+      "address": "3659 South Halsted Street",
+      "city": "Chicago",
+      "zip": "60609",
+      "state": "IL",
+      "email2": "",
+      "phone2": "(312) 744-6663 / 6664",
+      "fax2": "",
+      "site2": "",
+      "address2": "121 North LaSalle Street, Room 300",
+      "city2": "Chicago",
+      "zip2": "60602",
+      "state2": "IL",
+      "startDate": "2022-03-28T07:00:00+00:00",
+      "endDate": "2027-05-16T05:00:00+00:00",
+      "isActive": true
+     },
+     {
+      "personId": "E6011090-FA88-EC11-8D20-001DD804FD38",
+      "displayName": "Burnett, Jr., Walter",
+      "ward": "27",
+      "memberType": "Member",
+      "email": "Ward27@cityofchicago.org",
+      "phone": "(312) 432-1995",
+      "fax": "(312) 432-1049",
+      "site": "http://aldermanburnett.com/",
+      "address": "4 North Western Avenue, Unit 1C",
+      "city": "Chicago",
+      "zip": "60612",
+      "state": "IL",
+      "email2": "",
+      "phone2": "(312) 744-6124/6125",
+      "fax2": "",
+      "site2": "",
+      "address2": "121 North LaSalle Street, Room 300, Office 38",
+      "city2": "Chicago",
+      "zip2": "60602",
+      "state2": "IL",
+      "startDate": "2020-01-10T00:00:00+00:00",
+      "endDate": "2025-07-31T05:00:00+00:00",
+      "isActive": false
+     },
+     {
+      "personId": "B66788C7-FA88-EC11-8D20-001DD804FD38",
+      "displayName": "Dowell, Pat",
+      "ward": "03",
+      "memberType": "Member",
+      "email": "Ward03@cityofchicago.org",
+      "phone": "(773) 373-9273",
+      "fax": "(773) 373-6852",
+      "site": "http://www.ward03chicago.com",
+      "address": "5046 South State Street",
+      "city": "Chicago",
+      "zip": "60609",
+      "state": "IL",
+      "email2": "",
+      "phone2": "(312) 744-8734 / 6712/3380",
+      "fax2": "",
+      "site2": "",
+      "address2": "121 North LaSalle Street, Room 302",
+      "city2": "Chicago",
+      "zip2": "60602",
+      "state2": "IL",
+      "startDate": "2022-03-04T06:00:00+00:00",
+      "endDate": "2027-05-16T05:00:00+00:00",
+      "isActive": true
+     },
+     {
+      "personId": "1C8E86C8-FB88-EC11-8D20-001DD804FD38",
+      "displayName": "Cardona, Jr., Felix",
+      "ward": "31",
+      "memberType": "Member",
+      "email": "Ward31@cityofchicago.org",
+      "phone": "(773) 824-2000",
+      "fax": "(773) 826-2006",
+      "site": "",
+      "address": "4606 West Diversey Avenue",
+      "city": "Chicago",
+      "zip": "60639",
+      "state": "IL",
+      "email2": "",
+      "phone2": "(312) 744-6102/6123",
+      "fax2": "",
+      "site2": "",
+      "address2": "121 North LaSalle Street, Room 200, Office 19",
+      "city2": "Chicago",
+      "zip2": "60602",
+      "state2": "IL",
+      "startDate": "2022-02-07T06:00:00+00:00",
+      "endDate": "2027-05-16T05:00:00+00:00",
+      "isActive": true
+     },
+     {
+      "personId": "81F21A0D-F16E-F011-BEC1-001DD8096BE6",
+      "displayName": "Burnett, Walter R.",
+      "ward": "27",
+      "memberType": "Member",
+      "email": "Ward27@cityofchicago.org",
+      "phone": "(312) 432-1995",
+      "fax": "(312) 432-1049",
+      "site": "http://aldermanburnett.com/",
+      "address": "4 North Western Avenue, Unit 1C",
+      "city": "Chicago",
+      "zip": "60618",
+      "state": "IL",
+      "email2": "",
+      "phone2": "(312) 744-6124/6125",
+      "fax2": "",
+      "site2": "",
+      "address2": "121 North LaSalle Street, Room 300, Office 38",
+      "city2": "Chicago",
+      "zip2": "60602",
+      "state2": "IL",
+      "startDate": "2025-09-25T05:00:00+00:00",
+      "endDate": "2027-05-17T05:00:00+00:00",
+      "isActive": true
+     }
+    ]
+   }
+  ],
+  "meta": {
+   "count": 1
+  }
+ }
+}

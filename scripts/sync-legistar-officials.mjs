@@ -21,7 +21,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { LEGISTAR_TENANTS } from "./lib/legistar-tenants.mjs";
-import { fetchLegistarOfficials, webapiClientFor } from "./lib/legistar-officials.mjs";
+import { fetchLegistarOfficials, webapiClientFor, refreshFields } from "./lib/legistar-officials.mjs";
 import { findSameOfficial } from "./lib/official-names.mjs";
 import { normLoc, levelForTenant } from "./lib/legistar-resolver.mjs";
 import { runWithLogging } from "./lib/scraper-run.mjs";
@@ -56,7 +56,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
   }
   console.log(`Legistar officials sync${DRY ? " (DRY RUN)" : ""} — ${tenants.length} tenant(s)\n`);
 
-  let inserted = 0, updated = 0, fulfilledReqs = 0, covered = 0, skipped = 0;
+  let inserted = 0, updated = 0, fulfilledReqs = 0, covered = 0, skipped = 0, blocked = 0;
   const todayIso = new Date().toISOString();
 
   for (const t of tenants) {
@@ -65,14 +65,19 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
     const res = await fetchLegistarOfficials({
       client: webapiClientFor(t), bodyHint: t.body, level, subdomain: t.subdomain, todayIso,
     });
-    if (res.error) { console.log(`  ✗ ${tag} ${res.error}`); skipped++; continue; }
+    if (res.error) {
+      console.log(`  ✗ ${tag} ${res.error}`);
+      skipped++;
+      if (/\bblocked\b/.test(res.error)) blocked++;
+      continue;
+    }
     covered++;
     console.log(`  ✓ ${tag} ${res.officials.length} on "${res.body}" (${res.officials.filter((o) => o.email).length} emails)`);
     if (DRY) continue;
 
     // Dedupe against existing active rows for this locality.
     const { data: existing } = await sb.from("legislators")
-      .select("id, full_name").eq("level", level).eq("locality", t.locality).eq("active", true);
+      .select("id, full_name, district, title").eq("level", level).eq("locality", t.locality).eq("active", true);
 
     for (const o of res.officials) {
       const row = {
@@ -82,7 +87,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
         body: level === "municipal" ? "city_council" : "county_commission",
         active: true, term_end_date: o.term_end_date,
         verified_sources_md: [
-          `- Tier: **verified** (Legistar — official clerk system)`,
+          `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — official clerk system)`,
           `- Source: ${o.source_url}`,
           `- ${o.source_note}`,
         ].join("\n"),
@@ -90,14 +95,13 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
       };
       // Spelling-tolerant (2026-10-13): an exact match inserted Naperville's
       // "Scott Wehrli" beside the "Scott A. Wehrli" already on file.
-      const existingId = findSameOfficial(existing, o.full_name)?.id;
-      if (existingId) {
+      const onFile = findSameOfficial(existing, o.full_name);
+      if (onFile) {
         // Refresh contact info on the existing row (term/email may change).
         const { error } = await sb.from("legislators").update({
-          email: row.email, phone: row.phone, website: row.website,
-          title: row.title, term_end_date: row.term_end_date,
+          ...refreshFields(onFile, o),
           verified_sources_md: row.verified_sources_md, last_synced_at: row.last_synced_at,
-        }).eq("id", existingId);
+        }).eq("id", onFile.id);
         if (!error) updated++;
       } else {
         const { error } = await sb.from("legislators").insert(row);
@@ -118,6 +122,6 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
   return {
     rowsAdded: DRY ? 0 : inserted,
     rowsUpdated: DRY ? 0 : updated,
-    notes: `${DRY ? "dry-run " : ""}${covered}/${tenants.length} covered, ${skipped} no-roster, ${inserted} inserted, ${updated} updated, ${fulfilledReqs} reqs fulfilled`,
+    notes: `${DRY ? "dry-run " : ""}${covered}/${tenants.length} covered, ${skipped} no-roster${blocked ? ` (${blocked} blocked by Legistar)` : ""}, ${inserted} inserted, ${updated} updated, ${fulfilledReqs} reqs fulfilled`,
   };
 });

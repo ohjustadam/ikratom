@@ -242,7 +242,7 @@ for (const req of pending ?? []) {
     let md;
     if (fromLegistar) {
       md = [
-        `- Tier: **verified** (Legistar — official clerk system)`,
+        `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — official clerk system)`,
         o.source_url ? `- Source: ${o.source_url}` : null,
         o.source_note ? `- ${o.source_note}` : null,
       ].filter(Boolean).join("\n");

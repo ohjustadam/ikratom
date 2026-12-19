@@ -7,10 +7,15 @@
  * Mirror of scripts/lib/legistar-officials.mjs (which serves the batch path);
  * kept as a separate, dependency-free TS module so the Next app never imports
  * a scripts/*.mjs file.
+ *
+ * New York City and Chicago come from the clerk's own site instead
+ * (city-clerk-rosters.ts): the webapi has refused every script since
+ * ~2026-10-24, so other tenants return [] and the lookup falls to the batch.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SuggestedOfficial } from "@/lib/ai/suggest-officials";
+import { clerkCityFor, fetchClerkCityRoster, type ClerkCity } from "@/lib/city-clerk-rosters";
 
 const WEBAPI = "https://webapi.legistar.com/v1";
 const UA = "iKratom Civic Data (contact@ikratom.org)";
@@ -56,12 +61,16 @@ export type LegistarTenant = {
   subdomain: string;
   body: string | null;
   level: "municipal" | "county";
+  /** Set when this city is read from its own clerk site, not the webapi. */
+  clerkCity?: ClerkCity;
 };
 
 /** Resolve a (state, locality) to its cached live Legistar tenant, or null. */
 export async function resolveLegistarTenant(db: SupabaseClient, state: string, locality: string): Promise<LegistarTenant | null> {
   const want = normLoc(locality);
   if (!want) return null;
+  const clerkCity = clerkCityFor(state, locality);
+  if (clerkCity) return { client: clerkCity, subdomain: clerkCity, body: "City Council", level: "municipal", clerkCity };
   const { data } = await db
     .from("legistar_tenants")
     .select("state, locality, subdomain, webapi_client, body")
@@ -123,6 +132,7 @@ const endRank = (d: string | null | undefined) => (d ? new Date(d).getTime() : I
 
 /** Pull the current roster for a resolved tenant as SuggestedOfficial[]. */
 export async function fetchLegistarRoster(tenant: LegistarTenant): Promise<SuggestedOfficial[]> {
+  if (tenant.clerkCity) return fetchClerkCityRoster(tenant.clerkCity);
   let bodiesRaw: unknown;
   try { bodiesRaw = await getJson(`${WEBAPI}/${tenant.client}/bodies`); } catch { return []; }
   if (!Array.isArray(bodiesRaw)) return [];

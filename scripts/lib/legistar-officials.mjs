@@ -14,6 +14,11 @@
  *   /officeRecords   → person↔body memberships with term start/end
  *   /persons/{id}    → contact info (email/phone/website)
  *
+ * Since ~2026-10-24 that API refuses every script (Akamai "Access Denied"), so
+ * New York City and Chicago are read from the clerk's own system instead
+ * (clerk-readers.mjs). The rest return an error here until access comes back,
+ * and callers fall through to their next source.
+ *
  * This is the FIRST attempt in the auto-fulfill flow; Gemini grounding
  * is the fallback for localities not on Legistar. Free, forever.
  *
@@ -23,6 +28,8 @@
  */
 
 import { readingOrderName, isTitleOnlyName, nameParts } from "./official-names.mjs";
+import { clerkReaderFor } from "./clerk-readers.mjs";
+import { classifyFailure } from "./legistar-events.mjs";
 
 const WEBAPI = "https://webapi.legistar.com/v1";
 
@@ -45,7 +52,7 @@ async function getJson(url, timeoutMs = 20_000) {
     signal: AbortSignal.timeout(timeoutMs),
     headers: { "User-Agent": "iKratom Civic Data (contact@ikratom.org)" },
   });
-  if (!res.ok) throw new Error(`legistar ${res.status} for ${url.replace(WEBAPI, "")}`);
+  if (!res.ok) throw new Error(`legistar ${classifyFailure(res.status, await res.text())} for ${url.replace(WEBAPI, "")}`);
   return res.json();
 }
 
@@ -114,9 +121,12 @@ function mapRole({ level, title }) {
  * @param {"municipal"|"county"} opts.level
  * @param {string} opts.subdomain calendar subdomain (for person-page URLs)
  * @param {string} opts.todayIso  ISO date string for the term filter
- * @returns {Promise<{ok:true, officials:Array, body:string} | {error:string}>}
+ * @returns {Promise<{ok:true, officials:Array, body:string, rosterUrl:string} | {error:string}>}
  */
 export async function fetchLegistarOfficials({ client, bodyHint, level, subdomain, todayIso }) {
+  const clerk = clerkReaderFor(client);
+  if (clerk) return clerk.roster({ todayIso: todayIso ?? new Date().toISOString() });
+
   let bodies;
   try {
     bodies = await getJson(`${WEBAPI}/${client}/bodies`);
@@ -196,7 +206,7 @@ export async function fetchLegistarOfficials({ client, bodyHint, level, subdomai
     });
   }
 
-  return { ok: true, officials, body: body.BodyName };
+  return { ok: true, officials, body: body.BodyName, rosterUrl: `https://${subdomain}.legistar.com/People.aspx` };
 }
 
 /**
@@ -208,4 +218,20 @@ export function resolveTenant(tenants, state, locality) {
   const wantState = (state ?? "").toUpperCase();
   const wantLoc = norm(locality);
   return tenants.find((t) => t.state === wantState && norm(t.locality) === wantLoc) ?? null;
+}
+
+/**
+ * The columns a fresh clerk record may change on an official already on file.
+ * A blank is not news: Chicago's clerk lists no website for 23 members whose
+ * site we had, and New York's lists no email for 7. So a blank never erases.
+ */
+export function refreshFields(onFile, o) {
+  /** @type {Record<string, string | null>} */
+  const out = { term_end_date: o.term_end_date };
+  for (const k of ["email", "phone", "website"]) if (o[k]) out[k] = o[k];
+  // Fill a missing ward or district; never change one that's there.
+  if (o.district && !onFile.district) out.district = o.district;
+  // Keep "President Pro Tempore" when the clerk's system doesn't list titles.
+  if (o.title_listed !== false || !onFile.title || onFile.title === "Member") out.title = o.title;
+  return out;
 }

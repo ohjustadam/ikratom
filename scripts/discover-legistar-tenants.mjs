@@ -24,7 +24,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { runWithLogging } from "./lib/scraper-run.mjs";
-import { discoverTenant, normLoc, upsertTenant } from "./lib/legistar-resolver.mjs";
+import { discoverTenant, normLoc, upsertTenant, probedDuringBlock, LegistarBlockedError } from "./lib/legistar-resolver.mjs";
 import { LEGISTAR_TENANTS } from "./lib/legistar-tenants.mjs";
 import { GRANICUS_TENANTS } from "./lib/granicus-tenants.mjs";
 
@@ -62,19 +62,26 @@ await runWithLogging({ source: "discover_legistar_tenants", supabase: sb }, asyn
   // pass, flipping to 'none' on fail). This is the self-heal for the
   // Salem-OR / Oakland-CA cross-level collisions that pre-gate probing cached.
   const known = new Set(LEGISTAR_TENANTS.map((t) => `${t.state.toUpperCase()}|${normLoc(t.locality)}`));
-  const { data: cached } = await sb.from("legistar_tenants").select("state, locality, probe_status, body");
+  const { data: cached } = await sb.from("legistar_tenants").select("state, locality, probe_status, body, probed_at");
   for (const t of cached ?? []) {
     if (t.probe_status === "live" && !t.body) continue; // pre-gate row → re-probe
+    if (probedDuringBlock(t)) continue; // "none" only because Legistar refused us → re-probe
     known.add(`${String(t.state).toUpperCase()}|${normLoc(t.locality)}`);
   }
 
   const todo = [...demand.entries()].filter(([k]) => !known.has(k)).map(([, v]) => v).slice(0, LIMIT);
   console.log(`Demand ${demand.size} · already known ${known.size} · probing ${todo.length}${DRY ? " (dry-run)" : ""}`);
 
-  let live = 0, none = 0;
+  let live = 0, none = 0, blocked = false;
   for (const { state, locality } of todo) {
     let found = null;
-    try { found = await discoverTenant({ locality, state }); } catch { /* skip-bad-item self-heal */ }
+    try {
+      found = await discoverTenant({ locality, state });
+    } catch (e) {
+      // Refused outright: every other probe would be too. Stop, and record nothing.
+      if (e instanceof LegistarBlockedError) { blocked = true; console.log(`  ✗ ${e.message}. Stopping; nothing recorded.`); break; }
+      /* anything else: skip-bad-item self-heal */
+    }
     if (found) {
       live++;
       console.log(`  ✓ ${locality} → ${found.client}`);
@@ -88,6 +95,6 @@ await runWithLogging({ source: "discover_legistar_tenants", supabase: sb }, asyn
   return {
     rowsAdded: DRY ? 0 : live,
     rowsUpdated: 0,
-    notes: `${todo.length} probed · ${live} live · ${none} none${DRY ? " (dry-run)" : ""}`,
+    notes: `${blocked ? `BLOCKED by Legistar, ${todo.length - live - none} place(s) still to probe · ` : ""}${live + none} probed · ${live} live · ${none} none${DRY ? " (dry-run)" : ""}`,
   };
 });

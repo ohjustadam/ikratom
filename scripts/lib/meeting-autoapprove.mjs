@@ -48,7 +48,7 @@ export const VERIFIED_VIA = Object.freeze({
   // Structured agenda-platform scrapers. No model call anywhere in the path:
   // date, body and agenda text come from the platform's own records.
   legistar_fetch: "structured Legistar agenda record, no model",
-  legistar_scan: "structured Legistar tenant scan, no model",
+  legistar_scan: "clerk's own agenda record (Legistar, NYC, Chicago eLMS), no model",
   granicus_fetch: "structured Granicus agenda record, no model",
   granicus_scan: "structured Granicus tenant scan, no model",
   boarddocs_fetch: "structured BoardDocs agenda record, no model",

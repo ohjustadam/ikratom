@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEGISTAR_TENANTS } from "./legistar-tenants.mjs";
 import { resolveTenant, webapiClientFor } from "./legistar-officials.mjs";
+import { classifyFailure } from "./legistar-events.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const COUNTIES = JSON.parse(fs.readFileSync(path.join(HERE, "geo", "us-counties.json"), "utf8"));
@@ -98,6 +99,15 @@ export function slugCandidates(locality, state) {
   return out.slice(0, 6);
 }
 
+/**
+ * Thrown when Legistar refuses to talk to us at all. A refusal says nothing
+ * about whether the place is a tenant, so it must never be cached as "none":
+ * from 2026-10-24 to 2026-12-19 it was, for about 120 places.
+ */
+export class LegistarBlockedError extends Error {
+  constructor() { super("webapi.legistar.com is refusing our client (Access Denied)"); this.name = "LegistarBlockedError"; }
+}
+
 /** Active body names for a live tenant, or null if not live / not Legistar. */
 async function fetchActiveBodyNames(client, timeoutMs = 12_000) {
   try {
@@ -108,14 +118,18 @@ async function fetchActiveBodyNames(client, timeoutMs = 12_000) {
       signal: AbortSignal.timeout(timeoutMs),
       headers: { "User-Agent": UA },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (classifyFailure(res.status, await res.text()) === "blocked") throw new LegistarBlockedError();
+      return null;
+    }
     const j = await res.json();
     if (!Array.isArray(j) || j.length === 0) return null;
     return j
       .filter((b) => b.BodyActiveFlag === 1 || b.BodyActiveFlag === true)
       .map((b) => String(b.BodyName ?? "").trim())
       .filter(Boolean);
-  } catch {
+  } catch (e) {
+    if (e instanceof LegistarBlockedError) throw e;
     return null;
   }
 }
@@ -183,6 +197,7 @@ async function corroborateState(client, want, timeoutMs = 12_000) {
 /**
  * Probe candidate slugs for (locality, state); return { client, body } for the
  * first SAFE live tenant, or null. Throttled to be polite to webapi.legistar.com.
+ * Throws LegistarBlockedError when the API refuses us.
  */
 export async function discoverTenant({ locality, state, throttleMs = 800 }) {
   const want = String(state ?? "").toUpperCase();
@@ -240,6 +255,12 @@ export async function resolveCachedTenant(sb, state, locality) {
     client: hit.webapi_client, subdomain: hit.subdomain ?? hit.webapi_client, body: hit.body,
     state: hit.state, locality: hit.locality, level: levelForTenant(hit), source: "cache",
   };
+}
+
+/** Was this "none" recorded while the API was refusing us? Then the place was never really probed. */
+export function probedDuringBlock(row) {
+  const at = Date.parse(row?.probed_at ?? "");
+  return row?.probe_status === "none" && at >= Date.parse("2026-10-24T00:00:00Z") && at < Date.parse("2026-12-22T00:00:00Z");
 }
 
 export async function upsertTenant(sb, { state, locality, subdomain, webapi_client, body, probe_status, officials_count }) {
