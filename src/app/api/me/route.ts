@@ -4,6 +4,7 @@ import { getCachedAuthProfile } from "@/lib/supabase/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { readLocale } from "@/modules/auth/actions-locale";
 import { hasSupabaseAuthCookie, localeFromCookie } from "@/lib/chrome-cookies";
+import { tourDue } from "@/modules/tutorials/tour-steps";
 
 /**
  * /api/me — the ONE per-user read the site chrome needs.
@@ -48,6 +49,8 @@ export type ChromeMe = {
   // Lounge messages since the member last opened it (0298), capped at 99.
   unreadLounge: number;
   inviteCode: string | null;
+  // Has a guided tour they haven't seen yet (src/modules/tutorials/tour-steps.ts).
+  tourDue: boolean;
   ui: {
     theme: string | null;
     accent: string | null;
@@ -75,6 +78,7 @@ const ANON: ChromeMe = {
   unreadDms: 0,
   unreadLounge: 0,
   inviteCode: null,
+  tourDue: false,
   ui: { theme: null, accent: null, accentHex: null, mode: null },
 };
 
@@ -181,6 +185,7 @@ export async function GET() {
       unreadDms: typeof dms === "number" ? dms : 0,
       unreadLounge: lounge,
       inviteCode: invite?.invite_code ?? null,
+      tourDue: tourDue(profile.tour_seen),
       ui: {
         theme: profile.ui_theme ?? null,
         accent: profile.ui_accent ?? null,

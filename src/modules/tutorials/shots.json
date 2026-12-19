@@ -1,0 +1,1826 @@
+{
+ "start-signup": {
+  "title": "Create your free account",
+  "w": 636,
+  "h": 570,
+  "alt": "The sign-up form, with an email, a username and a password.",
+  "marks": [
+   {
+    "label": "Pick Create account, not Sign in",
+    "ring": {
+     "x": 312,
+     "y": 135,
+     "w": 215,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 569.9,
+     "y": 157
+    },
+    "arrow": "M555.4 164.8 Q548.5 168.6 529.6 158.4",
+    "head": "M534.2 166.3 L529.6 158.4 L538.7 157.9"
+   },
+   {
+    "label": "Choose the @name other members see. Your real name stays private",
+    "ring": {
+     "x": 104,
+     "y": 294,
+     "w": 428,
+     "h": 54,
+     "r": 14
+    },
+    "badge": {
+     "x": 61.1,
+     "y": 321
+    },
+    "arrow": "M75.6 313.2 Q82.6 309.5 101.4 319.6",
+    "head": "M96.8 311.7 L101.4 319.6 L92.3 320.1"
+   },
+   {
+    "label": "Make up a password you don't use anywhere else",
+    "ring": {
+     "x": 104,
+     "y": 412,
+     "w": 428,
+     "h": 54,
+     "r": 14
+    },
+    "badge": {
+     "x": 574.9,
+     "y": 439
+    },
+    "arrow": "M560.4 446.8 Q553.5 450.6 534.6 440.4",
+    "head": "M539.2 448.3 L534.6 440.4 L543.7 439.9"
+   },
+   {
+    "label": "Press Create account, then open the email we send you",
+    "ring": {
+     "x": 104,
+     "y": 490,
+     "w": 428,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 61.1,
+     "y": 518
+    },
+    "arrow": "M75.6 510.2 Q82.6 506.5 101.4 516.6",
+    "head": "M96.8 508.7 L101.4 516.6 L92.3 517.1"
+   }
+  ]
+ },
+ "start-dashboard": {
+  "title": "Your dashboard at a glance",
+  "w": 1280,
+  "h": 595,
+  "alt": "The dashboard, with the share box and today's briefing under the main menu.",
+  "marks": [
+   {
+    "label": "What changed in your state today. Tap a line to open it",
+    "ring": {
+     "x": 155,
+     "y": 446,
+     "w": 970,
+     "h": 53,
+     "r": 14
+    },
+    "badge": {
+     "x": 1054.5,
+     "y": 534.6
+    },
+    "arrow": "M1029.1 528.7 Q1017.1 525.9 1004.8 492.8",
+    "head": "M1002 506.8 L1004.8 492.8 L1016 501.6"
+   },
+   {
+    "label": "Found a kratom story? Paste the link here",
+    "ring": {
+     "x": 172,
+     "y": 299,
+     "w": 788.1,
+     "h": 60,
+     "r": 14
+    },
+    "badge": {
+     "x": 566.1,
+     "y": 408.4
+    },
+    "arrow": "M550.6 387.5 Q547.8 383.7 564.3 361.4",
+    "head": "M551 366.8 L564.3 361.4 L563.1 375.7"
+   },
+   {
+    "label": "Arrange this page your way",
+    "ring": {
+     "x": 986.3,
+     "y": 157,
+     "w": 139.7,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 1175.4,
+     "y": 178
+    },
+    "arrow": "M1154.5 193.4 Q1150.7 196.2 1128.4 179.8",
+    "head": "M1133.8 193 L1128.4 179.8 L1142.7 181"
+   },
+   {
+    "label": "Your alerts",
+    "ring": {
+     "x": 1014.9,
+     "y": 6,
+     "w": 44,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 969.7,
+     "y": 87.1
+    },
+    "arrow": "M978.7 62.8 Q983 51.2 1017.5 43.2",
+    "head": "M1003.9 38.7 L1017.5 43.2 L1007.3 53.2"
+   },
+   {
+    "label": "Light, dark and colors",
+    "ring": {
+     "x": 811.2,
+     "y": 8,
+     "w": 47.2,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 766.4,
+     "y": 85.8
+    },
+    "arrow": "M775.4 61.4 Q779.7 49.9 814.2 41.9",
+    "head": "M800.6 37.3 L814.2 41.9 L804 51.9"
+   },
+   {
+    "label": "Your settings",
+    "ring": {
+     "x": 1140.6,
+     "y": 6,
+     "w": 48,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 1164.6,
+     "y": 117.6
+    },
+    "arrow": "M1152.3 94.7 Q1146.4 83.8 1163.2 52.6",
+    "head": "M1150.8 59.8 L1163.2 52.6 L1164 66.9"
+   }
+  ]
+ },
+ "email-connect": {
+  "title": "Connect your email once",
+  "w": 968,
+  "h": 1009,
+  "alt": "The Integrations section of Settings, with Gmail and the Yahoo, AOL and iCloud options.",
+  "marks": [
+   {
+    "label": "Gmail: press Connect and pick your account. If it says Gmail is full, use the next one",
+    "ring": {
+     "x": 95,
+     "y": 212,
+     "w": 166.2,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 326.7,
+     "y": 236
+    },
+    "arrow": "M304.5 247.9 Q294 253.6 263.8 237.4",
+    "head": "M270.8 249.4 L263.8 237.4 L277.7 236.6"
+   },
+   {
+    "label": "Yahoo, AOL or iCloud: pick yours",
+    "ring": {
+     "x": 95,
+     "y": 744,
+     "w": 275.2,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.5,
+     "y": 765
+    },
+    "arrow": "M51.7 753.1 Q62.2 747.4 92.4 763.6",
+    "head": "M85.4 751.6 L92.4 763.6 L78.5 764.4"
+   },
+   {
+    "label": "Follow this link to make an app password. It is not your normal password",
+    "ring": {
+     "x": 134.8,
+     "y": 782,
+     "w": 231.1,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 431.4,
+     "y": 796
+    },
+    "arrow": "M409.2 807.9 Q398.7 813.6 368.5 797.4",
+    "head": "M375.5 809.4 L368.5 797.4 L382.4 796.6"
+   },
+   {
+    "label": "Paste the app password above, then press Connect",
+    "ring": {
+     "x": 95,
+     "y": 898,
+     "w": 176.1,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 336.6,
+     "y": 922
+    },
+    "arrow": "M314.4 933.9 Q303.9 939.6 273.7 923.4",
+    "head": "M280.7 935.4 L273.7 923.4 L287.6 922.6"
+   }
+  ]
+ },
+ "email-test": {
+  "title": "Send yourself a test letter",
+  "w": 916,
+  "h": 180,
+  "alt": "Settings showing a connected email and the test letter button.",
+  "marks": [
+   {
+    "label": "Sends one letter from you to you, so you see just what an office gets",
+    "ring": {
+     "x": 41,
+     "y": 97,
+     "w": 206.2,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 309.1,
+     "y": 118
+    },
+    "arrow": "M288.1 129.3 Q278.1 134.7 249.8 119.4",
+    "head": "M256.4 130.7 L249.8 119.4 L262.9 118.7"
+   }
+  ]
+ },
+ "send-list": {
+  "title": "Pick a letter",
+  "w": 1136,
+  "h": 610,
+  "alt": "The campaigns page, with the email status, the state filter and the first letters.",
+  "marks": [
+   {
+    "label": "Green means one tap will send",
+    "ring": {
+     "x": 18,
+     "y": 126,
+     "w": 1100,
+     "h": 104,
+     "r": 14
+    },
+    "badge": {
+     "x": 1050.7,
+     "y": 81.9
+    },
+    "arrow": "M1038.7 105 Q1027.6 126.4 983.3 142.6",
+    "head": "M997.3 145.5 L983.3 142.6 L992.2 131.4"
+   },
+   {
+    "label": "Show only letters for your state",
+    "ring": {
+     "x": 89.3,
+     "y": 304,
+     "w": 134.8,
+     "h": 38,
+     "r": 14
+    },
+    "badge": {
+     "x": 156.7,
+     "y": 391.4
+    },
+    "arrow": "M141.3 370.5 Q138.5 366.7 154.9 344.4",
+    "head": "M141.7 349.8 L154.9 344.4 L153.7 358.7"
+   },
+   {
+    "label": "Open one to read it",
+    "ring": {
+     "x": 39,
+     "y": 454,
+     "w": 324.7,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 393.3,
+     "y": 401.1
+    },
+    "arrow": "M381.3 424.1 Q370.2 445.6 325.9 461.8",
+    "head": "M339.9 464.6 L325.9 461.8 L334.8 450.6"
+   }
+  ]
+ },
+ "send-campaign": {
+  "title": "Make the letter yours",
+  "w": 834,
+  "h": 573,
+  "alt": "A campaign's letter: the list of legislators, the Personalize button and the letter itself.",
+  "marks": [
+   {
+    "label": "Works your own story into the letter",
+    "ring": {
+     "x": 552.7,
+     "y": 27,
+     "w": 189.6,
+     "h": 34,
+     "r": 14
+    },
+    "badge": {
+     "x": 496.3,
+     "y": 44
+    },
+    "arrow": "M515.4 33.7 Q524.5 28.8 550.1 42.6",
+    "head": "M544.1 32.3 L550.1 42.6 L538.1 43.2"
+   },
+   {
+    "label": "Everyone it goes to. Tap a name to see their record",
+    "ring": {
+     "x": 512.7,
+     "y": 119,
+     "w": 229.5,
+     "h": 38,
+     "r": 14
+    },
+    "badge": {
+     "x": 798.6,
+     "y": 138
+    },
+    "arrow": "M779.5 148.3 Q770.4 153.2 744.8 139.4",
+    "head": "M750.8 149.7 L744.8 139.4 L756.8 138.8"
+   },
+   {
+    "label": "The letter. Read every line and change anything you like",
+    "ring": {
+     "x": 20,
+     "y": 323,
+     "w": 794,
+     "h": 230,
+     "r": 14
+    },
+    "badge": {
+     "x": 417,
+     "y": 297
+    },
+    "arrow": "M433.5 311.1 Q432.2 310 419.3 321",
+    "head": "M431.1 319.2 L419.3 321 L422.9 309.7"
+   }
+  ]
+ },
+ "send-batch": {
+  "title": "One tap sends to every office",
+  "w": 898,
+  "h": 399,
+  "alt": "The one-click send box with a button to send every letter.",
+  "marks": [
+   {
+    "label": "One separate letter to each office, from your own address",
+    "ring": {
+     "x": 119,
+     "y": 152,
+     "w": 724,
+     "h": 64,
+     "r": 14
+    },
+    "badge": {
+     "x": 58.4,
+     "y": 184
+    },
+    "arrow": "M78.9 173 Q88.7 167.7 116.4 182.6",
+    "head": "M109.9 171.5 L116.4 182.6 L103.6 183.3"
+   }
+  ]
+ },
+ "personalize-story": {
+  "title": "Tell us your story once",
+  "w": 738,
+  "h": 456,
+  "alt": "The story page, with boxes for your story and what you would lose.",
+  "marks": [
+   {
+    "label": "Two or three true things: your work, your family, how leaf fits your day",
+    "ring": {
+     "x": 84,
+     "y": 64,
+     "w": 570,
+     "h": 190,
+     "r": 14
+    },
+    "badge": {
+     "x": 677,
+     "y": 159
+    },
+    "arrow": "M664.5 173.6 Q665.5 172.4 656 161.3",
+    "head": "M657.6 171.7 L656 161.3 L666 164.5"
+   },
+   {
+    "label": "What a ban would take from you",
+    "ring": {
+     "x": 84,
+     "y": 341.5,
+     "w": 570,
+     "h": 90,
+     "r": 14
+    },
+    "badge": {
+     "x": 684.7,
+     "y": 386.5
+    },
+    "arrow": "M670.3 399.1 Q669.4 399.9 656.3 388.5",
+    "head": "M659.4 398.6 L656.3 388.5 L666.7 390.2"
+   }
+  ]
+ },
+ "daily-now": {
+  "title": "Only have a minute? Open Do this now",
+  "w": 596,
+  "h": 539,
+  "alt": "The Do this now page with one suggested action.",
+  "marks": [
+   {
+    "label": "The one thing that helps most today",
+    "ring": {
+     "x": 84,
+     "y": 142,
+     "w": 428,
+     "h": 206.5,
+     "r": 14
+    },
+    "badge": {
+     "x": 536.8,
+     "y": 245.3
+    },
+    "arrow": "M525.1 255.5 Q524.4 256.1 514.3 247.2",
+    "head": "M516.8 255.4 L514.3 247.2 L522.7 248.7"
+   },
+   {
+    "label": "Got five minutes? Read the full brief",
+    "ring": {
+     "x": 84,
+     "y": 360.5,
+     "w": 428,
+     "h": 82,
+     "r": 14
+    },
+    "badge": {
+     "x": 536.8,
+     "y": 401.5
+    },
+    "arrow": "M525.1 411.7 Q524.4 412.4 514.3 403.5",
+    "head": "M516.8 411.6 L514.3 403.5 L522.7 404.9"
+   }
+  ]
+ },
+ "daily-search": {
+  "title": "Let bills come to you",
+  "w": 800,
+  "h": 412,
+  "alt": "The form for a new saved search.",
+  "marks": [
+   {
+    "label": "Name it, like Oklahoma bans",
+    "ring": {
+     "x": 84,
+     "y": 70,
+     "w": 682,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.9,
+     "y": 95
+    },
+    "arrow": "M48.2 85.1 Q57 80.4 81.4 93.6",
+    "head": "M75.6 83.7 L81.4 93.6 L69.9 94.2"
+   },
+   {
+    "label": "Pick a state, or leave it on any",
+    "ring": {
+     "x": 84,
+     "y": 140,
+     "w": 341,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.9,
+     "y": 165
+    },
+    "arrow": "M48.2 155.1 Q57 150.4 81.4 163.6",
+    "head": "M75.6 153.7 L81.4 163.6 L69.9 164.2"
+   },
+   {
+    "label": "Choose how we tell you",
+    "ring": {
+     "x": 84,
+     "y": 280,
+     "w": 682,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.9,
+     "y": 305
+    },
+    "arrow": "M48.2 295.1 Q57 290.4 81.4 303.6",
+    "head": "M75.6 293.7 L81.4 303.6 L69.9 304.2"
+   },
+   {
+    "label": "Save. We watch from then on",
+    "ring": {
+     "x": 84,
+     "y": 334,
+     "w": 126,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.9,
+     "y": 359
+    },
+    "arrow": "M48.2 349.1 Q57 344.4 81.4 357.6",
+    "head": "M75.6 347.7 L81.4 357.6 L69.9 358.2"
+   }
+  ]
+ },
+ "colors-quick": {
+  "title": "Change colors from any page",
+  "w": 869,
+  "h": 294,
+  "alt": "The color menu open under the sun button, with light, dark and five colors.",
+  "marks": [
+   {
+    "label": "Press the sun at the top of any page",
+    "ring": {
+     "x": 527.8,
+     "y": 8,
+     "w": 47.2,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 460,
+     "y": 28
+    },
+    "arrow": "M480.5 18.4 Q493.9 12.2 525.1 26.7",
+    "head": "M518.2 16.4 L525.1 26.7 L512.7 28.1"
+   },
+   {
+    "label": "Light or dark",
+    "ring": {
+     "x": 324,
+     "y": 114.7,
+     "w": 234,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 630.3,
+     "y": 139.7
+    },
+    "arrow": "M609.6 148.8 Q594.2 155.5 560.7 140.9",
+    "head": "M567.9 151.1 L560.7 140.9 L573.1 139.2"
+   },
+   {
+    "label": "Five ready-made colors",
+    "ring": {
+     "x": 324,
+     "y": 190.7,
+     "w": 204,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 251.7,
+     "y": 212.7
+    },
+    "arrow": "M272.4 203.6 Q287.8 196.9 321.3 211.5",
+    "head": "M314.1 201.3 L321.3 211.5 L308.9 213.2"
+   },
+   {
+    "label": "Any color you like",
+    "ring": {
+     "x": 324,
+     "y": 238.7,
+     "w": 234,
+     "h": 27.7,
+     "r": 13.9
+    },
+    "badge": {
+     "x": 634.8,
+     "y": 252.6
+    },
+    "arrow": "M613.9 261.2 Q596.4 268.4 560.8 253.7",
+    "head": "M568.1 263.7 L560.8 253.7 L573 251.7"
+   }
+  ]
+ },
+ "colors-studio": {
+  "title": "Make your own color",
+  "w": 706,
+  "h": 525,
+  "alt": "The theme studio, with color buttons, three sliders and a live preview.",
+  "marks": [
+   {
+    "label": "Tap a ready-made color and the site changes right away",
+    "ring": {
+     "x": 178.6,
+     "y": 90,
+     "w": 90.8,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 224,
+     "y": 167.6
+    },
+    "arrow": "M211.4 154.1 Q211.1 153.8 222 142.2",
+    "head": "M212.2 144.9 L222 142.2 L219.9 152.1"
+   },
+   {
+    "label": "Or slide to any color. Hue picks the color itself",
+    "ring": {
+     "x": 81,
+     "y": 230,
+     "w": 544,
+     "h": 20,
+     "r": 10
+    },
+    "badge": {
+     "x": 672.8,
+     "y": 240
+    },
+    "arrow": "M656.6 248.7 Q648.9 252.9 627.6 241.4",
+    "head": "M632.7 250.2 L627.6 241.4 L637.7 240.9"
+   },
+   {
+    "label": "Press Apply to keep the one you made",
+    "ring": {
+     "x": 81,
+     "y": 448,
+     "w": 118.3,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 33.2,
+     "y": 472
+    },
+    "arrow": "M49.4 463.3 Q57.1 459.1 78.4 470.6",
+    "head": "M73.3 461.8 L78.4 470.6 L68.3 471.1"
+   },
+   {
+    "label": "Back to iKratom green",
+    "ring": {
+     "x": 195.3,
+     "y": 447,
+     "w": 155.9,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 399,
+     "y": 472
+    },
+    "arrow": "M382.8 480.7 Q375.1 484.9 353.8 473.4",
+    "head": "M358.9 482.2 L353.8 473.4 L363.9 472.9"
+   }
+  ]
+ },
+ "colors-light": {
+  "title": "Light mode in blue",
+  "w": 1280,
+  "h": 595,
+  "alt": "The same dashboard in light mode with blue buttons.",
+  "marks": [
+   {
+    "label": "The same page, two taps later",
+    "ring": {
+     "x": 811.2,
+     "y": 8,
+     "w": 47.2,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 766.4,
+     "y": 85.8
+    },
+    "arrow": "M775.4 61.4 Q779.7 49.9 814.2 41.9",
+    "head": "M800.6 37.3 L814.2 41.9 L804 51.9"
+   }
+  ]
+ },
+ "colors-lounge": {
+  "title": "Make the Lounge easier to read",
+  "w": 452,
+  "h": 780,
+  "alt": "The Lounge chat settings, with text size, easy-read letters, high contrast and colors.",
+  "marks": [
+   {
+    "label": "Bigger or smaller text",
+    "ring": {
+     "x": 344,
+     "y": 174,
+     "w": 68,
+     "h": 60,
+     "r": 14
+    },
+    "badge": {
+     "x": 305,
+     "y": 204
+    },
+    "arrow": "M318.2 196.9 Q324.5 193.5 341.4 202.6",
+    "head": "M337.2 195.4 L341.4 202.6 L333.1 203"
+   },
+   {
+    "label": "A font where I, l and 1 never look alike",
+    "ring": {
+     "x": 100,
+     "y": 252,
+     "w": 217.4,
+     "h": 33,
+     "r": 14
+    },
+    "badge": {
+     "x": 356.4,
+     "y": 268.5
+    },
+    "arrow": "M343.2 275.6 Q336.9 279 320 269.9",
+    "head": "M324.2 277.1 L320 269.9 L328.3 269.5"
+   },
+   {
+    "label": "Black background with white and yellow text",
+    "ring": {
+     "x": 100,
+     "y": 319.8,
+     "w": 244.5,
+     "h": 33,
+     "r": 14
+    },
+    "badge": {
+     "x": 383.5,
+     "y": 336.3
+    },
+    "arrow": "M370.3 343.4 Q364 346.8 347.1 337.7",
+    "head": "M351.3 344.9 L347.1 337.7 L355.4 337.3"
+   },
+   {
+    "label": "The chat has its own colors",
+    "ring": {
+     "x": 254,
+     "y": 411.6,
+     "w": 158,
+     "h": 60,
+     "r": 14
+    },
+    "badge": {
+     "x": 333,
+     "y": 510.6
+    },
+    "arrow": "M325.9 497.4 Q322.5 491.1 331.6 474.2",
+    "head": "M324.4 478.4 L331.6 474.2 L332 482.5"
+   }
+  ]
+ },
+ "dashboard-arrange": {
+  "title": "Arrange your dashboard",
+  "w": 1080,
+  "h": 624,
+  "alt": "The Customize panel, with ready-made layouts, show and hide boxes, arrows and colors.",
+  "marks": [
+   {
+    "label": "Start from a ready-made layout",
+    "ring": {
+     "x": 114,
+     "y": 127,
+     "w": 170.7,
+     "h": 38.5,
+     "r": 14
+    },
+    "badge": {
+     "x": 46.4,
+     "y": 146.3
+    },
+    "arrow": "M69.3 133.9 Q80.2 128.1 111.4 144.8",
+    "head": "M104.2 132.5 L111.4 144.8 L97.1 145.6"
+   },
+   {
+    "label": "Untick anything you don't use",
+    "ring": {
+     "x": 114,
+     "y": 238.5,
+     "w": 28,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 46.4,
+     "y": 252.5
+    },
+    "arrow": "M69.3 240.2 Q80.2 234.3 111.4 251.1",
+    "head": "M104.2 238.7 L111.4 251.1 L97.1 251.9"
+   },
+   {
+    "label": "Move a section up or down",
+    "ring": {
+     "x": 964.9,
+     "y": 279.5,
+     "w": 34.5,
+     "h": 34,
+     "r": 14
+    },
+    "badge": {
+     "x": 897.3,
+     "y": 296.5
+    },
+    "arrow": "M920.2 284.2 Q931.1 278.3 962.3 295.1",
+    "head": "M955.1 282.7 L962.3 295.1 L948 295.9"
+   },
+   {
+    "label": "Change the site's color here too",
+    "ring": {
+     "x": 181,
+     "y": 482.5,
+     "w": 44,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 203,
+     "y": 440.9
+    },
+    "arrow": "M220.1 460.5 Q221.2 461.7 205 480.2",
+    "head": "M218.6 476 L205 480.2 L207.4 466.1"
+   },
+   {
+    "label": "Press Save",
+    "ring": {
+     "x": 101,
+     "y": 551.5,
+     "w": 72.5,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 33.4,
+     "y": 571.5
+    },
+    "arrow": "M56.3 559.2 Q67.2 553.3 98.4 570.1",
+    "head": "M91.2 557.7 L98.4 570.1 L84.1 570.9"
+   }
+  ]
+ },
+ "dashboard-tutorials": {
+  "title": "Find the tutorials again",
+  "w": 1084,
+  "h": 307,
+  "alt": "The Tutorials card at the bottom of the dashboard.",
+  "marks": [
+   {
+    "label": "See the two-minute tour again",
+    "ring": {
+     "x": 115,
+     "y": 119,
+     "w": 147.8,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 47.4,
+     "y": 147
+    },
+    "arrow": "M70.3 134.7 Q81.2 128.8 112.4 145.6",
+    "head": "M105.2 133.2 L112.4 145.6 L98.1 146.4"
+   },
+   {
+    "label": "Open these guides",
+    "ring": {
+     "x": 258.8,
+     "y": 119,
+     "w": 152.2,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 334.9,
+     "y": 80
+    },
+    "arrow": "M352.6 99 Q353.1 99.5 336.9 116.8",
+    "head": "M350.7 113 L336.9 116.8 L339.8 102.8"
+   },
+   {
+    "label": "Start every tip over, as if you were new",
+    "ring": {
+     "x": 115,
+     "y": 192,
+     "w": 141.6,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 47.4,
+     "y": 220
+    },
+    "arrow": "M70.3 207.7 Q81.2 201.8 112.4 218.6",
+    "head": "M105.2 206.2 L112.4 218.6 L98.1 219.4"
+   }
+  ]
+ },
+ "settings-menu": {
+  "title": "Your settings, top to bottom",
+  "w": 905,
+  "h": 349,
+  "alt": "The settings page, with its menu on the left and your details on the right.",
+  "marks": [
+   {
+    "label": "Jump to any section from this menu",
+    "ring": {
+     "x": 84,
+     "y": 18,
+     "w": 212,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 39.4,
+     "y": 40
+    },
+    "arrow": "M58.3 26.1 Q61.7 23.6 81.6 38.2",
+    "head": "M76.7 26.2 L81.6 38.2 L68.7 37.1"
+   },
+   {
+    "label": "Connect your email here",
+    "ring": {
+     "x": 84,
+     "y": 146,
+     "w": 212,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 39.4,
+     "y": 168
+    },
+    "arrow": "M58.3 154.1 Q61.7 151.6 81.6 166.2",
+    "head": "M76.7 154.2 L81.6 166.2 L68.7 165.1"
+   },
+   {
+    "label": "Your @name: the only name other members see",
+    "ring": {
+     "x": 607,
+     "y": 172,
+     "w": 278,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 746,
+     "y": 136.8
+    },
+    "arrow": "M762 153.9 Q762.5 154.4 748 169.8",
+    "head": "M760.5 166.4 L748 169.8 L750.6 157.1"
+   },
+   {
+    "label": "Your real name. It signs your letters, and other members never see it",
+    "ring": {
+     "x": 329,
+     "y": 279,
+     "w": 278,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 642.3,
+     "y": 304
+    },
+    "arrow": "M625.1 320 Q624.6 320.5 609.2 306",
+    "head": "M612.6 318.5 L609.2 306 L621.9 308.6"
+   }
+  ]
+ },
+ "settings-tools": {
+  "title": "The three Advocacy tools",
+  "w": 916,
+  "h": 523,
+  "alt": "The Advocacy tools section: My templates, Email tone presets and Saved searches.",
+  "marks": [
+   {
+    "label": "Only a preview. It can't change or send anything",
+    "ring": {
+     "x": 41,
+     "y": 160,
+     "w": 160.5,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 263.4,
+     "y": 181
+    },
+    "arrow": "M242.4 192.3 Q232.4 197.7 204.1 182.4",
+    "head": "M210.7 193.7 L204.1 182.4 L217.2 181.7"
+   },
+   {
+    "label": "Save your own wording to paste into letters",
+    "ring": {
+     "x": 41,
+     "y": 300,
+     "w": 179.8,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 282.7,
+     "y": 321
+    },
+    "arrow": "M261.7 332.3 Q251.7 337.7 223.4 322.4",
+    "head": "M230 333.7 L223.4 322.4 L236.5 321.7"
+   },
+   {
+    "label": "Get told when a matching bill appears",
+    "ring": {
+     "x": 41,
+     "y": 440,
+     "w": 191.8,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 294.7,
+     "y": 461
+    },
+    "arrow": "M273.7 472.3 Q263.7 477.7 235.4 462.4",
+    "head": "M242 473.7 L235.4 462.4 L248.5 461.7"
+   }
+  ]
+ },
+ "settings-privacy": {
+  "title": "Choose who sees what",
+  "w": 714,
+  "h": 471,
+  "alt": "The Who can see what list on your profile page.",
+  "marks": [
+   {
+    "label": "Your whole page: only you, friends, members or everyone",
+    "ring": {
+     "x": 573,
+     "y": 102,
+     "w": 121,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 524.6,
+     "y": 122
+    },
+    "arrow": "M541 113.2 Q548.8 109 570.4 120.6",
+    "head": "M565.2 111.7 L570.4 120.6 L560.1 121.2"
+   },
+   {
+    "label": "Set each part on its own",
+    "ring": {
+     "x": 573,
+     "y": 407,
+     "w": 121,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 524.6,
+     "y": 427
+    },
+    "arrow": "M541 418.2 Q548.8 414 570.4 425.6",
+    "head": "M565.2 416.7 L570.4 425.6 L560.1 426.2"
+   }
+  ]
+ },
+ "alerts-list": {
+  "title": "Read your alerts",
+  "w": 764,
+  "h": 415,
+  "alt": "The notifications page with three alerts.",
+  "marks": [
+   {
+    "label": "Tap one to go straight to it",
+    "ring": {
+     "x": 25,
+     "y": 226.5,
+     "w": 714,
+     "h": 94.5,
+     "r": 14
+    },
+    "badge": {
+     "x": 382,
+     "y": 350.9
+    },
+    "arrow": "M368.4 336.3 Q368.1 335.9 380 323.2",
+    "head": "M369.4 326.1 L380 323.2 L377.8 333.9"
+   },
+   {
+    "label": "Choose what reaches you",
+    "ring": {
+     "x": 408.2,
+     "y": 63,
+     "w": 161,
+     "h": 30,
+     "r": 14
+    },
+    "badge": {
+     "x": 488.7,
+     "y": 33.2
+    },
+    "arrow": "M502.3 47.7 Q502.6 48.1 490.7 60.8",
+    "head": "M501.3 57.9 L490.7 60.8 L492.9 50.1"
+   },
+   {
+    "label": "Clear the number on the bell",
+    "ring": {
+     "x": 656.5,
+     "y": 108,
+     "w": 83.5,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 698.3,
+     "y": 56.3
+    },
+    "arrow": "M707.7 73.8 Q712.2 82.1 699.7 105.4",
+    "head": "M709.1 99.9 L699.7 105.4 L699.1 94.4"
+   }
+  ]
+ },
+ "alerts-prefs": {
+  "title": "Choose when we bother you",
+  "w": 942,
+  "h": 527,
+  "alt": "The delivery part of the notification settings, with quiet hours and how often.",
+  "marks": [
+   {
+    "label": "Turn emails on or off",
+    "ring": {
+     "x": 84,
+     "y": 80,
+     "w": 28,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 37.5,
+     "y": 94
+    },
+    "arrow": "M57.2 79.5 Q60.7 76.9 81.6 92.2",
+    "head": "M76.5 79.7 L81.6 92.2 L68.2 91.1"
+   },
+   {
+    "label": "Quiet hours: nothing buzzes between these times",
+    "ring": {
+     "x": 84,
+     "y": 266,
+     "w": 283.4,
+     "h": 50.7,
+     "r": 14
+    },
+    "badge": {
+     "x": 37.5,
+     "y": 291.4
+    },
+    "arrow": "M57.2 276.8 Q60.7 274.2 81.6 289.6",
+    "head": "M76.5 277.1 L81.6 289.6 L68.2 288.4"
+   },
+   {
+    "label": "Right away, or one summary a day",
+    "ring": {
+     "x": 84,
+     "y": 372.7,
+     "w": 834,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 37.5,
+     "y": 397.7
+    },
+    "arrow": "M57.2 383.2 Q60.7 380.6 81.6 395.9",
+    "head": "M76.5 383.4 L81.6 395.9 L68.2 394.8"
+   },
+   {
+    "label": "Press Save",
+    "ring": {
+     "x": 84,
+     "y": 450.7,
+     "w": 185.8,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 37.5,
+     "y": 476.7
+    },
+    "arrow": "M57.2 462.2 Q60.7 459.6 81.6 474.9",
+    "head": "M76.5 462.4 L81.6 474.9 L68.2 473.8"
+   }
+  ]
+ },
+ "reps-dashboard": {
+  "title": "Your officials, on your dashboard",
+  "w": 1000,
+  "h": 470,
+  "alt": "Four officials with their photos, phone numbers and email buttons.",
+  "marks": [
+   {
+    "label": "Tap the number to call",
+    "ring": {
+     "x": 31,
+     "y": 214.7,
+     "w": 246.3,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 326.7,
+     "y": 228.7
+    },
+    "arrow": "M305.8 244.1 Q302 246.9 279.7 230.5",
+    "head": "M285.1 243.7 L279.7 230.5 L294 231.7"
+   },
+   {
+    "label": "What they sponsored, voted for and said",
+    "ring": {
+     "x": 355,
+     "y": 243.3,
+     "w": 138.4,
+     "h": 37,
+     "r": 14
+    },
+    "badge": {
+     "x": 561,
+     "y": 261.8
+    },
+    "arrow": "M538.1 274.1 Q527.2 280 496 263.2",
+    "head": "M503.2 275.6 L496 263.2 L510.3 262.4"
+   }
+  ]
+ },
+ "bills-find": {
+  "title": "Find a bill",
+  "w": 995,
+  "h": 423,
+  "alt": "The bill tracker, with a search box, a state list and bills below.",
+  "marks": [
+   {
+    "label": "Search by number or topic",
+    "ring": {
+     "x": 20,
+     "y": 20,
+     "w": 475,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 505.6,
+     "y": 123
+    },
+    "arrow": "M481.2 114.1 Q458.6 105.9 437 64.2",
+    "head": "M436 78.4 L437 64.2 L449.2 71.5"
+   },
+   {
+    "label": "Your state, or any other",
+    "ring": {
+     "x": 495,
+     "y": 20,
+     "w": 154,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 572,
+     "y": 108.9
+    },
+    "arrow": "M554.3 89.9 Q553.9 89.4 570 72.2",
+    "head": "M556.2 76 L570 72.2 L567.1 86.2"
+   },
+   {
+    "label": "Show only bans, or only good bills",
+    "ring": {
+     "x": 95.7,
+     "y": 70,
+     "w": 147.3,
+     "h": 36,
+     "r": 14
+    },
+    "badge": {
+     "x": 169.4,
+     "y": 144.9
+    },
+    "arrow": "M151.7 125.9 Q151.2 125.4 167.3 108.2",
+    "head": "M153.6 112 L167.3 108.2 L164.5 122.2"
+   },
+   {
+    "label": "Open a bill for a plain-English summary",
+    "ring": {
+     "x": 37,
+     "y": 204,
+     "w": 938,
+     "h": 31.3,
+     "r": 14
+    },
+    "badge": {
+     "x": 908.3,
+     "y": 274.4
+    },
+    "arrow": "M883 268.6 Q871 265.8 858.8 232.8",
+    "head": "M856 246.8 L858.8 232.8 L870 241.6"
+   }
+  ]
+ },
+ "calls-make": {
+  "title": "Make a call",
+  "w": 946,
+  "h": 531,
+  "alt": "The calls page with one official open, the number and the call button.",
+  "marks": [
+   {
+    "label": "Tap a name to open it",
+    "ring": {
+     "x": 97,
+     "y": 173,
+     "w": 818,
+     "h": 33.3,
+     "r": 14
+    },
+    "badge": {
+     "x": 33,
+     "y": 189.7
+    },
+    "arrow": "M54.7 178 Q65 172.4 94.4 188.2",
+    "head": "M87.6 176.5 L94.4 188.2 L80.8 189"
+   },
+   {
+    "label": "Want a transcript? Tick this first",
+    "ring": {
+     "x": 118,
+     "y": 356.3,
+     "w": 25,
+     "h": 25,
+     "r": 12.5
+    },
+    "badge": {
+     "x": 54,
+     "y": 368.8
+    },
+    "arrow": "M75.7 357.1 Q86 351.6 115.4 367.4",
+    "head": "M108.6 355.7 L115.4 367.4 L101.8 368.1"
+   },
+   {
+    "label": "Your phone dials. Give your name and your town",
+    "ring": {
+     "x": 118,
+     "y": 388.8,
+     "w": 131.1,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 313.1,
+     "y": 414.8
+    },
+    "arrow": "M291.4 426.5 Q281.1 432 251.7 416.2",
+    "head": "M258.5 427.9 L251.7 416.2 L265.3 415.5"
+   }
+  ]
+ },
+ "community-lounge": {
+  "title": "Say hi in the Lounge",
+  "w": 1204,
+  "h": 621,
+  "alt": "The community page with the Lounge chat and a message box.",
+  "marks": [
+   {
+    "label": "Your state's own forum",
+    "ring": {
+     "x": 84,
+     "y": 114,
+     "w": 118.8,
+     "h": 38,
+     "r": 14
+    },
+    "badge": {
+     "x": 34.6,
+     "y": 133
+    },
+    "arrow": "M55.5 117.6 Q59.3 114.8 81.6 131.2",
+    "head": "M76.2 118 L81.6 131.2 L67.3 130"
+   },
+   {
+    "label": "Type here. Members see only your @name",
+    "ring": {
+     "x": 105,
+     "y": 541,
+     "w": 983.5,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 37.4,
+     "y": 567
+    },
+    "arrow": "M60.3 554.7 Q71.2 548.8 102.4 565.6",
+    "head": "M95.2 553.2 L102.4 565.6 L88.1 566.4"
+   }
+  ]
+ },
+ "community-forum": {
+  "title": "Post in your state's forum",
+  "w": 1204,
+  "h": 484,
+  "alt": "The Oklahoma forum with three posts and a New thread button.",
+  "marks": [
+   {
+    "label": "Start your own post. You can add pictures",
+    "ring": {
+     "x": 1051.4,
+     "y": 48,
+     "w": 132.6,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 1117.7,
+     "y": 135
+    },
+    "arrow": "M1100 116 Q1099.5 115.5 1115.7 98.2",
+    "head": "M1101.9 102 L1115.7 98.2 L1112.8 112.2"
+   },
+   {
+    "label": "Open a post to read and reply",
+    "ring": {
+     "x": 101,
+     "y": 246,
+     "w": 695.3,
+     "h": 32,
+     "r": 14
+    },
+    "badge": {
+     "x": 33.4,
+     "y": 262
+    },
+    "arrow": "M56.3 249.7 Q67.2 243.8 98.4 260.6",
+    "head": "M91.2 248.2 L98.4 260.6 L84.1 261.4"
+   }
+  ]
+ },
+ "community-groups": {
+  "title": "Start or join a group",
+  "w": 955,
+  "h": 355,
+  "alt": "The groups page with a box to start a group and a list of public groups.",
+  "marks": [
+   {
+    "label": "Name your group and press Start",
+    "ring": {
+     "x": 94,
+     "y": 64,
+     "w": 693.3,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.5,
+     "y": 92
+    },
+    "arrow": "M51.4 80.2 Q61.8 74.6 91.4 90.6",
+    "head": "M84.5 78.8 L91.4 90.6 L77.7 91.3"
+   },
+   {
+    "label": "Or open one that's already going",
+    "ring": {
+     "x": 77,
+     "y": 257,
+     "w": 424,
+     "h": 79.8,
+     "r": 14
+    },
+    "badge": {
+     "x": 29.9,
+     "y": 296.9
+    },
+    "arrow": "M49.8 282.2 Q53.4 279.5 74.6 295.1",
+    "head": "M69.5 282.5 L74.6 295.1 L61 294"
+   }
+  ]
+ },
+ "phone-nav": {
+  "title": "Getting around on your phone",
+  "w": 390,
+  "h": 697,
+  "alt": "The dashboard on a phone, with the top bar and the buttons along the bottom.",
+  "marks": [
+   {
+    "label": "Everything else is in this menu, settings and alerts too",
+    "ring": {
+     "x": 328,
+     "y": 6,
+     "w": 52,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 309.8,
+     "y": 70.9
+    },
+    "arrow": "M313.9 56.5 Q315.2 52.2 331.5 49.6",
+    "head": "M323.9 46.4 L331.5 49.6 L325.3 55"
+   },
+   {
+    "label": "Put iKratom on your home screen",
+    "ring": {
+     "x": 177.1,
+     "y": 8,
+     "w": 48,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 201.1,
+     "y": 86
+    },
+    "arrow": "M192.5 73.7 Q190.6 71 199.4 58.5",
+    "head": "M191.8 61.7 L199.4 58.5 L198.9 66.7"
+   },
+   {
+    "label": "The five places you'll use most",
+    "ring": {
+     "x": 3,
+     "y": 634,
+     "w": 384,
+     "h": 60,
+     "r": 14
+    },
+    "badge": {
+     "x": 195,
+     "y": 610
+    },
+    "arrow": "M204.9 621.3 Q205.5 622 197 631.7",
+    "head": "M204.9 629.3 L197 631.7 L198.4 623.6"
+   }
+  ]
+ },
+ "shop-kit": {
+  "title": "Print a counter card for your shop",
+  "w": 780,
+  "h": 403,
+  "alt": "The counter card page, with a shop name box, a state list and a print button.",
+  "marks": [
+   {
+    "label": "Type your shop's name",
+    "ring": {
+     "x": 41,
+     "y": 176,
+     "w": 344.9,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 213.5,
+     "y": 145.6
+    },
+    "arrow": "M227.3 160.4 Q227.7 160.8 215.5 173.8",
+    "head": "M226.3 170.8 L215.5 173.8 L217.7 162.9"
+   },
+   {
+    "label": "Pick your state",
+    "ring": {
+     "x": 385.9,
+     "y": 176,
+     "w": 124,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 447.9,
+     "y": 145.6
+    },
+    "arrow": "M461.8 160.4 Q462.1 160.8 449.9 173.8",
+    "head": "M460.7 170.8 L449.9 173.8 L452.2 162.9"
+   },
+   {
+    "label": "Update the card",
+    "ring": {
+     "x": 509.9,
+     "y": 176,
+     "w": 113.3,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 566.6,
+     "y": 145.6
+    },
+    "arrow": "M580.4 160.4 Q580.8 160.8 568.6 173.8",
+    "head": "M579.4 170.8 L568.6 173.8 L570.8 162.9"
+   },
+   {
+    "label": "Print it and set it by the register",
+    "ring": {
+     "x": 623.3,
+     "y": 178,
+     "w": 115.8,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 598.2,
+     "y": 252.7
+    },
+    "arrow": "M605.2 233.6 Q608.6 224.6 634.9 218.5",
+    "head": "M624.3 215 L634.9 218.5 L626.9 226.4"
+   }
+  ]
+ },
+ "role-tick": {
+  "title": "Tell us what you do",
+  "w": 962,
+  "h": 216,
+  "alt": "Two boxes in Settings, one for shop owners and one for medical professionals.",
+  "marks": [
+   {
+    "label": "Tick this if you own or run a shop",
+    "ring": {
+     "x": 94,
+     "y": 90,
+     "w": 28,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 39,
+     "y": 104
+    },
+    "arrow": "M60.1 90.6 Q66.5 86.5 91.5 102.4",
+    "head": "M85.4 90 L91.5 102.4 L77.7 102.2"
+   },
+   {
+    "label": "Tick this if you work in health care, then press Save changes",
+    "ring": {
+     "x": 94,
+     "y": 122,
+     "w": 28,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 56.3,
+     "y": 181.5
+    },
+    "arrow": "M63.2 157.5 Q65.3 150.3 94.5 145.7",
+    "head": "M81.8 140.4 L94.5 145.7 L84.1 154.6"
+   }
+  ]
+ },
+ "leader-workshop": {
+  "title": "Your leader workshop",
+  "w": 1204,
+  "h": 566,
+  "alt": "The leader workshop page with cards for field signup, campaigns, the forum queue and groups.",
+  "marks": [
+   {
+    "label": "Sign someone up in person in 30 seconds",
+    "ring": {
+     "x": 84,
+     "y": 24,
+     "w": 1100,
+     "h": 130,
+     "r": 14
+    },
+    "badge": {
+     "x": 34.6,
+     "y": 89
+    },
+    "arrow": "M55.5 73.6 Q59.3 70.8 81.6 87.2",
+    "head": "M76.2 74 L81.6 87.2 L67.3 86"
+   },
+   {
+    "label": "Write a letter for your state or town",
+    "ring": {
+     "x": 84,
+     "y": 158,
+     "w": 364,
+     "h": 122,
+     "r": 14
+    },
+    "badge": {
+     "x": 34.6,
+     "y": 219
+    },
+    "arrow": "M55.5 203.6 Q59.3 200.8 81.6 217.2",
+    "head": "M76.2 204 L81.6 217.2 L67.3 216"
+   },
+   {
+    "label": "Approve posts that are waiting",
+    "ring": {
+     "x": 84,
+     "y": 284,
+     "w": 364,
+     "h": 122,
+     "r": 14
+    },
+    "badge": {
+     "x": 34.6,
+     "y": 345
+    },
+    "arrow": "M55.5 329.6 Q59.3 326.8 81.6 343.2",
+    "head": "M76.2 330 L81.6 343.2 L67.3 342"
+   },
+   {
+    "label": "Events, call-in days and more",
+    "ring": {
+     "x": 452,
+     "y": 410,
+     "w": 364,
+     "h": 122,
+     "r": 14
+    },
+    "badge": {
+     "x": 852.4,
+     "y": 471
+    },
+    "arrow": "M834 489.4 Q834.2 489.2 818.1 473.1",
+    "head": "M821.5 487 L818.1 473.1 L832 476.5"
+   }
+  ]
+ },
+ "leader-campaign": {
+  "title": "Write a campaign",
+  "w": 784,
+  "h": 668,
+  "alt": "The first step of the new campaign form.",
+  "marks": [
+   {
+    "label": "Say what the reader should do",
+    "ring": {
+     "x": 59,
+     "y": 275,
+     "w": 666,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 696.8,
+     "y": 235
+    },
+    "arrow": "M687.4 253.1 Q678.7 270 644.6 282.5",
+    "head": "M655.6 284.7 L644.6 282.5 L651.5 273.7"
+   },
+   {
+    "label": "Why it matters here, in two or three sentences",
+    "ring": {
+     "x": 59,
+     "y": 423,
+     "w": 666,
+     "h": 150,
+     "r": 14
+    },
+    "badge": {
+     "x": 696.8,
+     "y": 400
+    },
+    "arrow": "M687.4 418.1 Q678.7 435 644.6 447.5",
+    "head": "M655.6 449.7 L644.6 447.5 L651.5 438.7"
+   },
+   {
+    "label": "Next: who gets it, then the letter",
+    "ring": {
+     "x": 616,
+     "y": 592,
+     "w": 109,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 563,
+     "y": 618
+    },
+    "arrow": "M580.9 608.3 Q589.5 603.7 613.4 616.6",
+    "head": "M607.7 606.9 L613.4 616.6 L602.2 617.2"
+   }
+  ]
+ }
+}

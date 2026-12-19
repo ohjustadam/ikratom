@@ -120,6 +120,9 @@ function Hero({ intro, campaigns, bills, actions, stories }: { intro: string; ca
         Hours of advocacy work, compressed into <span className="text-emerald-400">two minutes a day</span>.
       </h1>
       <p className="mx-auto mt-4 max-w-2xl text-lg text-zinc-400">{intro}</p>
+      <Link href="/tutorials" className="mt-5 inline-flex min-h-11 items-center rounded-md bg-emerald-500 px-5 font-semibold text-zinc-950 hover:bg-emerald-400">
+        Show me with pictures →
+      </Link>
       <div className="mt-6 flex flex-wrap justify-center gap-3 text-xs text-zinc-500">
         <span className="rounded-full bg-zinc-900 px-3 py-1">{campaigns.toLocaleString()} active campaigns</span>
         <span className="rounded-full bg-zinc-900 px-3 py-1">{bills.toLocaleString()} bills tracked</span>

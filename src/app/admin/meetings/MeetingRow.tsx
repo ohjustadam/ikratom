@@ -98,7 +98,7 @@ export function MeetingRow({ m }: { m: {
             approve
           </button>
           <button type="button" disabled={pending} onClick={() => flip("rejected")}
-            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${status === "rejected" ? "bg-red-900 text-white" : "bg-zinc-900 text-zinc-400 hover:text-red-400"}`}>
+            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${status === "rejected" ? "bg-red-700 text-white" : "bg-zinc-900 text-zinc-400 hover:text-red-400"}`}>
             reject
           </button>
           <button type="button" disabled={pending} onClick={() => flip("archived")}

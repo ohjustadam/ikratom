@@ -42,15 +42,16 @@ export function HeaderAuth() {
   }
 
   return (
-    <div className="flex items-center gap-3 text-sm">
-      <MessagesIcon count={me.unreadDms} />
-      <HeaderBell count={me.unreadNotifications} />
+    <div className="flex items-center gap-2 text-sm xl:gap-3">
+      <span data-tour="messages"><MessagesIcon count={me.unreadDms} /></span>
+      <span data-tour="alerts"><HeaderBell count={me.unreadNotifications} /></span>
       <a href="/dashboard" className="hidden text-zinc-300 hover:text-emerald-400 lg:inline">
         Dashboard
       </a>
       {me.isLeader && (
         <a
           href={me.isAdmin ? "/admin" : "/leader"}
+          data-tour="role-tools"
           className="rounded-md border border-emerald-700/50 px-2 py-1 text-emerald-300 hover:border-emerald-500"
         >
           {me.isAdmin ? "Admin" : "Leader"}

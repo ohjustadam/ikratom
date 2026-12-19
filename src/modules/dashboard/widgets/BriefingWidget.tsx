@@ -177,9 +177,9 @@ function Row({
         className="flex items-start gap-3 px-4 py-2.5 text-sm hover:bg-zinc-950/60"
       >
         <span className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${dot} animate-pulse`} />
-        <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 min-w-0 flex-1 sm:line-clamp-1">
           <span className={`font-semibold ${labelColor}`}>{label}</span>
-          {detail && <span className="ml-2 truncate text-zinc-500">{detail}</span>}
+          {detail && <span className="ml-2 text-zinc-500">{detail}</span>}
         </span>
         <span className="shrink-0 text-zinc-600">→</span>
       </a>

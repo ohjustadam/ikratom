@@ -10,7 +10,7 @@ import {
   shouldShowRefresher,
 } from "@/lib/setup-refresher";
 
-/** TutorialReplay fires this to open the pop-up on demand. */
+/** TutorialsCard fires this to open the pop-up on demand. */
 export const OPEN_SETUP_REFRESHER = "ik:open-setup-refresher";
 
 /**
@@ -37,7 +37,8 @@ export function SetupRefresher() {
   }, [loading, me?.userId]);
 
   useEffect(() => {
-    if (loading || !me?.userId || !me.stateAnswered) return;
+    // The guided tour covers the same ground, so it goes first.
+    if (loading || !me?.userId || !me.stateAnswered || me.tourDue) return;
     try {
       const due = localStorage.getItem(K.due) === "1";
       const show = shouldShowRefresher({
@@ -55,7 +56,7 @@ export function SetupRefresher() {
       const t = setTimeout(() => { setWelcomeBack(due); setOpen(true); }, 0);
       return () => clearTimeout(t);
     } catch { /* storage blocked: no pop-up */ }
-  }, [loading, me?.userId, me?.stateAnswered, me?.emailConnected, path]);
+  }, [loading, me?.userId, me?.stateAnswered, me?.tourDue, me?.emailConnected, path]);
 
   useEffect(() => {
     const onOpen = () => { setWelcomeBack(false); setOpen(true); };

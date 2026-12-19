@@ -52,7 +52,7 @@ export default function InstallIosPage() {
         </Step>
         <Step n="5" title="Enable notifications" optional>
           <p className="text-sm text-zinc-300">
-            Once inside the app, go to <span className="font-mono text-emerald-400">/account/security</span>{" "}
+            Once inside the app, go to <span className="font-mono text-emerald-400">Settings → Notifications</span>{" "}
             and tap &ldquo;Enable push notifications&rdquo;. Required to get alerts
             about hostile bills, hearing schedules, and emergency mode.
           </p>

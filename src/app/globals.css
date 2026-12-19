@@ -30,7 +30,7 @@ html[data-theme="light"] {
   --color-zinc-300: #3f3f46;
   --color-zinc-400: #52525b;
   --color-zinc-500: #71717a;
-  --color-zinc-600: #a1a1aa;
+  --color-zinc-600: #767680;
   --color-zinc-700: #d4d4d8;
   --color-zinc-800: #e4e4e7;
   --color-zinc-900: #f4f4f5;
@@ -489,6 +489,48 @@ html[data-accent="rose"] {
 }
 
 /*
+ * Light mode for the colored text and tints. The app pairs pale text (-100 to
+ * -400) with dark tints (-900, -950), which is unreadable on white, so those
+ * two ends swap here, the same trick as the zinc ramp at the top of this file.
+ * The middle (-500 to -800) stays: it is buttons and borders. A custom accent
+ * does the same in JS (rampVars in theme-runtime.ts and layout.tsx's script).
+ */
+html[data-theme="light"] {
+  --color-red-100: #7f1d1d; --color-red-200: #991b1b; --color-red-300: #b91c1c; --color-red-400: #dc2626; --color-red-900: #fecaca; --color-red-950: #fee2e2;
+  --color-orange-100: #7c2d12; --color-orange-200: #9a3412; --color-orange-300: #c2410c; --color-orange-400: #c2410c; --color-orange-900: #fed7aa; --color-orange-950: #ffedd5;
+  --color-amber-100: #78350f; --color-amber-200: #78350f; --color-amber-300: #92400e; --color-amber-400: #b45309; --color-amber-900: #fde68a; --color-amber-950: #fef3c7;
+  --color-teal-100: #134e4a; --color-teal-200: #115e59; --color-teal-300: #0f766e; --color-teal-400: #0f766e; --color-teal-900: #99f6e4; --color-teal-950: #ccfbf1;
+  --color-sky-100: #0c4a6e; --color-sky-200: #075985; --color-sky-300: #0369a1; --color-sky-400: #0369a1; --color-sky-900: #bae6fd; --color-sky-950: #e0f2fe;
+  --color-blue-100: #1e3a8a; --color-blue-200: #1e40af; --color-blue-300: #1d4ed8; --color-blue-400: #2563eb; --color-blue-900: #bfdbfe; --color-blue-950: #dbeafe;
+  --color-indigo-100: #312e81; --color-indigo-200: #3730a3; --color-indigo-300: #4338ca; --color-indigo-400: #4f46e5; --color-indigo-900: #c7d2fe; --color-indigo-950: #e0e7ff;
+  --color-violet-100: #4c1d95; --color-violet-200: #5b21b6; --color-violet-300: #6d28d9; --color-violet-400: #7c3aed; --color-violet-900: #ddd6fe; --color-violet-950: #ede9fe;
+  --color-purple-100: #581c87; --color-purple-200: #6b21a8; --color-purple-300: #7e22ce; --color-purple-400: #9333ea; --color-purple-900: #e9d5ff; --color-purple-950: #f3e8ff;
+  --color-rose-100: #881337; --color-rose-200: #9f1239; --color-rose-300: #be123d; --color-rose-400: #e11d48; --color-rose-900: #fecdd3; --color-rose-950: #ffe4e6;
+}
+html[data-theme="light"] {
+  --color-emerald-100: #064e3b; --color-emerald-200: #064e3b; --color-emerald-300: #065f46; --color-emerald-400: #047857; --color-emerald-900: #a7f3d0; --color-emerald-950: #d1fae5;
+}
+html[data-theme="light"][data-accent="blue"] {
+  --color-emerald-100: #1e3a8a; --color-emerald-200: #1e40af; --color-emerald-300: #1d4ed8; --color-emerald-400: #2563eb; --color-emerald-900: #bfdbfe; --color-emerald-950: #dbeafe;
+}
+html[data-theme="light"][data-accent="violet"] {
+  --color-emerald-100: #4c1d95; --color-emerald-200: #5b21b6; --color-emerald-300: #6d28d9; --color-emerald-400: #7c3aed; --color-emerald-900: #ddd6fe; --color-emerald-950: #ede9fe;
+}
+html[data-theme="light"][data-accent="amber"] {
+  --color-emerald-100: #78350f; --color-emerald-200: #78350f; --color-emerald-300: #92400e; --color-emerald-400: #b45309; --color-emerald-900: #fde68a; --color-emerald-950: #fef3c7;
+}
+html[data-theme="light"][data-accent="rose"] {
+  --color-emerald-100: #881337; --color-emerald-200: #9f1239; --color-emerald-300: #be123d; --color-emerald-400: #e11d48; --color-emerald-900: #fecdd3; --color-emerald-950: #ffe4e6;
+}
+
+/* The faintest text (dates, counts) is a border color in light mode. */
+html[data-theme="light"] .text-zinc-700 { color: var(--color-zinc-600); }
+
+/* Dark words on bright buttons stay dark in light mode (zinc-950 is white there). */
+html[data-theme="light"] .text-zinc-950:is(.bg-emerald-500, .bg-amber-500, .bg-emerald-400, .bg-amber-400) { color: #09090b; }
+html[data-theme="light"] .text-zinc-950:is(.bg-emerald-500, .bg-amber-500):is(.hover\:bg-emerald-400, .hover\:bg-amber-400):hover { color: #fafafa; }
+
+/*
  * Custom brand color (Theme Studio): applied as INLINE CSS variables on <html>
  * — the full --color-emerald-* ramp + --accent — computed in JS by the no-flash
  * script in layout.tsx and by AppearanceControls. We deliberately do NOT put a
@@ -515,3 +557,57 @@ html[data-mode="war-room"] body::before {
   z-index: 60;
   pointer-events: none;
 }
+
+/*
+ * Guided tours (driver.js) in the site's own colors. The library loads its own
+ * white stylesheet later, hence the doubled class. It follows light/dark and the
+ * member's brand color, because it uses the same variables as everything else.
+ */
+.driver-popover.driver-popover {
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  padding: 1.1rem;
+  border: 1px solid var(--color-emerald-700);
+  border-radius: 0.9rem;
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-100);
+  font-family: inherit;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.55);
+}
+.driver-popover .driver-popover-title { font-family: inherit; font-size: 1.1rem; line-height: 1.35; padding-right: 1.5rem; }
+.driver-popover .driver-popover-description { font-family: inherit; font-size: 0.95rem; line-height: 1.55; color: var(--color-zinc-300); }
+.driver-popover .driver-popover-description a { color: var(--color-emerald-400); text-decoration: underline; }
+.driver-popover .driver-popover-progress-text { font-size: 0.8rem; color: var(--color-zinc-400); }
+.driver-popover .driver-popover-close-btn { width: 2.5rem; height: 2.5rem; color: var(--color-zinc-400); }
+.driver-popover .driver-popover-footer button {
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-zinc-200);
+  font-family: inherit;
+  font-size: 0.875rem;
+  text-shadow: none;
+}
+.driver-popover .driver-popover-footer button:hover,
+.driver-popover .driver-popover-footer button:focus { background: var(--color-zinc-800); }
+.driver-popover .driver-popover-footer .driver-popover-next-btn,
+.driver-popover .driver-popover-footer .driver-popover-next-btn:hover,
+.driver-popover .driver-popover-footer .driver-popover-next-btn:focus { border-color: transparent; background: var(--accent); color: #09090b; font-weight: 600; }
+.driver-popover .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--accent); }
+.driver-popover .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--accent); }
+.driver-popover .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--accent); }
+.driver-popover .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--accent); }
+/* The Feedback tab and color button float over whatever a tour points at. */
+.driver-active .fixed.right-0.z-40 { visibility: hidden; }
+.ik-tour-colors { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+.ik-tour-colors button {
+  min-width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--color-zinc-700);
+  border-radius: 999px;
+  padding: 0 0.8rem;
+  color: var(--color-zinc-200);
+  font-size: 0.85rem;
+}
+.ik-tour-colors button[aria-pressed="true"] { border-color: var(--color-zinc-100); }

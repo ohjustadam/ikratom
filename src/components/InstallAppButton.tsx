@@ -120,7 +120,7 @@ export function InstallAppButton({
           title="Install iKratom"
           className={`${compactClass} gap-1.5 px-2.5 py-1 text-xs font-semibold`}
         >
-          📲 <span className="hidden lg:inline">Install app</span>
+          📲 <span className="hidden whitespace-nowrap 2xl:inline">Install app</span>
           <span className="lg:hidden">Install</span>
         </button>
       )}

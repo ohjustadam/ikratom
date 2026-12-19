@@ -26,6 +26,7 @@ export function HeaderAvatar({
   return (
     <Link
       href="/account"
+      data-tour="account"
       className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-zinc-900"
       title={username ? `@${username}` : (fullName ?? "Your account")}
     >
@@ -42,9 +43,10 @@ export function HeaderAvatar({
           initial
         )}
       </span>
-      {/* Username only on >sm screens to keep mobile lean */}
+      {/* Not in the desktop toolbar: a long @name pushed Sign out off the
+          screen. The avatar's hover text still says it. */}
       {username && (
-        <span className="hidden text-xs font-medium text-zinc-300 sm:inline">
+        <span className="hidden text-xs font-medium text-zinc-300 sm:inline lg:hidden">
           @{username}
         </span>
       )}

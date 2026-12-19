@@ -96,6 +96,8 @@ export type CachedAuthProfile = {
   // When the member answered "which state?" (0259). Undefined until that
   // migration is applied; NULL with state NULL means never asked.
   state_answered_at?: string | null;
+  // Which first-time tips and tours this member has seen (0075).
+  tour_seen?: Record<string, string> | null;
 };
 
 /**
@@ -117,7 +119,7 @@ export const getCachedAuthProfile = cache(
     if (!userId) return { userId: null, profile: null };
     const supabase = await createClient();
     const CORE =
-      "id, is_admin, is_owner, is_advocate_leader, leader_tour_pending, leader_acknowledged_at, username, full_name, avatar_url, state";
+      "id, is_admin, is_owner, is_advocate_leader, leader_tour_pending, leader_acknowledged_at, username, full_name, avatar_url, state, tour_seen";
     // Try the extended select (incl. UI prefs). If migration 0172 hasn't
     // been applied yet, selecting the ui_* columns errors and returns null —
     // fall back to the CORE columns so the always-rendered chrome (admin /

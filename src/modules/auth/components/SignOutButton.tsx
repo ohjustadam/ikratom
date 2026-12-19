@@ -11,7 +11,7 @@ export function SignOutButton() {
     <form action={signOut}>
       <button
         type="submit"
-        className="text-sm text-zinc-400 hover:text-emerald-400"
+        className="whitespace-nowrap text-sm text-zinc-400 hover:text-emerald-400"
       >
         Sign out
       </button>

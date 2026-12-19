@@ -43,6 +43,7 @@ const ANON: ChromeMe = {
   unreadDms: 0,
   unreadLounge: 0,
   inviteCode: null,
+  tourDue: false,
   ui: { theme: null, accent: null, accentHex: null, mode: null },
 };
 

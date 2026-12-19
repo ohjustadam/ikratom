@@ -54,7 +54,7 @@ ikratom/
 │   └── RUNBOOK_*.md           # Owner ops and review-queue runbooks
 ├── public/
 │   ├── sw.js                  # Service worker (offline + push)
-│   ├── how-it-works/          # Annotated screenshots
+│   ├── how-it-works/          # Getting-started guide
 │   └── ...                    # icons, manifests
 ├── src/
 │   ├── proxy.disabled.ts      # Disabled 2026-07-26 (Netlify adapter can't bundle Next 16 middleware)

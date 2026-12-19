@@ -1,3 +1,4 @@
+import Link from "@/components/Link";
 import { Block, Faq } from "./guide-ui";
 
 /** The questions new members actually ask, answered in place. */
@@ -41,7 +42,7 @@ export function Troubleshooting() {
         ]}
       />
       <p className="text-sm">
-        Still stuck? <a href="/support" className="text-emerald-400 hover:underline">Contact support</a>, or replay the tour from your dashboard.
+        Still stuck? <a href="/support" className="text-emerald-400 hover:underline">Contact support</a>, open the <Link href="/tutorials" className="text-emerald-400 hover:underline">picture guides</Link>, or take the tour again from your dashboard.
       </p>
     </Block>
   );

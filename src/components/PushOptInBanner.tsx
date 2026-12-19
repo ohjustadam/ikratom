@@ -210,7 +210,7 @@ export function PushOptInBanner({
           </p>
           <p className="mt-1 text-[11px] text-zinc-500">
             🔒 Delivered via your browser&apos;s built-in push. We never see
-            what you do after. Disable anytime in /account/security.
+            what you do after. Turn it off any time in Settings → Notifications.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button

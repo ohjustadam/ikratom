@@ -106,6 +106,7 @@ export function ThemeQuickControls({ placement }: { placement: "toolbar" | "floa
         ref={triggerRef}
         type="button"
         onClick={toggleOpen}
+        data-tour={placement === "toolbar" ? "appearance" : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="Appearance — theme and colors"

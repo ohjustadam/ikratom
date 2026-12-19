@@ -409,7 +409,7 @@ export function OnboardingWizard({
             🔒 <strong className="text-zinc-200">No tracking, no data sales.</strong>{" "}
             Push notifications are delivered through your browser&apos;s built-in
             mechanism. We only see WHEN we sent you a push, not what you do
-            after. You can disable anytime in /account/security.
+            after. Turn it off any time in Settings → Notifications.
           </p>
 
           {/* The actual subscribe button — handles browser permission prompt */}
@@ -457,10 +457,10 @@ export function OnboardingWizard({
           </p>
           <p className="mx-auto mt-3 max-w-md text-sm text-zinc-400">
             New here? The{" "}
-            <a href="/how-it-works" target="_blank" rel="noreferrer" className="font-semibold text-emerald-400 hover:underline">
-              getting-started guide
+            <a href="/tutorials" target="_blank" rel="noreferrer" className="font-semibold text-emerald-400 hover:underline">
+              picture guides
             </a>{" "}
-            walks through connecting your email, your first letter and starting a group.
+            walk through connecting your email, your first letter and your settings.
           </p>
           <button
             onClick={finish}

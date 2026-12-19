@@ -74,7 +74,9 @@ export const EMERALD_DELTAS: Record<number, number> = {
 
 // In light mode these tiers are used as TEXT — cap their lightness so a bright
 // custom accent still reads on a white page (mirrors the static light remap).
-const LIGHT_TEXT_TIER_MAX: Record<number, number> = { 400: 40, 300: 34, 200: 30 };
+const LIGHT_TEXT_TIER_MAX: Record<number, number> = { 400: 34, 300: 28, 200: 24, 100: 20 };
+// ...and these are the tints behind it, which go pale (see globals.css).
+const LIGHT_TINT: Record<number, number> = { 900: 84, 950: 92 };
 
 /** Compute the {tier: "hsl(...)"} map for a base HSL, theme-aware. */
 export function rampVars(h: number, s: number, l: number, isLight: boolean): Record<number, string> {
@@ -84,6 +86,7 @@ export function rampVars(h: number, s: number, l: number, isLight: boolean): Rec
     let ll = Math.max(0, Math.min(100, l + EMERALD_DELTAS[tier]));
     const cap = LIGHT_TEXT_TIER_MAX[tier];
     if (isLight && cap != null) ll = Math.min(ll, cap);
+    if (isLight && LIGHT_TINT[tier] != null) ll = LIGHT_TINT[tier];
     out[tier] = `hsl(${h} ${s}% ${ll}%)`;
   }
   return out;
