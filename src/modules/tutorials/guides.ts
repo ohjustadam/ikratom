@@ -61,7 +61,7 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    slug: "connect-email", icon: "🔌", title: "Set up your email", minutes: 5, group: "start", next: "send-letters", part: 2, cover: "email-connect",
+    slug: "connect-email", icon: "✉️", title: "Set up your email", minutes: 5, group: "start", next: "send-letters", part: 2, cover: "email-connect",
     summary: "Do this once, and every letter after it takes one tap. Google's warning screens, explained.",
     steps: [
       { title: "Open Settings, then Integrations", body: "Letters go out from your own address and land in your own Sent folder. We can send for you. We can't read your inbox.", shot: "email-integrations", link: { href: "/account#integrations", label: "Connect your email" } },
@@ -86,7 +86,7 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    slug: "send-letters", icon: "✉️", title: "Campaign time: send a letter", minutes: 4, group: "start", next: "personalize", part: 3,
+    slug: "send-letters", icon: "🎯", title: "Campaign time: send a letter", minutes: 4, group: "start", next: "personalize", part: 3,
     summary: "Pick a letter, make it yours, and send it to all your officials with one tap. Or call them.",
     steps: [
       { title: "Find a letter", body: "Each card on the Campaigns page is a letter that's ready to go. The buttons above them narrow the list, and it stays that way when you come back from a letter.", shot: "send-list", link: { href: "/campaigns", label: "See the letters" } },

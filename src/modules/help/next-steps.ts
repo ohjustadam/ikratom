@@ -31,8 +31,8 @@ export type SetupStep = {
 
 export const SETUP_STEPS: SetupStep[] = [
   { id: "address", icon: "📍", title: "Add your address", why: "It finds everyone who represents you. Only you can see it.", href: "/account#identity", label: "Add it", done: (f) => f.hasAddress },
-  { id: "email", icon: "🔌", title: "Send letters from your own email", why: "Connect it once, and one tap reaches every office.", href: "/account#integrations", label: "Connect", done: (f) => f.emailConnected },
-  { id: "letter", icon: "✉️", title: "Send your first letter", why: "There's one ready to go. It takes about two minutes.", href: "/campaigns", label: "Pick one", done: (f) => f.hasSentLetter },
+  { id: "email", icon: "✉️", title: "Send letters from your own email", why: "Connect it once, and one tap reaches every office.", href: "/account#integrations", label: "Connect", done: (f) => f.emailConnected },
+  { id: "letter", icon: "🎯", title: "Send your first letter", why: "There's one ready to go. It takes about two minutes.", href: "/campaigns", label: "Pick one", done: (f) => f.hasSentLetter },
   { id: "phone-alerts", icon: "🔔", title: "Turn on phone alerts", why: "Hear about a vote while there's still time to act.", href: "/account#notifications", label: "Turn on", does: "phone-alerts", done: (f) => f.hasPhoneAlerts },
   { id: "story", icon: "✨", title: "Write your story once", why: "Personalize then puts it in every letter for you.", href: "/account/character", label: "Write it", done: (f) => f.hasStory },
   { id: "reminder", icon: "⏰", title: "Set a reminder", why: "Pick a day to come back and send one letter.", href: "/reminders", label: "Set one", does: "reminder", done: (f) => f.hasReminder },

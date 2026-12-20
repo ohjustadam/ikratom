@@ -7,24 +7,27 @@ import { SHOTS, type Mark, type ShotId } from "./guides";
 const GOLD = "#fbbf24";
 /** Seconds between one mark starting and the next. */
 const BEAT = 0.7;
+/** Seconds after the picture reaches mid-screen before the first mark starts. */
+const START = 0.9;
 
 /**
- * A screenshot whose circles and arrows draw themselves, in order, when it
- * scrolls into view. Tapping a numbered line zooms the picture to that spot,
+ * A screenshot whose circles and arrows draw themselves, in order, once its
+ * top reaches the middle of the screen (PJ, 12-19: they used to finish before
+ * the picture was centered). Tapping a numbered line zooms the picture to that spot,
  * which is what makes a desktop screenshot readable on a phone. With reduced
  * motion the marks are simply there.
  */
 export function AnnotatedShot({ id, eager = false }: { id: ShotId; eager?: boolean }) {
   const shot = SHOTS[id];
   const box = useRef<HTMLDivElement>(null);
-  const seen = useInView(box, { once: true, amount: 0.35 });
+  const seen = useInView(box, { once: true, margin: "0px 0px -45% 0px" });
   const still = useReducedMotion() ?? false;
   const [run, setRun] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null);
 
   const at = zoom === null ? null : zoomTo(shot.marks[zoom], shot.w, shot.h);
   const narrow = shot.w < shot.h * 0.75;
-  const button = "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-emerald-400 hover:text-emerald-300 hover:underline";
+  const button = "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-emerald-700 bg-emerald-950/40 px-4 text-sm font-semibold text-emerald-300 hover:border-emerald-400 hover:text-emerald-200";
 
   return (
     <figure className="mt-4">
@@ -39,7 +42,7 @@ export function AnnotatedShot({ id, eager = false }: { id: ShotId; eager?: boole
           <img src={`/tutorials/${id}.webp`} width={shot.w} height={shot.h} alt={shot.alt} loading={eager ? "eager" : "lazy"} decoding="async" className="block h-auto w-full" />
           <svg key={run} viewBox={`0 0 ${shot.w} ${shot.h}`} aria-hidden className="absolute inset-0 h-full w-full">
             {shot.marks.map((m, i) => (
-              <MarkDrawing key={m.label} mark={m} n={i + 1} w={shot.w} show={seen} still={still} delay={0.2 + i * BEAT} faded={zoom !== null && zoom !== i} />
+              <MarkDrawing key={m.label} mark={m} n={i + 1} w={shot.w} show={seen} still={still} delay={START + i * BEAT} faded={zoom !== null && zoom !== i} />
             ))}
           </svg>
         </motion.div>
@@ -60,10 +63,10 @@ export function AnnotatedShot({ id, eager = false }: { id: ShotId; eager?: boole
             </li>
           ))}
         </ol>
-        <div className="mt-1 flex flex-wrap gap-x-5 px-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2 px-2">
           {zoom !== null
             ? <button type="button" onClick={() => setZoom(null)} className={button}>Show the whole picture</button>
-            : <span className="inline-flex min-h-11 items-center text-sm text-zinc-500">Tap a number to zoom in</span>}
+            : <span className="inline-flex min-h-11 items-center pr-2 text-sm font-semibold text-zinc-300">👆 Tap a number to zoom in</span>}
           <button type="button" onClick={() => { setZoom(null); setRun(run + 1); }} className={`${button} motion-reduce:hidden`}>↻ Play again</button>
           <a href={`/tutorials/save/${id}.jpg`} download={`ikratom-${id}.jpg`} className={button}>↓ Save picture</a>
         </div>
