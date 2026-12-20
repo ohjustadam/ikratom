@@ -50,7 +50,7 @@ export function SmtpConnect({ options, connected }: { options: Option[]; connect
     >
       <p className="text-xs text-zinc-400">
         These providers don&apos;t offer a &ldquo;Sign in with&rdquo; button, so you make an <strong className="text-zinc-200">app password</strong>:
-        a separate password that only works for sending mail, which you can cancel any time in your provider&apos;s settings.
+        a separate password made just for iKratom, which you can cancel any time in your provider&apos;s settings. We only use it to send.
         It is <strong className="text-zinc-200">not</strong> your real password. We store it encrypted and never show it again.
       </p>
       <div className="flex flex-wrap gap-2">

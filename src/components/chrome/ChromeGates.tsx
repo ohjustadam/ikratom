@@ -52,7 +52,7 @@ export function BuildStampGate() {
     <Link
       href="/whats-new"
       title="This version of iKratom: see what's new"
-      className="fixed right-0 top-1/2 z-40 translate-y-[3.4rem] rounded-l bg-zinc-900/80 px-0.5 py-1 font-mono text-[9px] text-zinc-500 hover:text-emerald-300 [writing-mode:vertical-rl]"
+      className="fixed right-0 top-1/2 z-40 translate-y-[6.75rem] rounded-l bg-zinc-900/80 px-0.5 py-1 font-mono text-[9px] text-zinc-500 hover:text-emerald-300 [writing-mode:vertical-rl]"
     >
       v{sha}
     </Link>

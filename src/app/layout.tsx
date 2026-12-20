@@ -20,6 +20,7 @@ import { PushBackStop } from "@/components/PushBackStop";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import FeedbackWidget from "@/components/FeedbackWidget";
+import { HelpLauncher } from "@/modules/help/HelpLauncher";
 import ShareBanner from "@/components/ShareBanner";
 import { ChatPopup } from "@/modules/chat/ChatPopup";
 import { ThemeQuickControls } from "@/components/ThemeQuickControls";
@@ -189,7 +190,7 @@ export default function RootLayout({
           className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/85 backdrop-blur"
           style={{ paddingTop: "env(safe-area-inset-top)" }}
         >
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 min-[380px]:gap-3 min-[380px]:px-4 sm:px-6 lg:px-8">
             <Link
               href="/"
               className="flex items-center gap-2 text-lg font-bold leading-none"
@@ -238,9 +239,11 @@ export default function RootLayout({
                 pill + the hamburger. Pill gives one-tap access to
                 Sign in / Dashboard without opening the menu, since
                 that's the most-common destination. */}
-            <div className="flex items-center gap-2 lg:hidden">
+            {/* Tight below 380px: on a 360px phone this row was wider than the
+                screen, which made every page slide sideways. */}
+            <div className="flex items-center gap-1 min-[380px]:gap-2 lg:hidden">
               <ThemeQuickControls placement="toolbar" />
-              <InstallAppButton variant="mobile" />
+              <span className="contents max-[349px]:hidden"><InstallAppButton variant="mobile" /></span>
               <MobileAuthPill />
               <MobileNavGate />
             </div>
@@ -332,6 +335,8 @@ export default function RootLayout({
         <BuildStampGate />
         <InstallPrompt />
         <FeedbackWidget />
+        {/* Help tab: the assistant (src/modules/help). Its panel loads on first press. */}
+        <HelpLauncher />
         {/* Floating appearance control — a small icon on every screen, sitting
             just above the Feedback tab. Opens the same theme/color popover the
             toolbar button does. */}

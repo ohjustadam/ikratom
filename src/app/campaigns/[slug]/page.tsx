@@ -61,7 +61,14 @@ export default async function CampaignPage({
     .eq("slug", slug)
     .single();
 
-  if (!campaign) notFound();
+  if (!campaign) {
+    // Reminders sent before 2026-12-19 linked to the letter's id. Send them on.
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(slug)) {
+      const { data: byId } = await supabase.from("campaigns").select("slug").eq("id", slug).maybeSingle();
+      if (byId?.slug) redirect(`/campaigns/${byId.slug}`);
+    }
+    notFound();
+  }
   // A leaf-ban sentence its own briefing contradicts is never shown (bill-guards).
   const blurb = stripLeafBanClaims(campaign.blurb, [campaign.briefing]);
   const bodyMd = stripLeafBanClaims(campaign.body_md, [campaign.briefing]);
@@ -712,16 +719,14 @@ export default async function CampaignPage({
       <section className="mt-10 rounded-lg border border-zinc-800 bg-zinc-950/40 p-5 text-xs text-zinc-500">
         <p>
           <strong className="text-zinc-300">What happens when you click send?</strong>{" "}
-          We open your default email app with the message pre-filled, addressed to your
-          legislators. You stay in control — review, tweak, and hit send. The email
-          comes from <em>your</em> address, which is what legislators actually read.
+          If your email is connected, each official gets their own letter from{" "}
+          <em>your</em> address, and a copy lands in your Sent folder. If it isn&apos;t, the
+          letter opens in your own email app and you press send there.
         </p>
         <p className="mt-3">
-          <strong className="text-emerald-400">Faster: one-click via Gmail.</strong>{" "}
-          Connect your Gmail (button up in the action card) and iKratom sends a
-          personalized email to every legislator with a single click — each from your
-          address, each in your Sent folder. Narrowest possible scope (gmail.send only);
-          we never read your inbox or store contents. Outlook + Proton coming next.
+          <strong className="text-emerald-400">Want one tap to do it all?</strong>{" "}
+          <Link href="/tutorials/connect-email" className="text-emerald-400 hover:underline">Connect Gmail, Yahoo, AOL or iCloud once</Link>.
+          We can send for you. We can&apos;t read your inbox.
         </p>
       </section>
     </div>

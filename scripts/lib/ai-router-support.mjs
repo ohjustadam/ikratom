@@ -76,8 +76,16 @@ const SMALL_DEFAULT = { groq: "openai/gpt-oss-20b", mistral: "mistral-small-late
 // The "small" tier defaults to the same model and nothing runs on "small"
 // today. Keep it that way, or set GROQ_MODEL_MEMBER to a model of its own.
 const MEMBER_DEFAULT = { groq: "openai/gpt-oss-20b" };
+// "help": the site's help assistant (src/modules/help). Groq's free plan went
+// to 100 requests a DAY per model (x-ratelimit headers, 2026-12-19), so a busy
+// day of help questions on the members' model would leave Personalize with
+// nothing. This model is used for nothing else. Its cap is 2,000 tokens a
+// minute, so keep help prompts short. Env: GROQ_MODEL_HELP.
+const HELP_DEFAULT = { groq: "openai/gpt-oss-safeguard-20b" };
+/** Tiers with a Groq model, and so a cooldown, of their own. */
+const OWN_LANE = { member: MEMBER_DEFAULT, help: HELP_DEFAULT };
 export function tierModel(provider, tier, largeModel, env = /** @type {Record<string, string | undefined>} */ (process.env)) {
-  if (tier === "member") return env[`${provider.toUpperCase()}_MODEL_MEMBER`] || MEMBER_DEFAULT[provider] || largeModel;
+  if (tier in OWN_LANE) return env[`${provider.toUpperCase()}_MODEL_${tier.toUpperCase()}`] || OWN_LANE[tier][provider] || largeModel;
   if (tier !== "small") return largeModel;
   return env[`${provider.toUpperCase()}_MODEL_SMALL`] || SMALL_DEFAULT[provider] || largeModel;
 }
@@ -87,7 +95,7 @@ export function tierModel(provider, tier, largeModel, env = /** @type {Record<st
  * daily budget, so a throttle on the jobs' model must not park it (and the
  * reverse): "groq:member" is parked apart from "groq".
  */
-export const laneOf = (p, tier) => (tier === "member" && p in MEMBER_DEFAULT ? `${p}:member` : p);
+export const laneOf = (p, tier) => (tier in OWN_LANE && p in OWN_LANE[tier] ? `${p}:${tier}` : p);
 
 // ── 6. Extra provider slots ─────────────────────────────────────────────────
 

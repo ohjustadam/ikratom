@@ -158,7 +158,8 @@ export async function GET() {
         .then((r) => ((Array.isArray(r.data) ? r.data[0] : r.data) as { invite_code?: string } | null) ?? null)
         .catch(() => null),
       Promise.resolve(
-        sb.from("email_integrations").select("account_email").eq("user_id", userId).maybeSingle(),
+        // An expired connection keeps its row with a blank token: that is not connected.
+        sb.from("email_integrations").select("account_email").eq("user_id", userId).neq("refresh_token", "").maybeSingle(),
       ).then((r) => r.data).catch(() => null),
       // Before 0298 is applied the RPC is missing and this reads 0.
       Promise.resolve(sb.rpc("lounge_unread_count"))

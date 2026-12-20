@@ -6,6 +6,7 @@ import { useChrome } from "@/components/chrome/ChromeProvider";
 import { startLeaderTourReplay } from "@/modules/dashboard/LeaderTourController";
 import { OPEN_SETUP_REFRESHER } from "@/modules/onboarding/SetupRefresher";
 import { resetTourSeen } from "@/modules/tour/actions";
+import { openHelp } from "@/modules/help/open-help";
 import { clearDeviceTutorials } from "./reset-device";
 
 const chip = "inline-flex min-h-11 items-center gap-1.5 rounded-md border border-zinc-700 px-3 text-sm text-zinc-200 hover:border-emerald-500 hover:text-emerald-300";
@@ -44,6 +45,7 @@ export function TutorialsCard({ guidesLink = true }: { guidesLink?: boolean }) {
       <div className="mt-4 flex flex-wrap gap-2">
         <a href="/dashboard?replay=tour" className="inline-flex min-h-11 items-center rounded-md bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">▶ Take the tour</a>
         {guidesLink && <Link href="/tutorials" className={chip}>📖 Picture guides</Link>}
+        {guidesLink && <button type="button" onClick={() => openHelp()} className={chip}>💬 Ask for help</button>}
         <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP_REFRESHER))} className={chip}>✉️ Sending letters</button>
         <a href="/calls?tour=1" className={chip}>📞 Making calls</a>
         {me?.isLeader && <button type="button" onClick={startLeaderTourReplay} className={chip}>🎖 Leader walkthrough</button>}

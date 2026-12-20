@@ -19,6 +19,7 @@
  */
 
 import { createClient } from "@supabase/supabase-js";
+import { reminderLink } from "./lib/reminder-link.mjs";
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
@@ -29,23 +30,6 @@ const sb = createClient(
 );
 
 const APP_URL = process.env.APP_URL || "https://www.ikratom.org";
-
-// =============================================================
-// Build a link to the thing the reminder is about. This is what the
-// push notification click takes the user to. For pure custom (no
-// target_id) we send them to /reminders.
-// =============================================================
-function linkFor(reminder) {
-  switch (reminder.target_kind) {
-    case "bill":      return `/bills/${reminder.target_id}`;
-    case "meeting":   return `/meetings/${reminder.target_id}`;
-    case "campaign":  return `/campaigns/${reminder.target_id}`;
-    case "legislator":return `/legislators/${reminder.target_id}/briefing`;
-    case "news_item": return `/news/${reminder.target_id}`;
-    case "custom":
-    default:          return `/reminders`;
-  }
-}
 
 // =============================================================
 // Pull due reminders (the partial index makes this query trivial)
@@ -82,10 +66,19 @@ if (!due || due.length === 0) {
 
 console.log(`Found ${due.length} reminder(s) due${DRY_RUN ? " (DRY RUN)" : ""}`);
 
+// A letter's page answers to its slug, not its id.
+const campaignIds = [...new Set(due.filter((r) => r.target_kind === "campaign" && r.target_id).map((r) => r.target_id))];
+const slugs = new Map();
+if (campaignIds.length) {
+  const { data, error: slugErr } = await sb.from("campaigns").select("id, slug").in("id", campaignIds);
+  if (slugErr) console.error(`  ⚠ letter lookup failed: ${slugErr.message}`);
+  for (const c of data ?? []) slugs.set(c.id, c.slug);
+}
+
 let fired = 0;
 let failed = 0;
 for (const r of due) {
-  const link = linkFor(r);
+  const link = reminderLink(r, slugs);
   const notifRow = {
     user_id: r.user_id,
     kind: `custom_reminder:${r.target_kind}`,

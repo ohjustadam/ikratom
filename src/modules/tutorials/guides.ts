@@ -27,6 +27,8 @@ export type Guide = {
   minutes: number;
   group: GroupId;
   steps: GuideStep[];
+  /** One of the three "do these in order" guides. */
+  part?: 1 | 2 | 3;
   /** Card picture, when the first one in the guide makes a poor card. */
   cover?: ShotId;
   /** The guide to read after this one. */
@@ -34,7 +36,7 @@ export type Guide = {
 };
 
 export const GROUPS = [
-  { id: "start", title: "Start here", intro: "From a new account to your first letter." },
+  { id: "start", title: "Start here", intro: "Do these three in order and you go from a new account to a sent letter in about fifteen minutes." },
   { id: "yours", title: "Make it yours", intro: "Your layout, your colors, your alerts, your privacy." },
   { id: "more", title: "Do more", intro: "For when you have a few extra minutes." },
   { id: "together", title: "With other people", intro: "Chat, groups and iKratom on your phone." },
@@ -44,46 +46,64 @@ export type GroupId = (typeof GROUPS)[number]["id"];
 
 export const GUIDES: Guide[] = [
   {
-    slug: "get-started", icon: "👋", title: "Get started", minutes: 3, group: "start", next: "connect-email",
-    summary: "Make your account and find your way around the dashboard.",
+    slug: "get-started", icon: "👋", title: "Set up your profile", minutes: 5, group: "start", next: "connect-email", part: 1,
+    summary: "Make your account, add your address, and write the story your letters are built from.",
     steps: [
       { title: "Create your account", body: "It's free. Pick an @name you're happy for others to see, because that's all they will ever see.", shot: "start-signup", link: { href: "/signup", label: "Create an account" } },
       { title: "Add your address", body: "The welcome questions ask for it once. It stays private. We use it to find the people who represent you, from Congress down to your city council." },
-      { title: "Look at your dashboard", body: "This is your home page. It shows what changed in your state and what you can do about it.", shot: "start-dashboard", link: { href: "/dashboard", label: "Open your dashboard" } },
+      { title: "Open your settings", body: "On a phone, they're in the menu. On a computer, your picture is at the top of every page.", shot: "start-menu", link: { href: "/account", label: "Open your settings" } },
+      { title: "Find Your character", body: "Don't skip this one. It's what Personalize, our AI helper, reads before it writes a letter for you. Scroll down past your name and address to find it.", shot: "profile-character" },
+      { title: "Say what kind of advocate you are", body: "Pick one, then put in how long you've used kratom. Never used it? Leave the years empty.", shot: "profile-kind", link: { href: "/account/character", label: "Open Your character" } },
+      { title: "Write your story", body: "Write it the way you'd tell a friend. The more true detail you give, the more your letters sound like you. Other members never see these two boxes.", shot: "personalize-story" },
+      { title: "Save it", body: "You can add a link to a video of yourself too, if you have one. Then choose who can find your profile, and save.", shot: "profile-save" },
+      { title: "Add a picture and a few words", body: "This part is optional. Put up a photo or a drawing, say a little about yourself, and choose who sees each part.", shot: "profile-page", link: { href: "/account/profile", label: "Edit your profile" } },
+      { title: "Own a shop, or work in health care?", body: "Tick the box for it in Settings. You get a few extra tools, and your letters can say so.", shot: "role-tick", link: { href: "/account#identity", label: "Open your details" } },
     ],
   },
   {
-    slug: "connect-email", icon: "🔌", title: "Connect your email", minutes: 3, group: "start", next: "send-letters",
-    summary: "Do this once, and every letter after it takes one tap.",
+    slug: "connect-email", icon: "✉️", title: "Set up your email", minutes: 5, group: "start", next: "send-letters", part: 2, cover: "email-connect",
+    summary: "Do this once, and every letter after it takes one tap. Google's warning screens, explained.",
     steps: [
+      { title: "Open Settings, then Integrations", body: "Letters go out from your own address and land in your own Sent folder. We can send for you. We can't read your inbox.", shot: "email-integrations", link: { href: "/account#integrations", label: "Connect your email" } },
       {
-        title: "Open Settings, then Integrations", body: "Letters go out from your own address and land in your own Sent folder. We can send for you. We can't read your inbox.",
-        shot: "email-connect", link: { href: "/account#integrations", label: "Connect your email" },
+        title: "Using Gmail? Press Connect Gmail", body: "Google's own sign-in opens next, so we never see your password.",
+        list: ["We stop before your email company's daily limit. If there are more letters, they go out the next day by themselves.", "Nobody gets the same letter from you twice.", "You can disconnect any time, right here."],
+        shot: "email-connect",
       },
+      { title: "Pick your account", body: "These next pictures are drawings, because Google's real screens show people's private addresses. Yours may look a little different, and Google shows our web address where the drawings say iKratom.", shot: "google-account" },
+      { title: "Google will warn you", body: "It shows this for any app it hasn't reviewed, and it hasn't reviewed ours. So the warning is real, and it's your choice. To go on, press Advanced. If you'd rather not, press Back to safety. You can still send every letter from your own email app.", shot: "google-warning" },
+      { title: "Press the link at the bottom", body: "More text opens under the button. \"Unsafe\" is the word Google uses for every app it hasn't reviewed.", shot: "google-advanced" },
+      { title: "Press Continue", body: "Google asks one last time. Scroll past the notes to find the button, and you'll land back in your settings.", shot: "google-allow" },
+      { title: "See what you allowed", body: "Your Google Account lists it, under the apps you've connected. We can send, and that's all. You can take it back there any time.", shot: "google-details" },
+      { title: "Google may check that it was you", body: "You might get a notice on your phone or by email. If you just connected, say yes. If one ever shows up that you didn't expect, say no and change your password.", shot: "google-notice" },
       {
-        title: "Yahoo, AOL or iCloud? Make an app password", body: "An app password is a spare password that only sends mail. You can cancel it any time, and your real password stays with you.",
-        list: ["Follow the link to your email provider and make the app password.", "Copy it, come back, and paste it in.", "Press Connect."],
+        title: "Yahoo, AOL or iCloud instead?", body: "There are no Google screens for these. You make an app password: a spare password just for iKratom. We only use it to send, your real password stays with you, and you can cancel the spare one any time.",
+        list: ["Pick yours, then follow the link to make the app password.", "Copy it, come back, and paste it in.", "Press Connect."],
+        shot: "email-app-password",
       },
       { title: "Send yourself a test", body: "You'll get the same letter an office would get. If it looks right to you, it'll look right to them.", shot: "email-test" },
       { title: "Don't want to connect?", body: "That's fine. Every letter can also open in your own email app, one office at a time. Look for the words \"Or open it in your own email app instead\" under the letter." },
     ],
   },
   {
-    slug: "send-letters", icon: "✉️", title: "Send a letter to every office at once", minutes: 2, group: "start", next: "personalize",
-    summary: "Pick a letter, read it, and send it to all your officials with one tap.",
+    slug: "send-letters", icon: "🎯", title: "Campaign time: send a letter", minutes: 4, group: "start", next: "personalize", part: 3,
+    summary: "Pick a letter, make it yours, and send it to all your officials with one tap. Or call them.",
     steps: [
-      { title: "Pick a letter for your state", body: "Open Campaigns and press Your state. Each card is a letter that's ready to go.", shot: "send-list", link: { href: "/campaigns", label: "See the letters" } },
-      { title: "Read it and make it yours", body: "The words in {{double brackets}}, like the official's name, fill in by themselves for each office. Leave those alone and change anything else.", shot: "send-campaign" },
-      { title: "Send", body: "Each office gets its own letter with its own name on it. Sending is spaced out to protect your account, so you can close the page and it keeps going.", shot: "send-batch" },
-      { title: "Check that it went", body: "Open your Sent folder to see every letter. We remember who you wrote to, so nobody gets the same letter twice." },
+      { title: "Find a letter", body: "Each card on the Campaigns page is a letter that's ready to go. The buttons above them narrow the list, and it stays that way when you come back from a letter.", shot: "send-list", link: { href: "/campaigns", label: "See the letters" } },
+      { title: "Read it and make it yours", body: "Personalize takes a few seconds. Then read every line, because it's your name at the bottom. Leave the {{double brackets}} alone: they turn into each official's name. Can't see the letter? Press Edit message.", shot: "send-campaign" },
+      { title: "Add your voice, if you like", body: "This is optional, and it takes half a minute. We put a link to your clip at the end of the letter.", shot: "send-clip" },
+      { title: "Send", body: "Each office gets its own letter with its own name on it.", shot: "send-batch" },
+      { title: "Watch them go", body: "We space the letters out to protect your account. More than your daily amount? The rest goes out tomorrow by itself. Open your own Sent folder to see every one.", shot: "send-progress" },
+      { title: "Or call instead", body: "Keep scrolling under the letter. Two minutes is enough, and a voicemail counts too.", shot: "send-call" },
+      { title: "Pass it on", body: "The share buttons are near the bottom of the page. One friend who sends it too doubles what you just did.", shot: "send-share" },
     ],
   },
   {
-    slug: "personalize", icon: "✨", title: "Personalize, then proofread", minutes: 4, group: "start", next: "dashboard",
+    slug: "personalize", icon: "✨", title: "Personalize, then proofread", minutes: 4, group: "start", next: "get-help",
     summary: "Put your own story in a letter, and check it in under a minute.",
     steps: [
       { title: "Write your story once", body: "A few true sentences are plenty. Personalize uses them in every letter, so you never start from nothing.", shot: "personalize-story", link: { href: "/account/character", label: "Write your story" } },
-      { title: "Press Personalize on any letter", body: "It rewrites the letter around your story. Not what you wanted? Press it again for a different version, or type over it.", shot: "send-campaign", link: { href: "/campaigns", label: "Open a letter" } },
+      { title: "Press Personalize on any letter", body: "It rewrites the letter around your story. Not what you wanted? Press it again for a different version, or type over it. Have lines you use a lot? Use my saved wording, right above the letter, drops them in. Do that last, because Personalize can reword everything in the box.", shot: "send-campaign", link: { href: "/campaigns", label: "Open a letter" } },
       {
         title: "Proofread in under a minute", body: "It's your name at the bottom, so read it before you send.",
         list: [
@@ -95,6 +115,20 @@ export const GUIDES: Guide[] = [
           "Leave the {{double brackets}} alone. They turn into each official's name.",
         ],
       },
+    ],
+  },
+  {
+    slug: "get-help", icon: "💬", title: "Ask for help, and set reminders", minutes: 2, group: "yours", next: "dashboard", cover: "help-panel",
+    summary: "Ask in your own words, see what you haven't set up, and get nudged on the right day.",
+    steps: [
+      { title: "Press the Help tab", body: "It's on the right edge of every page. It shows up to three things you could set up next, and the questions people ask on the page you're looking at.", shot: "help-panel" },
+      { title: "Ask in your own words", body: "Type it the way you'd say it, like \"my letters keep opening my mail app\". You get a short answer and a button that takes you there. Some things, like colors, you can change right in the panel. On a computer it stays open while you follow along.", shot: "help-answer" },
+      {
+        title: "Ask it to remind you", body: "Say what and when. Check the day and time it filled in, then save it.",
+        list: ["\"Remind me Monday at 9 to call my senator\"", "\"Remind me in two weeks to send another letter\"", "\"Remind me tonight to write my story\""],
+        shot: "help-reminder", link: { href: "/reminders", label: "See your reminders" },
+      },
+      { title: "Still stuck? Ask a person", body: "Press Ask a person under any answer. Your question goes to our team, and the reply shows up in your alerts." },
     ],
   },
   {

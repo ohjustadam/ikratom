@@ -598,8 +598,10 @@ html[data-mode="war-room"] body::before {
 .driver-popover .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--accent); }
 .driver-popover .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--accent); }
 .driver-popover .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--accent); }
-/* The Feedback tab and color button float over whatever a tour points at. */
-.driver-active .fixed.right-0.z-40 { visibility: hidden; }
+/* The tabs on the right edge float over whatever a tour points at, unless it points at one of them. */
+.driver-active .fixed.right-0.z-40:not(.driver-active-element) { visibility: hidden; }
+/* Room for the sticky top bar when a tour scrolls to a card. */
+.driver-active [data-tour] { scroll-margin-top: 7rem; }
 .ik-tour-colors { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 .ik-tour-colors button {
   min-width: 2.5rem;

@@ -54,14 +54,14 @@ export function GmailConnect({
 
       {status ? (
         <div className="flex items-center justify-between gap-3 rounded-md border border-emerald-700/40 bg-emerald-950/20 p-3">
-          <div className="text-sm">
-            <span className="font-semibold text-emerald-300">✓ Connected</span>
-            <span className="ml-2 text-zinc-400">{status.account_email}</span>
+          <div className="min-w-0 text-sm">
+            <span className="font-semibold text-emerald-300">✓ Connected</span>{" "}
+            <span className="break-words text-zinc-400 [overflow-wrap:anywhere]">{status.account_email}</span>
           </div>
           <button
             onClick={disconnect}
             disabled={pending}
-            className="rounded-md border border-zinc-700 px-3 py-1 text-xs hover:border-red-500 hover:text-red-300 disabled:opacity-50"
+            className="min-h-11 shrink-0 rounded-md border border-zinc-700 px-3 text-xs hover:border-red-500 hover:text-red-300 disabled:opacity-50"
           >
             Disconnect
           </button>

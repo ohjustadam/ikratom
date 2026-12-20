@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import type { Legislator } from "@/lib/legislators";
 import { ROLE_SHORT } from "@/lib/legislators";
 import { logCampaignAction } from "../actions";
+import { extractTalkingPoints } from "../talking-points";
 
 /**
  * One-click phone call panel.
@@ -12,8 +13,7 @@ import { logCampaignAction } from "../actions";
  *  - "Call now" (tel: link, opens dialer on mobile / FaceTime on Mac)
  *  - "I called" button to log the call (so impact stats count it)
  *
- * Talking points are derived from the campaign body — the user can read
- * them aloud while the call rings.
+ * Talking points come from the letter (talking-points.ts).
  */
 
 // Default visible call entries before "Show all N" expand. Tuned for
@@ -104,7 +104,7 @@ export function CallActionPanel({
         </div>
         <button
           onClick={() => setShowPoints((v) => !v)}
-          className="text-xs text-emerald-400 hover:underline"
+          className="inline-flex min-h-11 items-center text-sm text-emerald-400 hover:underline"
         >
           {showPoints ? "Hide talking points" : "Show talking points"}
         </button>
@@ -113,7 +113,7 @@ export function CallActionPanel({
       {showPoints && talkingPoints.length > 0 && (
         <div className="mt-4 rounded-md border border-zinc-800 bg-zinc-950 p-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Read aloud while the call rings
+            What to say
           </p>
           <ol className="mt-3 space-y-2 text-sm text-zinc-200">
             {talkingPoints.map((p, i) => (
@@ -124,9 +124,9 @@ export function CallActionPanel({
             ))}
           </ol>
           <p className="mt-3 text-xs text-zinc-500">
-            Open with: &quot;Hi, my name is [name] and I&apos;m a constituent in
-            [city/zip]. I&apos;m calling about [bill number] — I&apos;d like
-            [Senator/Representative] to vote NO.&quot;
+            Start with: &quot;Hi, my name is [your name] and I live in [your town].&quot;
+            Then say the points above in your own words. If you get voicemail, leave the
+            same message.
           </p>
         </div>
       )}
@@ -143,7 +143,7 @@ export function CallActionPanel({
                   : "border-zinc-800 bg-zinc-950/60"
               }`}
             >
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-semibold text-zinc-100">{t.full_name}</span>
@@ -155,23 +155,23 @@ export function CallActionPanel({
                   </div>
                   <a
                     href={`tel:${t.phone}`}
-                    className="mt-1 inline-block font-mono text-base text-amber-300 hover:text-amber-200"
+                    className="mt-1 inline-block whitespace-nowrap font-mono text-base text-amber-300 hover:text-amber-200"
                   >
                     {t.phone}
                   </a>
                 </div>
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex">
                   <a
                     href={`tel:${t.phone}`}
                     onClick={() => { copyNumber(t.phone, t.id); logCall(t.id); }}
-                    className="rounded-md bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400"
+                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-amber-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-amber-400"
                   >
                     Call now
                   </a>
                   <button
                     onClick={() => logCall(t.id)}
                     disabled={pending || wasLogged}
-                    className={`rounded-md border px-3 py-2 text-sm transition disabled:opacity-50 ${
+                    className={`min-h-11 rounded-md border px-3 text-sm transition disabled:opacity-50 ${
                       wasLogged
                         ? "border-emerald-700 text-emerald-300"
                         : "border-zinc-700 text-zinc-300 hover:border-emerald-500"
@@ -224,36 +224,3 @@ export function CallActionPanel({
   );
 }
 
-/**
- * Pull talking-point bullets from a longer email body. We split on blank
- * lines, keep paragraphs that look like substantive sentences (not greeting,
- * sign-off, or boilerplate), trim each to one sentence, and cap at maxPoints.
- */
-function extractTalkingPoints(body: string, maxPoints: number): string[] {
-  if (!body) return [];
-  const paragraphs = body
-    .split(/\n\s*\n/)
-    .map((p) => p.replace(/\s+/g, " ").trim())
-    .filter(Boolean);
-
-  const skipPatterns = [
-    /^dear\b/i,
-    /^my name is\b/i,
-    /^thank you/i,
-    /^sincerely/i,
-    /^regards/i,
-    /\{\{[a-z_]+\}\}/i, // template placeholders
-  ];
-
-  const points: string[] = [];
-  for (const p of paragraphs) {
-    if (skipPatterns.some((re) => re.test(p))) continue;
-    // First sentence
-    const m = p.match(/^([^.!?]+[.!?])/);
-    const sentence = (m?.[1] ?? p).trim();
-    if (sentence.length < 20 || sentence.length > 240) continue;
-    points.push(sentence);
-    if (points.length >= maxPoints) break;
-  }
-  return points;
-}
