@@ -75,6 +75,30 @@ describe("state bill wins", () => {
   });
 });
 
+describe("the reading of the bill's text decides (PJ, 2026-12-19)", () => {
+  const hemp = { title: "Controlled substances; psychoactive derivatives of hemp added as Schedule I drug", leaf_stance: "unaddressed", mitragynine_stance: "unaddressed" };
+  it("AL SB 132, a hemp bill tagged anti, is not a defeated kratom ban", () => {
+    expect(billWins([bill({ state: "AL", bill_number: "SB 132", ...hemp })])).toEqual([]);
+  });
+  it("KS HB 2765, which adds only 7-OH, is not one either; KS SB 497, which adds both, is", () => {
+    const title = "Adding and removing certain substances in schedules I, III and IV of the uniform controlled substances act";
+    expect(billWins([bill({ state: "KS", bill_number: "HB 2765", title, leaf_stance: "unaddressed", mitragynine_stance: "unaddressed" })])).toEqual([]);
+    expect(billWins([bill({ state: "KS", bill_number: "SB 497", title, leaf_stance: "unaddressed", mitragynine_stance: "schedules" })])).toHaveLength(1);
+  });
+  it("a bill that only limits sales (FL H 1205, TN HB 1728) is not called a ban", () => {
+    expect(billWins([bill({ title: "Kratom", leaf_stance: "restricts", mitragynine_stance: "restricts" })])).toEqual([]);
+  });
+  it("a bill nobody has read yet counts only when its title names kratom", () => {
+    expect(billWins([bill({ leaf_stance: null })])).toHaveLength(1);
+    expect(billWins([bill({ title: "Uniform Controlled Substances Act; revise schedules" })])).toEqual([]);
+  });
+  it("an unrelated law tagged pro is not listed as a law that passed", () => {
+    const law = { status: "enacted", kratom_relevance: "pro", signed_at: "2026-09-08" };
+    expect(billWins([bill({ ...law, ...hemp, title: "Unfair Real Estate Service Agreement Act" })])).toEqual([]);
+    expect(billWins([bill({ ...law, title: "Virginia Consumer Protection Act", leaf_stance: "preserves" })])).toHaveLength(1);
+  });
+});
+
 describe("bill rows that never count", () => {
   it("skips news stubs and rows hidden as unverified, but keeps retired ones", () => {
     expect(billWins([bill({ title: "HB 9 (auto-extracted from kratom-related coverage)" })])).toEqual([]);

@@ -20,7 +20,7 @@ async function loadWins() {
       .order("vote_date", { ascending: false })
       .limit(1000),
     sb.from("bills")
-      .select("id, state, bill_number, title, status, kratom_relevance, targets_natural_leaf, last_action_at, signed_at, official_url, source_url, scope, verification_status")
+      .select("id, state, bill_number, title, status, kratom_relevance, targets_natural_leaf, last_action_at, signed_at, official_url, source_url, scope, verification_status, leaf_stance:substance_targeting->natural_leaf->>stance, mitragynine_stance:substance_targeting->mitragynine->>stance")
       // No active filter: a bill that died with its session is retired (active=false).
       .eq("scope", "state")
       .in("kratom_relevance", [...TRACKED_RELEVANCE])
@@ -36,8 +36,8 @@ async function loadWins() {
 }
 
 const cachedWins = unstable_cache(
-  async (): Promise<Win[]> => (await publicSnapshot("recent-wins", "v1", "all", 3600, loadWins)) ?? [],
-  ["recent-wins-v1"],
+  async (): Promise<Win[]> => (await publicSnapshot("recent-wins", "v2", "all", 3600, loadWins)) ?? [],
+  ["recent-wins-v2"],
   { revalidate: 900, tags: ["recent-wins"] },
 );
 

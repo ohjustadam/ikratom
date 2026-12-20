@@ -85,8 +85,8 @@ export default async function SubmitHubPage() {
         <SubmitCard
           href="/account/email-presets"
           emoji="✉"
-          title="Save an email tone preset"
-          body="Optional: up to 5 pieces of your own wording to copy into letters."
+          title="Save your own wording"
+          body="Write it once, then drop it into any letter with “Use my saved wording”."
         />
         <SubmitCard
           href="/account/vendor"
