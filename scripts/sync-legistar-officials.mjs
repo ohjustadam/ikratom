@@ -57,6 +57,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
   console.log(`Legistar officials sync${DRY ? " (DRY RUN)" : ""} — ${tenants.length} tenant(s)\n`);
 
   let inserted = 0, updated = 0, fulfilledReqs = 0, covered = 0, skipped = 0, blocked = 0;
+  const noMayor = []; // clerk readers that should name a mayor and couldn't
   const todayIso = new Date().toISOString();
 
   for (const t of tenants) {
@@ -72,12 +73,13 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
       continue;
     }
     covered++;
+    if (res.missing?.includes("mayor")) noMayor.push(t.locality);
     console.log(`  ✓ ${tag} ${res.officials.length} on "${res.body}" (${res.officials.filter((o) => o.email).length} emails)`);
     if (DRY) continue;
 
     // Dedupe against existing active rows for this locality.
     const { data: existing } = await sb.from("legislators")
-      .select("id, full_name, district, title").eq("level", level).eq("locality", t.locality).eq("active", true);
+      .select("id, full_name, district, title, term_end_date").eq("level", level).eq("locality", t.locality).eq("active", true);
 
     for (const o of res.officials) {
       const row = {
@@ -87,7 +89,7 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
         body: level === "municipal" ? "city_council" : "county_commission",
         active: true, term_end_date: o.term_end_date,
         verified_sources_md: [
-          `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — official clerk system)`,
+          `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — ${o.record_kind ?? "official clerk system"})`,
           `- Source: ${o.source_url}`,
           `- ${o.source_note}`,
         ].join("\n"),
@@ -122,6 +124,6 @@ await runWithLogging({ source: "sync_legistar_officials", supabase: sb }, async 
   return {
     rowsAdded: DRY ? 0 : inserted,
     rowsUpdated: DRY ? 0 : updated,
-    notes: `${DRY ? "dry-run " : ""}${covered}/${tenants.length} covered, ${skipped} no-roster${blocked ? ` (${blocked} blocked by Legistar)` : ""}, ${inserted} inserted, ${updated} updated, ${fulfilledReqs} reqs fulfilled`,
+    notes: `${DRY ? "dry-run " : ""}${covered}/${tenants.length} covered, ${skipped} no-roster${blocked ? ` (${blocked} blocked by Legistar)` : ""}, ${inserted} inserted, ${updated} updated, ${fulfilledReqs} reqs fulfilled${noMayor.length ? ` · mayor not readable: ${noMayor.join(", ")}` : ""}`,
   };
 });

@@ -221,13 +221,24 @@ export function resolveTenant(tenants, state, locality) {
 }
 
 /**
+ * Does missing from this clerk roster mean the official has left? Not for a
+ * mayor on a roster that lists no mayor: most council rosters don't, and the
+ * refresh would retire every mayor we got from another source.
+ */
+export function absenceMeansGone(onFile, officials) {
+  return onFile.role !== "mayor" || officials.some((o) => o.role === "mayor");
+}
+
+/**
  * The columns a fresh clerk record may change on an official already on file.
  * A blank is not news: Chicago's clerk lists no website for 23 members whose
  * site we had, and New York's lists no email for 7. So a blank never erases.
  */
 export function refreshFields(onFile, o) {
   /** @type {Record<string, string | null>} */
-  const out = { term_end_date: o.term_end_date };
+  const out = {};
+  // A blank term end replaces only one that has already passed.
+  if (o.term_end_date || Date.parse(onFile.term_end_date ?? "") < Date.now()) out.term_end_date = o.term_end_date;
   for (const k of ["email", "phone", "website"]) if (o[k]) out[k] = o[k];
   // Fill a missing ward or district; never change one that's there.
   if (o.district && !onFile.district) out.district = o.district;

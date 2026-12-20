@@ -11,15 +11,18 @@
  * reads (read 2026-12-19). Go gently anyway: one request at a time, PAUSE_MS apart.
  *
  * A reader is { label, rosterUrl, meetings({from, until}), items(event),
- * roster({todayIso}) }. meetings/items return { data } or { fail }; items may
+ * roster({todayIso}) }. A roster is the council plus the mayor; when the mayor
+ * can't be read it comes back without one (missing: ["mayor"]), never with a guess.
+ * (The live site's copy, src/lib/city-clerk-rosters.ts, reads the council only.)
+ * meetings/items return { data } or { fail }; items may
  * also return { pending: true } when no agenda has been published yet, and
  * { files } for agendas read as PDFs, whose text has no item rows to count.
  */
 import { classifyFailure, kratomExcerpts } from "./legistar-events.mjs";
 import { fetchPdfText } from "./page-text.mjs";
 import { readingOrderName, nameParts } from "./official-names.mjs";
-import { parseCalendar, parseMeetingItems, findDepartmentUrl, parseMembers, parsePersonEmail } from "./insite-pages.mjs";
-import { CHICAGO_API, CHICAGO_SITE, chicagoEvent, chicagoItems, chicagoMembers } from "./chicago-clerk.mjs";
+import { parseCalendar, parseMeetingItems, findDepartmentUrl, parseMembers, parsePersonEmail, textOf } from "./insite-pages.mjs";
+import { CHICAGO_API, CHICAGO_SITE, chicagoEvent, chicagoItems, chicagoMembers, chicagoMayor } from "./chicago-clerk.mjs";
 
 const UA = "iKratom Civic Data (contact@ikratom.org)";
 /** The gap between requests to a clerk's site. */
@@ -72,6 +75,29 @@ function toOfficials(members, { body, system, rosterUrl, today, titlesListed = t
     }));
 }
 
+/** The council, then the mayor when there is one to add. */
+function withMayor(officials, mayor, { body, rosterUrl, system, recordKind, sourceUrl, today }) {
+  if (!mayor || !nameParts(mayor.name)) return { ok: true, officials, body, rosterUrl, missing: ["mayor"] };
+  return {
+    ok: true, body, rosterUrl,
+    officials: [...officials, {
+      full_name: readingOrderName(mayor.name), role: "mayor", title: "Mayor", district: null,
+      email: mayor.email ?? null, phone: mayor.phone ?? null, website: mayor.website ?? null, party: null, term_end_date: null,
+      source_url: sourceUrl, source_note: `${system}, retrieved ${today}`,
+      clerk_system: system, record_kind: recordKind, title_listed: true,
+    }],
+  };
+}
+
+const NYC_MAYOR = "https://www.nyc.gov/mayors-office";
+/** The mayor's name from the title of nyc.gov/mayors-office, confirmed by a heading on the page. Null if they disagree. */
+export function nycMayorName(html) {
+  const name = /\bMayor\s+(\S.*?)\s+-\s/.exec(textOf(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html ?? "")?.[1]))?.[1] ?? "";
+  const words = name.toLowerCase().split(" ");
+  const headings = [...(html ?? "").matchAll(/<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/gi)].map((m) => textOf(m[1]).toLowerCase().split(" "));
+  return words.length > 1 && headings.some((h) => words.every((w) => h.includes(w))) ? name : null;
+}
+
 const NYC = "https://legistar.council.nyc.gov/";
 const nyc = {
   label: "NYC Council Legistar",
@@ -115,7 +141,13 @@ const nyc = {
       if (m.party === "Democrat") m.party = "Democratic";
     }
     const officials = toOfficials(sitting, { body, system: this.label, rosterUrl: this.rosterUrl, today });
-    return officials.length ? { ok: true, officials, body, rosterUrl: this.rosterUrl } : { error: `no current members for body "${body}"` };
+    if (!officials.length) return { error: `no current members for body "${body}"` };
+    const office = await getText(NYC_MAYOR);
+    const name = office.fail ? null : nycMayorName(office.text);
+    // The page prints no address for letters, only a contact page (its two emails are for records requests).
+    return withMayor(officials, name && { name, website: `${NYC_MAYOR}/contact-the-mayor` }, {
+      body, rosterUrl: this.rosterUrl, system: "NYC Mayor's Office", recordKind: "official city website", sourceUrl: NYC_MAYOR, today,
+    });
   },
 };
 
@@ -157,7 +189,12 @@ const chicago = {
     const record = r.data?.data?.find?.((b) => b.body === body);
     if (!record) return { error: `clerk API: no "${body}" record` };
     const officials = toOfficials(chicagoMembers(record, today), { body, system: this.label, rosterUrl: this.rosterUrl, today, titlesListed: false });
-    return officials.length ? { ok: true, officials, body, rosterUrl: this.rosterUrl } : { error: `no current members for body "${body}"` };
+    if (!officials.length) return { error: `no current members for body "${body}"` };
+    await sleep(PAUSE_MS);
+    const people = await getJson(`${CHICAGO_API}/person?filter=${encodeURIComponent("ward eq 'Mayor'")}`);
+    return withMayor(officials, people.fail ? null : chicagoMayor(people.data?.data), {
+      body, rosterUrl: this.rosterUrl, system: this.label, sourceUrl: this.rosterUrl, today,
+    });
   },
 };
 
