@@ -19,6 +19,7 @@ import { EmailSafetyNote } from "@/components/EmailSafetyNote";
 import { makeRecordNonce, recordAddress, withRecordBcc } from "@/lib/send-record";
 import { SendRecordNotice } from "./SendRecordNotice";
 import Link from "@/components/Link";
+import { SavedWordingPicker } from "@/modules/email-presets/SavedWordingPicker";
 import { isMailbox } from "@/lib/mailbox";
 import { preferGmailAppOnAndroid } from "@/modules/compose/send-links";
 import {
@@ -590,6 +591,7 @@ export function CampaignAction({
           </div>
           <div>
             <label className="block text-xs font-medium text-zinc-400">Body</label>
+            <SavedWordingPicker letter={body} onChange={setBody} letterState={campaignState} outOfArea={isNonResident} />
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}

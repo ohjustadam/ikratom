@@ -40,6 +40,7 @@ import { OLLAMA_NUM_THREAD } from "./lib/ollama-options.mjs";
 import {
   createOpenStatesClient, OpenStatesStop, JOB_BUDGETS, dueItems, loadChecks, recordCheck, isLegislativeIdentifier,
 } from "./lib/openstates-budget.mjs";
+import { billTextForReading } from "./lib/bill-text-reading.mjs";
 const requireCjs = createRequire(import.meta.url);
 const { PDFParse } = requireCjs("pdf-parse");
 
@@ -435,7 +436,8 @@ async function processBill(bill) {
   }
 
   // Pull each version's PDF text. We need TWO copies:
-  //   - versionTexts: capped at 4K chars per version, fed to AI (rate-limit friendly)
+  //   - versionTexts: at most 4K chars per version, fed to AI (rate-limit
+  //     friendly): the opening plus every passage that names kratom
   //   - versionTextsFull: uncapped, persisted to bills.bill_text_versions
   //     for on-site rendering. We're the intel agency now — bill text
   //     lives on iKratom, not behind a redirect.
@@ -449,7 +451,7 @@ async function processBill(bill) {
     }
     try {
       const text = await downloadPdfText(pdfLink.url);
-      versionTexts.push({ note: v.note ?? "", date: v.date ?? "", text: text.slice(0, 4_000) });
+      versionTexts.push({ note: v.note ?? "", date: v.date ?? "", text: billTextForReading(text, 4_000) });
       versionTextsFull.push({
         label: v.note ?? "Version",
         date: v.date ?? null,
@@ -539,7 +541,14 @@ async function processBill(bill) {
   // jsonb.
   const SUB_KEYS = ["natural_leaf", "mitragynine", "seven_oh", "pseudoindoxyl", "synthetic"];
   const ST = parsed.substance_targeting;
-  if (ST && typeof ST === "object" && SUB_KEYS.every((k) => ST[k] && typeof ST[k] === "object")) {
+  // classify-bill-substance.mjs reads far more of the text and runs right after
+  // this, so its answer stands. This one used to overwrite it and leave the
+  // binary targets_* flags behind (AL SB 132, KS HB 2765, 2026-12-19). New text
+  // hands the bill back to that pass, unless a person settled the reading.
+  const { data: owned } = await supabase.from("bills").select("substance_targeting_source").eq("id", bill.id).single();
+  const readBy = owned?.substance_targeting_source ?? null;
+  if (readBy && readBy !== "editorial" && versionTextsFull.length > 0) updatePatch.substance_targeting_source = null;
+  if (!readBy && ST && typeof ST === "object" && SUB_KEYS.every((k) => ST[k] && typeof ST[k] === "object")) {
     // Drop unknown keys, coerce confidence to a number, slice notes.
     const clean = {};
     for (const k of SUB_KEYS) {

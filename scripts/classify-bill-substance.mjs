@@ -35,6 +35,8 @@
  *   npm run classify:substance -- --state CA,LA      # specific states
  *   npm run classify:substance -- --bill <uuid>
  *   npm run classify:substance -- --relevance anti,pro,neutral
+ *   npm run classify:substance -- --untag [--dry-run]   # no AI: bills tagged pro/anti
+ *                              whose whole text never names kratom, ended ones included
  *
  * Requires Supabase service key + at least one AI provider key
  * (GROQ/GEMINI/CEREBRAS/MISTRAL/CLOUDFLARE) or local Ollama.
@@ -42,9 +44,13 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { aiRouter } from "./lib/ai-router.mjs";
+import { billTextForReading, untagIfNotKratom } from "./lib/bill-text-reading.mjs";
+import { TRACKED_RELEVANCE } from "./lib/kratom-stance.mjs";
 import { runWithLogging } from "./lib/scraper-run.mjs";
 
 const SOURCE_TAG = "ai-substance-pass-v1";
+// A reading a person checked against the bill (KS HB 2765, 2026-12-19). Never redone by AI.
+const EDITORIAL_TAG = "editorial";
 const SCRAPER_SOURCE = "classify_bill_substance";
 const SUB_KEYS = ["natural_leaf", "mitragynine", "seven_oh", "pseudoindoxyl", "synthetic"];
 const STANCES = ["bans", "restricts", "schedules", "preserves", "neutral", "unaddressed"];
@@ -57,6 +63,7 @@ function arg(flag) { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] :
 const LIMIT = parseInt(arg("--limit") ?? "50");
 const REFRESH = args.includes("--refresh");
 const DRY_RUN = args.includes("--dry-run");
+const UNTAG = args.includes("--untag");
 const SPECIFIC_BILL = arg("--bill");
 const STATES = (arg("--state") ?? "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
 const RELEVANCE = (arg("--relevance") ?? "anti,pro,neutral").split(",").map((s) => s.trim()).filter(Boolean);
@@ -97,6 +104,8 @@ Stance meanings:
 CRITICAL distinctions:
 - A KCPA-style bill typically: preserves natural_leaf + mitragynine, and bans/restricts/schedules seven_oh + synthetic. That is the common "synthetic-only" shape — DO NOT mark natural_leaf as banned for these.
 - A full prohibition (e.g. scheduling "Mitragyna speciosa and its alkaloids" as a controlled substance) bans natural_leaf AND mitragynine AND seven_oh — all of them.
+- Bills reprint the law they amend. A substance that only appears in a reprinted list the bill doesn't change is "unaddressed". A scheduling bill ADDS one when its title or synopsis says so, or when the numbering shows a new entry: "(47)(32) 7-hydroxymitragynine (33) Hydroxypethidine 9627" means old item 47, hydroxypethidine, is now 33 and 7-hydroxymitragynine is the new 32.
+- Long bills are shown as the opening plus every passage that names kratom or its alkaloids. "[... skipped ...]" marks a gap.
 - If the text is too thin to tell, lower confidence; do not invent specifics.
 
 Return ONLY a JSON object of this exact shape (no markdown, no prose):
@@ -112,7 +121,7 @@ function buildSourceText(bill) {
   const withText = versions.filter((v) => v && typeof v.text === "string" && v.text.trim().length > 400);
   if (withText.length) {
     const latest = withText[withText.length - 1];
-    return { text: latest.text.slice(0, cap), kind: `version:${latest.label ?? "latest"}` };
+    return { text: billTextForReading(latest.text, cap), kind: `version:${latest.label ?? "latest"}` };
   }
   if (typeof bill.summary_long === "string" && bill.summary_long.trim().length > 120) {
     return { text: bill.summary_long.slice(0, cap), kind: "summary_long" };
@@ -169,7 +178,7 @@ function fmt(t) {
 function baseQuery(includeSource) {
   let cols =
     "id, state, bill_number, title, summary, summary_ai, summary_long, " +
-    "bill_text_versions, kratom_relevance, substance_targeting, " +
+    "bill_text_versions, kratom_relevance, relevance_confidence, substance_targeting, " +
     "targets_natural_leaf, targets_synthetic_only";
   if (includeSource) cols += ", substance_targeting_source";
   let q = supabase
@@ -195,7 +204,7 @@ async function fetchTargets() {
   // second guard. (`neq` alone would also drop NULL rows, hence the or.)
   const skipOwned = !REFRESH && !SPECIFIC_BILL;
   let q = baseQuery(true);
-  if (skipOwned) q = q.or(`substance_targeting_source.is.null,substance_targeting_source.neq.${SOURCE_TAG}`);
+  if (skipOwned) q = q.or(`substance_targeting_source.is.null,substance_targeting_source.not.in.(${SOURCE_TAG},${EDITORIAL_TAG})`);
   let res = await q.limit(2000);
   if (res.error && /substance_targeting_source/.test(res.error.message || "")) {
     withSource = false;
@@ -208,11 +217,45 @@ async function fetchTargets() {
   if (!REFRESH && !SPECIFIC_BILL && withSource) {
     bills = bills.filter((b) => b.substance_targeting_source !== SOURCE_TAG);
   }
+  if (!SPECIFIC_BILL) bills = bills.filter((b) => b.substance_targeting_source !== EDITORIAL_TAG);
   return { bills, withSource };
+}
+
+/**
+ * One pass over bills already tagged pro or anti, ended sessions included (the
+ * AI pass reads active bills only). Ids first, then texts 20 at a time, because
+ * some texts run to 400,000 characters.
+ */
+async function untagPass() {
+  const { data: ids, error } = await supabase
+    .from("bills").select("id, title, relevance_confidence")
+    .eq("scope", "state").in("kratom_relevance", [...TRACKED_RELEVANCE]).limit(1000);
+  if (error) throw new Error(error.message);
+  const due = (ids ?? []).filter((b) => untagIfNotKratom({ ...b, kratom_relevance: "anti", bill_text_versions: [{ text: "x".repeat(500) }] }));
+  let untagged = 0;
+  for (let i = 0; i < due.length; i += 20) {
+    const { data: rows, error: e } = await supabase.from("bills")
+      .select("id, state, bill_number, session_id, title, status, summary_ai, kratom_relevance, relevance_confidence, bill_text_versions")
+      .in("id", due.slice(i, i + 20).map((b) => b.id));
+    if (e) throw new Error(e.message);
+    for (const b of rows ?? []) {
+      const patch = untagIfNotKratom(b);
+      if (!patch) continue;
+      console.log(`  ${DRY_RUN ? "would untag" : "untagged"} ${b.state} ${b.bill_number} (${b.session_id}, ${b.kratom_relevance}, ${b.status}): ${(b.title ?? "").slice(0, 90)}`);
+      if (!DRY_RUN) {
+        const { error: upErr } = await supabase.from("bills").update(patch).eq("id", b.id);
+        if (upErr) { console.log(`    ✗ DB ${upErr.message}`); continue; }
+      }
+      untagged++;
+    }
+  }
+  console.log(`\n${untagged} of ${ids?.length ?? 0} tagged bills never name kratom${DRY_RUN ? " (dry run, nothing written)" : ""}.`);
+  return { rowsAdded: 0, rowsUpdated: DRY_RUN ? 0 : untagged, notes: `untag pass: ${untagged} bills whose text never names kratom` };
 }
 
 // ---------- main ----------
 await runWithLogging({ source: SCRAPER_SOURCE, supabase }, async () => {
+  if (UNTAG) return untagPass();
   console.log(`\nClassifying bill substance targeting${DRY_RUN ? " (DRY RUN — no writes)" : ""}…`);
   console.log(`  relevance=${RELEVANCE.join("/")}${STATES.length ? ` states=${STATES.join(",")}` : ""}${REFRESH ? " refresh" : ""} limit=${LIMIT}\n`);
 
@@ -276,6 +319,7 @@ await runWithLogging({ source: SCRAPER_SOURCE, supabase }, async () => {
         substance_targeting_source: SOURCE_TAG,
         targets_natural_leaf: bin.targets_natural_leaf,
         targets_synthetic_only: bin.targets_synthetic_only,
+        ...(untagIfNotKratom(bill) ?? {}),
       };
       const { error: upErr } = await supabase.from("bills").update(update).eq("id", bill.id);
       if (upErr) { console.log(`✗ DB ${upErr.message}`); failed++; continue; }

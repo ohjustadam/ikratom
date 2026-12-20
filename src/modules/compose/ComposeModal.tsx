@@ -16,6 +16,8 @@ import type { ComposeOfficial, ComposeContext } from "./types";
 import { withLetterFooter } from "@/modules/campaigns/letter-extras";
 import { SendRecordNotice } from "@/modules/campaigns/components/SendRecordNotice";
 import { bccCopyLine, nonceForClick, withRecordBcc } from "@/lib/send-record";
+import { SavedWordingPicker } from "@/modules/email-presets/SavedWordingPicker";
+import { fillForOfficial } from "@/modules/email-presets/wording";
 
 /**
  * The uniform email composer behind every "✉ Email" CTA. One feature set,
@@ -319,6 +321,10 @@ export function ComposeModal({
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-400">Message</label>
+                {signedIn && (
+                  <SavedWordingPicker letter={body} onChange={setBody} letterState={official.state} max={4000}
+                    fill={(t) => fillForOfficial(t, { full_name: official.name, role: official.role, title: official.title, state: official.state })} />
+                )}
                 <textarea
                   value={body}
                   onChange={(e) => setBody(e.target.value)}

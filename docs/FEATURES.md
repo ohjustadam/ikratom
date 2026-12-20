@@ -856,7 +856,7 @@ three newest wins; `/wins` lists the last 12 months by local votes, state ban
 bills and new state laws. Every line links its source, and bills also link our
 own page. What counts is in `docs/DECISIONS.md` ("What counts as a recent
 win"); the rules are `src/lib/recent-wins.ts`, read through
-`src/lib/recent-wins-data.ts` (anon client, R2 snapshot `recent-wins/v1` 1 h,
+`src/lib/recent-wins-data.ts` (anon client, R2 snapshot `recent-wins/v2` 1 h,
 `unstable_cache` 15 min), so no page reads cookies for it.
 
 Local wins need `local_vote_outcomes.measure_kind` and `instead_of_ban`
@@ -872,6 +872,29 @@ need "city council", "ordinance" or "county commission"; and the broad local
 phrasings hit Google's 100-item cap over a year. `sync-news-rss.mjs` now also
 asks `"kratom" county` and `"kratom" city` over the last 7 days in the FED
 scope. The extractor also reads "tightens" and "commissioners" headlines.
+
+## Bill reading, letter wording and saved wording (2026-12-19, PJ)
+
+- **A long bill is read whole.** `scripts/lib/bill-text-reading.mjs` gives the AI
+  the opening plus every passage that names kratom or its alkaloids. Readers used
+  to stop at 4,000 to 14,000 characters, so KS HB 2765 (7-OH added at character
+  19,056) read as "never mentions it".
+- **One reading wins.** `classify-bill-substance.mjs` owns `substance_targeting`.
+  `enrich-bill-journey.mjs` no longer overwrites it; new text hands the bill back.
+  A reading tagged `editorial` was checked by a person and is never redone.
+- **Not about kratom.** A bill tagged pro or anti goes neutral when the whole text
+  we hold never names kratom. Active bills go through it daily;
+  `npm run classify:substance -- --untag [--dry-run]` covers ended ones too.
+- **Recent wins uses the reading, not the tag.** "Ban bill did not pass" needs a
+  reading that says the leaf or mitragynine is banned or scheduled. A bill that
+  only limits sales is not called a ban.
+- **The which-products paragraph** in auto-written letters lives in
+  `scripts/lib/letter-scope.mjs` and in the `campaign_templates` rows (migration
+  0362). Change both; `tests/letter-scope.test.ts` holds them together.
+- **My saved wording** (`/account/email-presets`, once "Email tone presets"): the
+  "Use my saved wording" button sits above the letter in the campaign editor and
+  both compose windows. It fills in the member's details, leaves their home out in
+  safe mode, and has Undo. The tone and default settings never did anything.
 
 ## Live hearings on our own pages (2026-12-15, migration 0356)
 
