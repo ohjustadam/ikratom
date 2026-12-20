@@ -89,9 +89,10 @@ export function startMock({ port, realUrl, anonKey, role = () => "member", log =
 
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)/)?.[1];
     if (rpc) {
-      const mocks = demoRpc(role());
+      const readPublic = (path) => fetch(realUrl + path, { headers: { apikey: anonKey, authorization: `Bearer ${anonKey}` } }).then((r) => r.json());
+      const mocks = demoRpc(role(), readPublic);
       if (rpc in mocks) {
-        const v = typeof mocks[rpc] === "function" ? mocks[rpc](body ? JSON.parse(body) : {}) : mocks[rpc];
+        const v = typeof mocks[rpc] === "function" ? await mocks[rpc](body ? JSON.parse(body) : {}) : mocks[rpc];
         return send(200, single && Array.isArray(v) ? v[0] : v);
       }
       if (!readOnlyRpcs.has(rpc)) { log(`rpc ${rpc} -> null`); return send(200, null); }

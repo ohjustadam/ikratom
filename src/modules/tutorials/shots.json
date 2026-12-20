@@ -1,73 +1,217 @@
 {
  "start-signup": {
   "title": "Create your free account",
-  "w": 636,
-  "h": 570,
-  "alt": "The sign-up form, with an email, a username and a password.",
+  "w": 390,
+  "h": 600,
+  "alt": "The sign-up form on a phone, with an email, a username and a password.",
   "marks": [
    {
     "label": "Pick Create account, not Sign in",
     "ring": {
-     "x": 312,
+     "x": 189,
      "y": 135,
-     "w": 215,
+     "w": 186,
      "h": 44,
      "r": 14
     },
     "badge": {
-     "x": 569.9,
-     "y": 157
+     "x": 282,
+     "y": 114
     },
-    "arrow": "M555.4 164.8 Q548.5 168.6 529.6 158.4",
-    "head": "M534.2 166.3 L529.6 158.4 L538.7 157.9"
+    "arrow": "M292.6 124.6 Q292.5 124.5 284.1 132.9",
+    "head": "M292.1 131 L284.1 132.9 L286 124.9"
    },
    {
     "label": "Choose the @name other members see. Your real name stays private",
     "ring": {
-     "x": 104,
+     "x": 10,
      "y": 294,
-     "w": 428,
+     "w": 370,
      "h": 54,
      "r": 14
     },
     "badge": {
-     "x": 61.1,
-     "y": 321
+     "x": 356,
+     "y": 328
     },
-    "arrow": "M75.6 313.2 Q82.6 309.5 101.4 319.6",
-    "head": "M96.8 311.7 L101.4 319.6 L92.3 320.1"
+    "arrow": "",
+    "head": ""
    },
    {
     "label": "Make up a password you don't use anywhere else",
     "ring": {
-     "x": 104,
-     "y": 412,
-     "w": 428,
+     "x": 10,
+     "y": 428,
+     "w": 370,
      "h": 54,
      "r": 14
     },
     "badge": {
-     "x": 574.9,
-     "y": 439
+     "x": 356,
+     "y": 462
     },
-    "arrow": "M560.4 446.8 Q553.5 450.6 534.6 440.4",
-    "head": "M539.2 448.3 L534.6 440.4 L543.7 439.9"
+    "arrow": "",
+    "head": ""
    },
    {
     "label": "Press Create account, then open the email we send you",
     "ring": {
-     "x": 104,
-     "y": 490,
-     "w": 428,
+     "x": 10,
+     "y": 506,
+     "w": 370,
      "h": 56,
      "r": 14
     },
     "badge": {
-     "x": 61.1,
-     "y": 518
+     "x": 356,
+     "y": 542
     },
-    "arrow": "M75.6 510.2 Q82.6 506.5 101.4 516.6",
-    "head": "M96.8 508.7 L101.4 516.6 L92.3 517.1"
+    "arrow": "",
+    "head": ""
+   }
+  ]
+ },
+ "start-menu": {
+  "title": "Open your settings",
+  "w": 390,
+  "h": 473,
+  "alt": "The menu open on a phone, with your picture near the top.",
+  "marks": [
+   {
+    "label": "Tap the three lines at the top right. They turn into an X while the menu is open",
+    "ring": {
+     "x": 328,
+     "y": 6,
+     "w": 52,
+     "h": 52,
+     "r": 14
+    },
+    "badge": {
+     "x": 289,
+     "y": 32
+    },
+    "arrow": "M302.2 24.9 Q308.5 21.5 325.4 30.6",
+    "head": "M321.2 23.4 L325.4 30.6 L317.1 31"
+   },
+   {
+    "label": "Tap your picture, or your initial if you haven't added one",
+    "ring": {
+     "x": 103,
+     "y": 88,
+     "w": 48,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 190,
+     "y": 110
+    },
+    "arrow": "M176.8 117.1 Q170.5 120.5 153.6 111.4",
+    "head": "M157.8 118.6 L153.6 111.4 L161.9 111"
+   }
+  ]
+ },
+ "profile-character": {
+  "title": "Find Your character",
+  "w": 390,
+  "h": 242,
+  "alt": "The card called Your character in Settings, with its Edit button.",
+  "marks": [
+   {
+    "label": "Scroll down to this card and press Edit your character",
+    "ring": {
+     "x": 31,
+     "y": 139,
+     "w": 162.8,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 112.4,
+     "y": 203.5
+    },
+    "arrow": "M102.2 192.5 Q101.9 192.3 110.4 183.2",
+    "head": "M102.4 185.4 L110.4 183.2 L108.7 191.3"
+   }
+  ]
+ },
+ "profile-kind": {
+  "title": "What kind of advocate are you?",
+  "w": 340,
+  "h": 820,
+  "alt": "Eight boxes to choose from, like Consumer and Shop owner, and a box for how many years.",
+  "marks": [
+   {
+    "label": "Tap the one that fits you best",
+    "ring": {
+     "x": 10,
+     "y": 98,
+     "w": 320,
+     "h": 75.7,
+     "r": 14
+    },
+    "badge": {
+     "x": 306,
+     "y": 153.7
+    },
+    "arrow": "",
+    "head": ""
+   },
+   {
+    "label": "How many years you've used kratom",
+    "ring": {
+     "x": 10,
+     "y": 751.6,
+     "w": 140,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 189,
+     "y": 776.6
+    },
+    "arrow": "M175.8 783.7 Q169.5 787.1 152.6 778",
+    "head": "M156.8 785.2 L152.6 778 L160.9 777.6"
+   }
+  ]
+ },
+ "profile-save": {
+  "title": "Choose who sees you, then save",
+  "w": 340,
+  "h": 244,
+  "alt": "The bottom of the story page, with the profile visibility menu and the Save character button.",
+  "marks": [
+   {
+    "label": "Who can find your @name. Your story stays private either way",
+    "ring": {
+     "x": 10,
+     "y": 110,
+     "w": 320,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 275,
+     "y": 140
+    },
+    "arrow": "",
+    "head": ""
+   },
+   {
+    "label": "Press Save character. If you skip this, nothing is kept",
+    "ring": {
+     "x": 10,
+     "y": 172,
+     "w": 153.4,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 202.4,
+     "y": 196
+    },
+    "arrow": "M189.2 203.1 Q182.9 206.5 166 197.4",
+    "head": "M170.2 204.6 L166 197.4 L174.3 197"
    }
   ]
  },
@@ -175,275 +319,707 @@
    }
   ]
  },
- "email-connect": {
-  "title": "Connect your email once",
-  "w": 968,
-  "h": 1009,
-  "alt": "The Integrations section of Settings, with Gmail and the Yahoo, AOL and iCloud options.",
+ "email-integrations": {
+  "title": "Find Integrations",
+  "w": 390,
+  "h": 694,
+  "alt": "The list of sections at the top of Settings on a phone.",
   "marks": [
    {
-    "label": "Gmail: press Connect and pick your account. If it says Gmail is full, use the next one",
+    "label": "Tap Integrations. It jumps down to the email section",
     "ring": {
-     "x": 95,
-     "y": 212,
+     "x": 10,
+     "y": 564,
+     "w": 137.9,
+     "h": 44,
+     "r": 14
+    },
+    "badge": {
+     "x": 164.4,
+     "y": 586
+    },
+    "arrow": "M155.1 597.8 Q156.2 596.5 149.8 588.4",
+    "head": "M150.7 596.6 L149.8 588.4 L157.5 591.2"
+   }
+  ]
+ },
+ "email-connect": {
+  "title": "Connect your Gmail",
+  "w": 364,
+  "h": 804,
+  "alt": "The Gmail box in Settings, with the Connect Gmail button and a table of daily limits.",
+  "marks": [
+   {
+    "label": "Press Connect Gmail. If it says Gmail is full for now, go to the Yahoo, AOL or iCloud step",
+    "ring": {
+     "x": 18,
+     "y": 152,
      "w": 166.2,
      "h": 48,
      "r": 14
     },
     "badge": {
-     "x": 326.7,
-     "y": 236
+     "x": 223.2,
+     "y": 176
     },
-    "arrow": "M304.5 247.9 Q294 253.6 263.8 237.4",
-    "head": "M270.8 249.4 L263.8 237.4 L277.7 236.6"
+    "arrow": "M210 183.1 Q203.7 186.5 186.8 177.4",
+    "head": "M191 184.6 L186.8 177.4 L195.1 177"
    },
    {
-    "label": "Yahoo, AOL or iCloud: pick yours",
+    "label": "We stop well before your email company's daily limit. The rest goes out the next day",
     "ring": {
-     "x": 95,
-     "y": 744,
+     "x": 31,
+     "y": 313,
+     "w": 302,
+     "h": 340,
+     "r": 14
+    },
+    "badge": {
+     "x": 309,
+     "y": 633
+    },
+    "arrow": "",
+    "head": ""
+   }
+  ]
+ },
+ "google-account": {
+  "title": "Pick your Gmail account",
+  "w": 390,
+  "h": 437,
+  "alt": "A drawing of Google's Choose an account screen.",
+  "marks": [
+   {
+    "label": "Tap the Gmail address you want your letters to come from",
+    "ring": {
+     "x": 16,
+     "y": 199.2,
+     "w": 358,
+     "h": 82,
+     "r": 14
+    },
+    "badge": {
+     "x": 369.8,
+     "y": 177.5
+    },
+    "arrow": "M362.8 190.8 Q356.4 203.2 332.1 212.1",
+    "head": "M340.2 213.7 L332.1 212.1 L337.2 205.6"
+   }
+  ]
+ },
+ "google-warning": {
+  "title": "Google's warning",
+  "w": 390,
+  "h": 490,
+  "alt": "A drawing of Google's warning that it hasn't verified this app, with a small Advanced link.",
+  "marks": [
+   {
+    "label": "Press the small word Advanced, not the blue button",
+    "ring": {
+     "x": 16,
+     "y": 397.2,
+     "w": 77.4,
+     "h": 32,
+     "r": 14
+    },
+    "badge": {
+     "x": 54.7,
+     "y": 453.2
+    },
+    "arrow": "M44.8 441.9 Q44.2 441.2 52.7 431.5",
+    "head": "M44.8 433.9 L52.7 431.5 L51.3 439.6"
+   }
+  ]
+ },
+ "google-advanced": {
+  "title": "Keep going",
+  "w": 390,
+  "h": 468,
+  "alt": "A drawing of the same warning with more text open and a link that says Go to iKratom, unsafe.",
+  "marks": [
+   {
+    "label": "Press the link at the bottom that starts with Go to",
+    "ring": {
+     "x": 16,
+     "y": 401.7,
+     "w": 161.8,
+     "h": 32,
+     "r": 14
+    },
+    "badge": {
+     "x": 216.8,
+     "y": 417.7
+    },
+    "arrow": "M203.6 424.8 Q197.3 428.2 180.4 419.1",
+    "head": "M184.6 426.3 L180.4 419.1 L188.7 418.7"
+   }
+  ]
+ },
+ "google-allow": {
+  "title": "Say yes",
+  "w": 390,
+  "h": 651,
+  "alt": "A drawing of Google asking whether iKratom may have access, with Cancel and Continue.",
+  "marks": [
+   {
+    "label": "Scroll down and press Continue",
+    "ring": {
+     "x": 196,
+     "y": 545.6,
+     "w": 178,
+     "h": 61,
+     "r": 14
+    },
+    "badge": {
+     "x": 285,
+     "y": 523.1
+    },
+    "arrow": "M295.2 534.1 Q295.5 534.4 287 543.4",
+    "head": "M295 541.2 L287 543.4 L288.7 535.3"
+   }
+  ]
+ },
+ "google-details": {
+  "title": "The only thing we can do",
+  "w": 390,
+  "h": 332,
+  "alt": "A drawing of Google's App details screen, listing one permission: Send email on your behalf.",
+  "marks": [
+   {
+    "label": "This is the only permission. It lets us send, and nothing else",
+    "ring": {
+     "x": 16,
+     "y": 198,
+     "w": 358,
+     "h": 64,
+     "r": 14
+    },
+    "badge": {
+     "x": 195,
+     "y": 284.5
+    },
+    "arrow": "M184.8 273.5 Q184.5 273.3 193 264.2",
+    "head": "M185 266.4 L193 264.2 L191.3 272.3"
+   }
+  ]
+ },
+ "google-notice": {
+  "title": "Google checks it was you",
+  "w": 390,
+  "h": 469,
+  "alt": "A drawing of Google's notice that iKratom was granted access, with Yes, it was me.",
+  "marks": [
+   {
+    "label": "If you just connected, press Yes, it was me",
+    "ring": {
+     "x": 16,
+     "y": 323.1,
+     "w": 183.2,
+     "h": 61,
+     "r": 14
+    },
+    "badge": {
+     "x": 238.2,
+     "y": 353.6
+    },
+    "arrow": "M225 360.7 Q218.7 364.1 201.8 355",
+    "head": "M206 362.2 L201.8 355 L210.1 354.6"
+   }
+  ]
+ },
+ "email-app-password": {
+  "title": "Connect Yahoo, AOL or iCloud",
+  "w": 382,
+  "h": 463,
+  "alt": "The box for Yahoo, AOL and iCloud, with a place to paste an app password.",
+  "marks": [
+   {
+    "label": "Pick yours",
+    "ring": {
+     "x": 27,
+     "y": 171,
      "w": 275.2,
      "h": 42,
      "r": 14
     },
     "badge": {
-     "x": 29.5,
-     "y": 765
+     "x": 326.2,
+     "y": 192
     },
-    "arrow": "M51.7 753.1 Q62.2 747.4 92.4 763.6",
-    "head": "M85.4 751.6 L92.4 763.6 L78.5 764.4"
+    "arrow": "M314.9 201.9 Q314.2 202.5 304.5 194",
+    "head": "M306.9 201.9 L304.5 194 L312.6 195.4"
    },
    {
     "label": "Follow this link to make an app password. It is not your normal password",
     "ring": {
-     "x": 134.8,
-     "y": 782,
+     "x": 66.8,
+     "y": 209,
      "w": 231.1,
      "h": 28,
      "r": 14
     },
     "badge": {
-     "x": 431.4,
-     "y": 796
+     "x": 321.9,
+     "y": 223
     },
-    "arrow": "M409.2 807.9 Q398.7 813.6 368.5 797.4",
-    "head": "M375.5 809.4 L368.5 797.4 L382.4 796.6"
+    "arrow": "M310.6 232.9 Q309.9 233.5 300.2 225",
+    "head": "M302.6 232.9 L300.2 225 L308.3 226.4"
    },
    {
     "label": "Paste the app password above, then press Connect",
     "ring": {
-     "x": 95,
-     "y": 898,
+     "x": 27,
+     "y": 325,
      "w": 176.1,
      "h": 48,
      "r": 14
     },
     "badge": {
-     "x": 336.6,
-     "y": 922
+     "x": 242.1,
+     "y": 349
     },
-    "arrow": "M314.4 933.9 Q303.9 939.6 273.7 923.4",
-    "head": "M280.7 935.4 L273.7 923.4 L287.6 922.6"
+    "arrow": "M228.9 356.1 Q222.6 359.5 205.7 350.4",
+    "head": "M209.9 357.6 L205.7 350.4 L214 350"
    }
   ]
  },
  "email-test": {
   "title": "Send yourself a test letter",
-  "w": 916,
-  "h": 180,
-  "alt": "Settings showing a connected email and the test letter button.",
+  "w": 390,
+  "h": 210,
+  "alt": "Settings showing the test letter button.",
   "marks": [
    {
     "label": "Sends one letter from you to you, so you see just what an office gets",
     "ring": {
-     "x": 41,
-     "y": 97,
+     "x": 31,
+     "y": 107,
      "w": 206.2,
      "h": 42,
      "r": 14
     },
     "badge": {
-     "x": 309.1,
-     "y": 118
+     "x": 134.1,
+     "y": 171.5
     },
-    "arrow": "M288.1 129.3 Q278.1 134.7 249.8 119.4",
-    "head": "M256.4 130.7 L249.8 119.4 L262.9 118.7"
+    "arrow": "M123.9 160.5 Q123.6 160.3 132.1 151.2",
+    "head": "M124.1 153.4 L132.1 151.2 L130.4 159.3"
    }
   ]
  },
  "send-list": {
-  "title": "Pick a letter",
-  "w": 1136,
-  "h": 610,
-  "alt": "The campaigns page, with the email status, the state filter and the first letters.",
+  "title": "Find a letter",
+  "w": 390,
+  "h": 516,
+  "alt": "The campaigns page on a phone, with the filters, the first letter and the buttons along the bottom.",
   "marks": [
    {
-    "label": "Green means one tap will send",
+    "label": "Press Campaigns at the bottom of any page",
     "ring": {
-     "x": 18,
-     "y": 126,
-     "w": 1100,
-     "h": 104,
+     "x": 72,
+     "y": 454,
+     "w": 90,
+     "h": 59,
      "r": 14
     },
     "badge": {
-     "x": 1050.7,
-     "y": 81.9
+     "x": 117,
+     "y": 433
     },
-    "arrow": "M1038.7 105 Q1027.6 126.4 983.3 142.6",
-    "head": "M997.3 145.5 L983.3 142.6 L992.2 131.4"
+    "arrow": "M127.6 443.6 Q127.5 443.5 119.1 451.9",
+    "head": "M127.1 450 L119.1 451.9 L121 443.9"
    },
    {
-    "label": "Show only letters for your state",
+    "label": "By urgency puts the ones that can't wait at the top",
     "ring": {
-     "x": 89.3,
-     "y": 304,
+     "x": 156,
+     "y": 6,
+     "w": 142,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 337,
+     "y": 30
+    },
+    "arrow": "M323.8 37.1 Q317.5 40.5 300.6 31.4",
+    "head": "M304.8 38.6 L300.6 31.4 L308.9 31"
+   },
+   {
+    "label": "Only letters for your state",
+    "ring": {
+     "x": 81.3,
+     "y": 54,
      "w": 134.8,
      "h": 38,
      "r": 14
     },
     "badge": {
-     "x": 156.7,
-     "y": 391.4
+     "x": 255.1,
+     "y": 73
     },
-    "arrow": "M141.3 370.5 Q138.5 366.7 154.9 344.4",
-    "head": "M141.7 349.8 L154.9 344.4 L153.7 358.7"
+    "arrow": "M241.9 80.1 Q235.6 83.5 218.7 74.4",
+    "head": "M222.9 81.6 L218.7 74.4 L227 74"
    },
    {
-    "label": "Open one to read it",
+    "label": "Hides the ones you've done. You'll see this after your first letter",
     "ring": {
-     "x": 39,
-     "y": 454,
-     "w": 324.7,
+     "x": 138.9,
+     "y": 156,
+     "w": 132.3,
+     "h": 38,
+     "r": 14
+    },
+    "badge": {
+     "x": 310.2,
+     "y": 175
+    },
+    "arrow": "M297 182.1 Q290.7 185.5 273.8 176.4",
+    "head": "M278 183.6 L273.8 176.4 L282.1 176"
+   },
+   {
+    "label": "Tap a letter to open it",
+    "ring": {
+     "x": 31,
+     "y": 306,
+     "w": 328,
      "h": 52,
      "r": 14
     },
     "badge": {
-     "x": 393.3,
-     "y": 401.1
+     "x": 358.5,
+     "y": 279.2
     },
-    "arrow": "M381.3 424.1 Q370.2 445.6 325.9 461.8",
-    "head": "M339.9 464.6 L325.9 461.8 L334.8 450.6"
+    "arrow": "M351.6 292.5 Q345.2 304.9 320.8 313.8",
+    "head": "M328.9 315.4 L320.8 313.8 L325.9 307.3"
    }
   ]
  },
  "send-campaign": {
   "title": "Make the letter yours",
-  "w": 834,
-  "h": 573,
-  "alt": "A campaign's letter: the list of legislators, the Personalize button and the letter itself.",
+  "w": 352,
+  "h": 610,
+  "alt": "A letter on a phone: the list of legislators, the Personalize button and the letter itself.",
   "marks": [
    {
     "label": "Works your own story into the letter",
     "ring": {
-     "x": 552.7,
-     "y": 27,
+     "x": 16,
+     "y": 50,
      "w": 189.6,
      "h": 34,
      "r": 14
     },
     "badge": {
-     "x": 496.3,
-     "y": 44
+     "x": 110.8,
+     "y": 103.5
     },
-    "arrow": "M515.4 33.7 Q524.5 28.8 550.1 42.6",
-    "head": "M544.1 32.3 L550.1 42.6 L538.1 43.2"
+    "arrow": "M99.8 93.3 Q100.3 93.8 108.6 86",
+    "head": "M100.5 87.7 L108.6 86 L106.4 94"
    },
    {
-    "label": "Everyone it goes to. Tap a name to see their record",
+    "label": "Who gets it. Tap a name to see their record",
     "ring": {
-     "x": 512.7,
-     "y": 119,
-     "w": 229.5,
+     "x": 16,
+     "y": 122,
+     "w": 251.9,
      "h": 38,
      "r": 14
     },
     "badge": {
-     "x": 798.6,
-     "y": 138
+     "x": 306.9,
+     "y": 141
     },
-    "arrow": "M779.5 148.3 Q770.4 153.2 744.8 139.4",
-    "head": "M750.8 149.7 L744.8 139.4 L756.8 138.8"
+    "arrow": "M293.7 148.1 Q287.4 151.5 270.5 142.4",
+    "head": "M274.7 149.6 L270.5 142.4 L278.8 142"
    },
    {
-    "label": "The letter. Read every line and change anything you like",
+    "label": "The letter. Change anything you like, or delete it and write your own",
     "ring": {
-     "x": 20,
-     "y": 323,
-     "w": 794,
+     "x": 16,
+     "y": 360,
+     "w": 320,
      "h": 230,
      "r": 14
     },
     "badge": {
-     "x": 417,
-     "y": 297
+     "x": 312,
+     "y": 570
     },
-    "arrow": "M433.5 311.1 Q432.2 310 419.3 321",
-    "head": "M431.1 319.2 L419.3 321 L422.9 309.7"
+    "arrow": "",
+    "head": ""
+   }
+  ]
+ },
+ "send-clip": {
+  "title": "Add your voice or your face",
+  "w": 376,
+  "h": 189,
+  "alt": "The Personal message box, with Record audio, Record video and an upload link.",
+  "marks": [
+   {
+    "label": "Just your voice, up to 30 seconds",
+    "ring": {
+     "x": 34,
+     "y": 104,
+     "w": 129.3,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 17.5,
+     "y": 125
+    },
+    "arrow": "M26.8 113.2 Q25.8 114.5 32.1 122.6",
+    "head": "M31.2 114.4 L32.1 122.6 L24.4 119.8"
+   },
+   {
+    "label": "Or a short video",
+    "ring": {
+     "x": 159.3,
+     "y": 104,
+     "w": 129,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 312.3,
+     "y": 125
+    },
+    "arrow": "M301 134.9 Q300.3 135.5 290.6 127",
+    "head": "M293 134.9 L290.6 127 L298.7 128.4"
+   },
+   {
+    "label": "Already recorded one? Add it here",
+    "ring": {
+     "x": 34,
+     "y": 142,
+     "w": 273.3,
+     "h": 28.5,
+     "r": 14
+    },
+    "badge": {
+     "x": 331.3,
+     "y": 156.3
+    },
+    "arrow": "M320 166.1 Q319.3 166.8 309.6 158.2",
+    "head": "M312 166.1 L309.6 158.2 L317.7 159.6"
    }
   ]
  },
  "send-batch": {
   "title": "One tap sends to every office",
-  "w": 898,
-  "h": 399,
-  "alt": "The one-click send box with a button to send every letter.",
+  "w": 340,
+  "h": 557,
+  "alt": "The one-click send box on a phone, with a button to send every letter.",
   "marks": [
    {
     "label": "One separate letter to each office, from your own address",
     "ring": {
-     "x": 119,
-     "y": 152,
-     "w": 724,
-     "h": 64,
+     "x": 45,
+     "y": 230,
+     "w": 250,
+     "h": 88,
      "r": 14
     },
     "badge": {
-     "x": 58.4,
-     "y": 184
+     "x": 304.3,
+     "y": 209.3
     },
-    "arrow": "M78.9 173 Q88.7 167.7 116.4 182.6",
-    "head": "M109.9 171.5 L116.4 182.6 L103.6 183.3"
+    "arrow": "M297.3 222.6 Q290.9 235 266.6 243.9",
+    "head": "M274.7 245.6 L266.6 243.9 L271.7 237.5"
+   }
+  ]
+ },
+ "send-progress": {
+  "title": "Watch them go",
+  "w": 340,
+  "h": 436,
+  "alt": "The send box part of the way through, showing 6 of 10 letters sent.",
+  "marks": [
+   {
+    "label": "How many have gone. You can close the page and it keeps going",
+    "ring": {
+     "x": 45,
+     "y": 130,
+     "w": 102.4,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 171.4,
+     "y": 144
+    },
+    "arrow": "M160.1 153.9 Q159.4 154.5 149.7 146",
+    "head": "M152.1 153.9 L149.7 146 L157.8 147.4"
+   },
+   {
+    "label": "Changed your mind? Stop the rest here",
+    "ring": {
+     "x": 45,
+     "y": 166,
+     "w": 152.2,
+     "h": 28,
+     "r": 14
+    },
+    "badge": {
+     "x": 236.2,
+     "y": 180
+    },
+    "arrow": "M223 187.1 Q216.7 190.5 199.8 181.4",
+    "head": "M204 188.6 L199.8 181.4 L208.1 181"
+   },
+   {
+    "label": "How many you can still send today",
+    "ring": {
+     "x": 45,
+     "y": 197,
+     "w": 192.9,
+     "h": 28.5,
+     "r": 14
+    },
+    "badge": {
+     "x": 141.5,
+     "y": 273.5
+    },
+    "arrow": "M135.4 259.8 Q131 249.5 140.2 228.2",
+    "head": "M133.5 233 L140.2 228.2 L141.4 236.4"
+   }
+  ]
+ },
+ "send-call": {
+  "title": "Call from the same page",
+  "w": 342,
+  "h": 805,
+  "alt": "The Or call instead section, with talking points, a phone number and the Call now button.",
+  "marks": [
+   {
+    "label": "Press Show talking points before you dial",
+    "ring": {
+     "x": 30,
+     "y": 122,
+     "w": 131.6,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 200.6,
+     "y": 150
+    },
+    "arrow": "M187.4 157.1 Q181.1 160.5 164.2 151.4",
+    "head": "M168.4 158.6 L164.2 151.4 L172.5 151"
+   },
+   {
+    "label": "Things to say, taken from the letter. Use your own words",
+    "ring": {
+     "x": 47,
+     "y": 227,
+     "w": 244,
+     "h": 316,
+     "r": 14
+    },
+    "badge": {
+     "x": 307.5,
+     "y": 385
+    },
+    "arrow": "M298.2 396.8 Q299.3 395.5 292.9 387.4",
+    "head": "M293.8 395.6 L292.9 387.4 L300.6 390.2"
+   },
+   {
+    "label": "Dials for you",
+    "ring": {
+     "x": 43,
+     "y": 737,
+     "w": 128,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 20.5,
+     "y": 765
+    },
+    "arrow": "M31.5 754.8 Q31.8 754.5 40.8 763",
+    "head": "M38.6 755 L40.8 763 L32.7 761.3"
+   },
+   {
+    "label": "Press this after, so it counts",
+    "ring": {
+     "x": 167,
+     "y": 737,
+     "w": 128,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 317.5,
+     "y": 765
+    },
+    "arrow": "M306.5 775.2 Q306.3 775.5 297.2 767",
+    "head": "M299.4 775 L297.2 767 L305.3 768.7"
+   }
+  ]
+ },
+ "send-share": {
+  "title": "Pass it on",
+  "w": 348,
+  "h": 258,
+  "alt": "The share buttons at the bottom of a letter's page.",
+  "marks": [
+   {
+    "label": "Copy the link and send it to a friend",
+    "ring": {
+     "x": 126,
+     "y": 182,
+     "w": 85.5,
+     "h": 42,
+     "r": 14
+    },
+    "badge": {
+     "x": 234,
+     "y": 203
+    },
+    "arrow": "M223 213.2 Q222.8 213.5 213.7 205",
+    "head": "M215.9 213 L213.7 205 L221.8 206.7"
    }
   ]
  },
  "personalize-story": {
   "title": "Tell us your story once",
-  "w": 738,
-  "h": 456,
-  "alt": "The story page, with boxes for your story and what you would lose.",
+  "w": 340,
+  "h": 518,
+  "alt": "The story page on a phone, with boxes for your story and what you would lose.",
   "marks": [
    {
     "label": "Two or three true things: your work, your family, how leaf fits your day",
     "ring": {
-     "x": 84,
-     "y": 64,
-     "w": 570,
+     "x": 10,
+     "y": 110,
+     "w": 320,
      "h": 190,
      "r": 14
     },
     "badge": {
-     "x": 677,
-     "y": 159
+     "x": 306,
+     "y": 280
     },
-    "arrow": "M664.5 173.6 Q665.5 172.4 656 161.3",
-    "head": "M657.6 171.7 L656 161.3 L666 164.5"
+    "arrow": "",
+    "head": ""
    },
    {
-    "label": "What a ban would take from you",
+    "label": "What a ban would take from you. One sentence is enough",
     "ring": {
-     "x": 84,
-     "y": 341.5,
-     "w": 570,
+     "x": 10,
+     "y": 403.5,
+     "w": 320,
      "h": 90,
      "r": 14
     },
     "badge": {
-     "x": 684.7,
-     "y": 386.5
+     "x": 306,
+     "y": 473.5
     },
-    "arrow": "M670.3 399.1 Q669.4 399.9 656.3 388.5",
-    "head": "M659.4 398.6 L656.3 388.5 L666.7 390.2"
+    "arrow": "",
+    "head": ""
    }
   ]
  },
@@ -1657,81 +2233,81 @@
  },
  "role-tick": {
   "title": "Tell us what you do",
-  "w": 962,
-  "h": 216,
+  "w": 390,
+  "h": 210,
   "alt": "Two boxes in Settings, one for shop owners and one for medical professionals.",
   "marks": [
    {
     "label": "Tick this if you own or run a shop",
     "ring": {
-     "x": 94,
-     "y": 90,
-     "w": 28,
-     "h": 28,
-     "r": 14
+     "x": 34,
+     "y": 105,
+     "w": 322,
+     "h": 26,
+     "r": 13
     },
     "badge": {
-     "x": 39,
-     "y": 104
+     "x": 332,
+     "y": 118
     },
-    "arrow": "M60.1 90.6 Q66.5 86.5 91.5 102.4",
-    "head": "M85.4 90 L91.5 102.4 L77.7 102.2"
+    "arrow": "",
+    "head": ""
    },
    {
     "label": "Tick this if you work in health care, then press Save changes",
     "ring": {
-     "x": 94,
-     "y": 122,
-     "w": 28,
-     "h": 28,
+     "x": 34,
+     "y": 137,
+     "w": 322,
+     "h": 46,
      "r": 14
     },
     "badge": {
-     "x": 56.3,
-     "y": 181.5
+     "x": 332,
+     "y": 163
     },
-    "arrow": "M63.2 157.5 Q65.3 150.3 94.5 145.7",
-    "head": "M81.8 140.4 L94.5 145.7 L84.1 154.6"
+    "arrow": "",
+    "head": ""
    }
   ]
  },
  "profile-page": {
   "title": "Your profile page",
-  "w": 824,
-  "h": 391,
+  "w": 390,
+  "h": 437,
   "alt": "The page where you edit your profile, with the photo button, the bio box and the menu for who can see it.",
   "marks": [
    {
     "label": "Add a photo or a drawing. It's optional",
     "ring": {
-     "x": 54,
-     "y": 128,
+     "x": 10,
+     "y": 214,
      "w": 272.8,
      "h": 50,
      "r": 14
     },
     "badge": {
-     "x": 382.4,
-     "y": 153
+     "x": 289.2,
+     "y": 186.9
     },
-    "arrow": "M363.6 163.1 Q354.6 168 329.4 154.4",
-    "head": "M335.4 164.6 L329.4 154.4 L341.2 153.8"
+    "arrow": "M282.3 200.2 Q275.9 212.6 251.5 221.5",
+    "head": "M259.6 223.1 L251.5 221.5 L256.6 215"
    },
    {
     "label": "Choose who sees each part",
     "ring": {
-     "x": 628,
-     "y": 211,
+     "x": 242,
+     "y": 293,
      "w": 121,
      "h": 40,
      "r": 14
     },
     "badge": {
-     "x": 688.5,
-     "y": 155.4
+     "x": 302.5,
+     "y": 270.5
     },
-    "arrow": "M698.6 174.2 Q703.5 183.2 689.9 208.4",
-    "head": "M700.1 202.4 L689.9 208.4 L689.3 196.6"
+    "arrow": "M312.7 281.5 Q313 281.8 304.5 290.8",
+    "head": "M312.5 288.6 L304.5 290.8 L306.2 282.7"
    }
   ]
  },

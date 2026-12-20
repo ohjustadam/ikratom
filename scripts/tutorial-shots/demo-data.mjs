@@ -30,6 +30,8 @@ export const demoProfile = (role) => ({
   id: DEMO_ID,
   full_name: "Jordan Rivera",
   email: "jordan@example.com",
+  // Without this, example.com reads as a paid Google account with higher limits.
+  email_provider_tier: "gmail_free",
   phone: null,
   street: "123 Main St",
   city: "Norman",
@@ -113,6 +115,9 @@ export const demoTables = (role) => ({
     { id: ID(402), user_id: DEMO_ID, kind: "campaign", title: "New campaign for Oklahoma", body: "A letter to your legislators is ready to send.", link: "/campaigns", read_at: null, created_at: ago(20), pushed_at: null },
     { id: ID(403), user_id: DEMO_ID, kind: "meeting", title: "Hearing in your state this week", body: "See the date, the room and how to speak.", link: "/calendar", read_at: ago(40), created_at: ago(50), pushed_at: null },
   ],
+  // "sending": part of the way through a send. No campaign_id, so it matches any letter.
+  campaign_send_batches: role === "sending" ? [{ id: ID(601), user_id: DEMO_ID, status: "sending", total_count: 10, sent_count: 6, failed_count: 0, pause_reason: null, provider: "gmail", provider_tier: "gmail_free", created_at: ago(0.05) }] : [],
+  campaign_send_batch_items: [],
   user_notification_prefs: [],
   blocked_users: [], user_blocks: [], dm_participants: [], dm_conversations: [], dm_messages: [],
   leader_invites: [], saved_searches: [], user_badges: [], campaign_actions: [], campaign_sends: [], call_logs: [],
@@ -140,7 +145,11 @@ export const demoTables = (role) => ({
   ],
 });
 
-export const demoRpc = () => ({
+/** readPublic: reads the live site's public data, for ids that have to be real. */
+export const demoRpc = (role, readPublic) => ({
+  // "sender": has already sent a few letters, so the "Not sent yet" filter shows.
+  my_campaign_history: role !== "sender" ? [] : async () => (await readPublic("/rest/v1/campaigns?select=id&active=eq.true&order=created_at.desc&limit=12&offset=20"))
+    .map((c, i) => ({ campaign_id: c.id, last_sent_at: ago(40 + i * 30), sends: 10 })),
   get_public_profiles: PEOPLE.map(publicRow),
   get_public_profile: PEOPLE.slice(0, 1).map(publicRow),
   check_rate_limit: true,

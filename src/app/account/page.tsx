@@ -90,7 +90,7 @@ export default async function AccountPage({
         {/* ── Sticky sidebar nav ───────────────────────────────── */}
         <nav className="lg:sticky lg:top-24 lg:self-start">
           <ul className="flex flex-wrap gap-1 lg:flex-col lg:gap-0 text-sm">
-            <SideLink href="#identity" emoji="🪪">Identity</SideLink>
+            <SideLink href="#identity" emoji="👤">Identity</SideLink>
             <SideLink href="#notifications" emoji="🔔">Notifications</SideLink>
             <SideLink href="#security-privacy" emoji="🔒">Security &amp; privacy</SideLink>
             <SideLink href="#appearance" emoji="🎨">Appearance</SideLink>
@@ -126,7 +126,7 @@ export default async function AccountPage({
             <LinkCard
               href="/account/character"
               title="🎭 Your character"
-              body="Optional fields that power AI tailoring on legislator emails — your kratom story, what's at stake, advocate type, video clip URL, profile visibility."
+              body="Your kratom story, what a ban would take from you, and what kind of advocate you are. Personalize uses them to make each letter sound like you. Your story stays private."
               cta="Edit your character"
             />
 

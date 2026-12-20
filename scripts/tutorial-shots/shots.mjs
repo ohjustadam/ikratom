@@ -7,10 +7,16 @@
  * real elements, so a renamed button fails the run instead of leaving an
  * arrow pointing at nothing.
  */
+import { DRAWN } from "./drawn.mjs";
+
 const btn = (name, o = {}) => (p) => p.getByRole("button", { name, ...o });
 const link = (name, o = {}) => (p) => p.locator("main").getByRole("link", { name, ...o });
 const css = (sel) => (p) => p.locator(sel);
 const card = (heading) => (p) => p.locator("main h3, main h2", { hasText: heading }).first().locator("xpath=..");
+
+const inMenu = (sel) => (p) => p.locator(`[aria-label="Site menu"] ${sel}`).first();
+/** The whole of a drawn screen. */
+const screen = (p) => [p.locator("#screen")];
 
 /** Opens the Help tab, and asks something if given. */
 const help = (question) => async (p) => {
@@ -28,14 +34,48 @@ const helpBtn = (name) => (p) => p.locator("[data-help-panel]").getByRole("butto
 export const SHOTS = [
   // ── Start here ───────────────────────────────────────────────
   {
-    id: "start-signup", title: "Create your free account", path: "/signup", role: "visitor",
-    alt: "The sign-up form, with an email, a username and a password.",
-    frame: (p) => [p.locator("main h1"), p.locator("main form")], pad: [20, 110, 30, 110],
+    id: "start-signup", title: "Create your free account", path: "/signup", role: "visitor", size: "phone",
+    alt: "The sign-up form on a phone, with an email, a username and a password.",
+    frame: (p) => [p.locator("main h1"), p.locator("main form")], pad: [20, 20, 44, 20],
     marks: [
-      { at: (p) => p.locator("main").getByRole("button", { name: "Create account" }).first(), label: "Pick Create account, not Sign in", from: "e" },
-      { at: css('main input[name="username"]'), label: "Choose the @name other members see. Your real name stays private", from: "w" },
-      { at: css('main input[name="password"]'), label: "Make up a password you don't use anywhere else", from: "e" },
-      { at: (p) => p.locator('main form button[type="submit"]'), label: "Press Create account, then open the email we send you", from: "w" },
+      { at: (p) => p.locator("main").getByRole("button", { name: "Create account" }).first(), label: "Pick Create account, not Sign in", from: "n", gap: 1.4 },
+      { at: css('main input[name="username"]'), label: "Choose the @name other members see. Your real name stays private", from: "in" },
+      { at: css('main input[name="password"]'), label: "Make up a password you don't use anywhere else", from: "in" },
+      { at: (p) => p.locator('main form button[type="submit"]'), label: "Press Create account, then open the email we send you", from: "in" },
+    ],
+  },
+  {
+    id: "start-menu", title: "Open your settings", path: "/dashboard", size: "phone", keep: ["menu"],
+    prep: (p) => p.getByRole("button", { name: "Open menu" }).click(),
+    alt: "The menu open on a phone, with your picture near the top.",
+    frame: (p) => [inMenu("button")(p), p.locator('[aria-label="Site menu"]').getByRole("link", { name: "My district" })], pad: [14, 16, 16, 340],
+    marks: [
+      { at: inMenu("button"), label: "Tap the three lines at the top right. They turn into an X while the menu is open", from: "w" },
+      { at: inMenu('[data-tour="account"]'), label: "Tap your picture, or your initial if you haven't added one", from: "e" },
+    ],
+  },
+  {
+    id: "profile-character", title: "Find Your character", path: "/account", size: "phone",
+    alt: "The card called Your character in Settings, with its Edit button.",
+    frame: (p) => [card(/Your character/)(p)], pad: [40, 16, 46, 16],
+    marks: [{ at: link(/Edit your character/), label: "Scroll down to this card and press Edit your character", from: "s", gap: 1.5 }],
+  },
+  {
+    id: "profile-kind", title: "What kind of advocate are you?", path: "/account/character", size: "phone",
+    alt: "Eight boxes to choose from, like Consumer and Shop owner, and a box for how many years.",
+    frame: (p) => [p.getByText("What kind of advocate are you?"), p.locator('main input[name="kratom_years"]')], pad: [20, 16, 24, 16],
+    marks: [
+      { at: (p) => p.locator("main label", { hasText: "Consumer" }), label: "Tap the one that fits you best", from: "in" },
+      { at: css('main input[name="kratom_years"]'), label: "How many years you've used kratom", from: "e" },
+    ],
+  },
+  {
+    id: "profile-save", title: "Choose who sees you, then save", path: "/account/character", size: "phone",
+    alt: "The bottom of the story page, with the profile visibility menu and the Save character button.",
+    frame: (p) => [p.getByText("Profile visibility", { exact: true }), btn("Save character")(p)], pad: [20, 16, 30, 16],
+    marks: [
+      { at: css('main select[name="profile_visibility"]'), label: "Who can find your @name. Your story stays private either way", from: "in", inset: 40 },
+      { at: btn("Save character"), label: "Press Save character. If you skip this, nothing is kept", from: "e" },
     ],
   },
   {
@@ -53,56 +93,167 @@ export const SHOTS = [
   },
   // ── Email ────────────────────────────────────────────────────
   {
-    id: "email-connect", title: "Connect your email once", path: "/account", role: "no-email",
-    alt: "The Integrations section of Settings, with Gmail and the Yahoo, AOL and iCloud options.",
-    frame: (p) => [p.locator("#integrations h2").first(), card(/Yahoo, AOL or iCloud/)(p)], pad: [24, 24, 24, 80],
+    id: "email-integrations", title: "Find Integrations", path: "/account", role: "no-email", size: "phone",
+    alt: "The list of sections at the top of Settings on a phone.",
+    frame: (p) => [p.locator("main h1"), p.locator('main a[href="#data"]')], pad: [20, 16, 20, 16],
+    marks: [{ at: css('main a[href="#integrations"]'), label: "Tap Integrations. It jumps down to the email section", from: "e", gap: 1.1 }],
+  },
+  {
+    id: "email-connect", title: "Connect your Gmail", path: "/account", role: "no-email", size: "phone",
+    alt: "The Gmail box in Settings, with the Connect Gmail button and a table of daily limits.",
+    frame: (p) => [p.locator("#integrations h3").first(), p.getByText("Your email account is protected").locator("xpath=..")], pad: [26, 24, 20, 24], maxHeight: 1250,
     marks: [
-      { at: (p) => p.locator("#integrations").getByText(/Connect Gmail$|Gmail one-click is full/), label: "Gmail: press Connect and pick your account. If it says Gmail is full, use the next one", from: "e" },
-      { at: (p) => ["Yahoo Mail", "AOL Mail", "iCloud Mail"].map((n) => p.getByRole("button", { name: n, exact: true })), label: "Yahoo, AOL or iCloud: pick yours", from: "w" },
-      { at: link(/make an app password/), label: "Follow this link to make an app password. It is not your normal password", from: "e" },
+      { at: (p) => p.locator("#integrations").getByText(/Connect Gmail$|Gmail one-click is full/), label: "Press Connect Gmail. If it says Gmail is full for now, go to the Yahoo, AOL or iCloud step", from: "e" },
+      { at: (p) => p.locator("#integrations table").first(), label: "We stop well before your email company's daily limit. The rest goes out the next day", from: "in" },
+    ],
+  },
+  {
+    id: "google-account", title: "Pick your Gmail account", html: DRAWN.account, size: "phone",
+    alt: "A drawing of Google's Choose an account screen.",
+    frame: screen, pad: [0, 0, 0, 0],
+    marks: [{ at: css("#mine"), label: "Tap the Gmail address you want your letters to come from", from: "ne", gap: 1.1 }],
+  },
+  {
+    id: "google-warning", title: "Google's warning", html: DRAWN.warning, size: "phone",
+    alt: "A drawing of Google's warning that it hasn't verified this app, with a small Advanced link.",
+    frame: screen, pad: [0, 0, 24, 0],
+    marks: [{ at: css("#advanced"), label: "Press the small word Advanced, not the blue button", from: "s", gap: 1.6 }],
+  },
+  {
+    id: "google-advanced", title: "Keep going", html: DRAWN.advanced, size: "phone",
+    alt: "A drawing of the same warning with more text open and a link that says Go to iKratom, unsafe.",
+    frame: screen, pad: [0, 0, 10, 0],
+    marks: [{ at: css("#go"), label: "Press the link at the bottom that starts with Go to", from: "e" }],
+  },
+  {
+    id: "google-allow", title: "Say yes", html: DRAWN.allow, size: "phone",
+    alt: "A drawing of Google asking whether iKratom may have access, with Cancel and Continue.",
+    frame: screen, pad: [0, 0, 20, 0],
+    marks: [{ at: css("#continue"), label: "Scroll down and press Continue", from: "n", gap: 1.5 }],
+  },
+  {
+    id: "google-details", title: "The only thing we can do", html: DRAWN.details, size: "phone",
+    alt: "A drawing of Google's App details screen, listing one permission: Send email on your behalf.",
+    frame: screen, pad: [0, 0, 0, 0],
+    marks: [{ at: css("#send"), label: "This is the only permission. It lets us send, and nothing else", from: "s", gap: 1.5 }],
+  },
+  {
+    id: "google-notice", title: "Google checks it was you", html: DRAWN.notice, size: "phone",
+    alt: "A drawing of Google's notice that iKratom was granted access, with Yes, it was me.",
+    frame: screen, pad: [0, 0, 0, 0],
+    marks: [{ at: css("#yes"), label: "If you just connected, press Yes, it was me", from: "e" }],
+  },
+  {
+    id: "email-app-password", title: "Connect Yahoo, AOL or iCloud", path: "/account", role: "no-email", size: "phone",
+    alt: "The box for Yahoo, AOL and iCloud, with a place to paste an app password.",
+    frame: (p) => [card(/Yahoo, AOL or iCloud/)(p)], pad: [20, 12, 20, 12],
+    marks: [
+      { at: (p) => ["Yahoo Mail", "AOL Mail", "iCloud Mail"].map((n) => p.getByRole("button", { name: n, exact: true })), label: "Pick yours", from: "e", gap: 1.6 },
+      { at: link(/make an app password/), label: "Follow this link to make an app password. It is not your normal password", from: "e", gap: 1.6 },
       { at: btn(/^Connect Yahoo/), label: "Paste the app password above, then press Connect", from: "e" },
     ],
   },
   {
-    id: "email-test", title: "Send yourself a test letter", path: "/account",
-    alt: "Settings showing a connected email and the test letter button.",
-    frame: (p) => [card("Test letter")(p)], pad: [26, 26, 26, 26],
-    marks: [{ at: (p) => card("Test letter")(p).getByRole("button"), label: "Sends one letter from you to you, so you see just what an office gets", from: "e" }],
+    id: "email-test", title: "Send yourself a test letter", path: "/account", size: "phone",
+    alt: "Settings showing the test letter button.",
+    frame: (p) => [card("Test letter")(p)], pad: [20, 16, 46, 16],
+    marks: [{ at: (p) => card("Test letter")(p).getByRole("button"), label: "Sends one letter from you to you, so you see just what an office gets", from: "s", gap: 1.5 }],
   },
   // ── Letters ──────────────────────────────────────────────────
   {
-    id: "send-list", title: "Pick a letter", path: "/campaigns",
-    alt: "The campaigns page, with the email status, the state filter and the first letters.",
-    frame: (p) => [p.locator("main h1"), p.locator("main h2").nth(1)], pad: [24, 24, 110, 24],
+    id: "send-list", title: "Find a letter", path: "/campaigns", role: "sender", size: "phone", keep: ["tabs"],
+    after: (p) => p.evaluate(() => {
+      // One letter, then the bar from the bottom of the screen right under it.
+      const cards = [...document.querySelectorAll("main ul.grid > li")];
+      cards.slice(1).forEach((c) => { c.style.display = "none"; });
+      const t = document.querySelector('[data-tour="tabs"]');
+      t.style.setProperty("position", "absolute", "important");
+      t.style.bottom = "auto";
+      t.style.top = `${cards[0].getBoundingClientRect().bottom + scrollY + 18}px`;
+    }),
+    alt: "The campaigns page on a phone, with the filters, the first letter and the buttons along the bottom.",
+    frame: (p) => [p.locator("main select").first(), p.locator('[data-tour="tabs"]')], pad: [12, 0, 0, 16],
     marks: [
-      { at: link(/Email connected/), label: "Green means one tap will send", from: "ne", gap: 1.1 },
-      { at: btn(/^Your state/), label: "Show only letters for your state", from: "s", gap: 1.9 },
-      { at: (p) => p.locator("main h2").first(), label: "Open one to read it", from: "ne", gap: 1.1 },
+      { at: (p) => p.locator('[data-tour="tabs"]').getByRole("link", { name: "Campaigns" }), label: "Press Campaigns at the bottom of any page", from: "n", gap: 1.4 },
+      { at: (p) => p.locator("main select").nth(1), label: "By urgency puts the ones that can't wait at the top", from: "e" },
+      { at: btn(/^Your state/), label: "Only letters for your state", from: "e" },
+      { at: btn(/^Not sent yet/), label: "Hides the ones you've done. You'll see this after your first letter", from: "e" },
+      { at: (p) => p.locator("main ul.grid > li h2, main ul.grid > li h3").first(), label: "Tap a letter to open it", from: "ne", gap: 1.1 },
     ],
   },
   {
-    id: "send-campaign", title: "Make the letter yours", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027",
-    alt: "A campaign's letter: the list of legislators, the Personalize button and the letter itself.",
-    frame: (p) => [p.locator("main h2", { hasText: "Send to your" }), p.locator("main textarea").first()], pad: [28, 26, 26, 26],
+    id: "send-campaign", title: "Make the letter yours", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027", size: "phone",
+    after: (p) => p.evaluate(() => {
+      // Ten names make the picture too tall to read. Show the first four.
+      const names = [...document.querySelectorAll("main button")].filter((b) => /^State (Rep|Sen)\./.test(b.textContent.trim()));
+      names.slice(4).forEach((b) => { (b.closest("li") ?? b).style.display = "none"; });
+    }),
+    alt: "A letter on a phone: the list of legislators, the Personalize button and the letter itself.",
+    frame: (p) => [p.locator("main h2", { hasText: "Send to your" }), p.locator("main textarea").first()], pad: [20, 22, 26, 22],
     marks: [
-      { at: btn(/Personalize with my story/), label: "Works your own story into the letter", from: "w" },
-      { at: btn(/Jim Grego/), label: "Everyone it goes to. Tap a name to see their record", from: "e" },
-      { at: (p) => p.locator("main textarea").first(), label: "The letter. Read every line and change anything you like", from: "ne", gap: 1.2 },
+      { at: btn(/Personalize with my story/), label: "Works your own story into the letter", from: "s", gap: 1.3 },
+      { at: (p) => p.locator("main button", { hasText: "Rusty Cornwell" }), label: "Who gets it. Tap a name to see their record", from: "e" },
+      { at: (p) => p.locator("main textarea").first(), label: "The letter. Change anything you like, or delete it and write your own", from: "in" },
     ],
   },
   {
-    id: "send-batch", title: "One tap sends to every office", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027",
-    alt: "The one-click send box with a button to send every letter.",
-    frame: (p) => [p.getByText("⚡ One-click send").locator("xpath=ancestor::div[contains(@class,'border-2')]")], pad: [26, 26, 26, 90],
-    marks: [{ at: btn(/^Send \d+ personal/), label: "One separate letter to each office, from your own address", from: "w" }],
+    id: "send-clip", title: "Add your voice or your face", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027", size: "phone",
+    alt: "The Personal message box, with Record audio, Record video and an upload link.",
+    frame: (p) => [p.getByText("Personal message", { exact: false }).first(), p.getByText(/or upload a clip/)], pad: [50, 70, 24, 40],
+    marks: [
+      { at: btn(/Record audio/), label: "Just your voice, up to 30 seconds", from: "w", gap: 1.1 },
+      { at: btn(/Record video/), label: "Or a short video", from: "e", gap: 1.6 },
+      { at: (p) => p.getByText(/or upload a clip/), label: "Already recorded one? Add it here", from: "e", gap: 1.6 },
+    ],
   },
   {
-    id: "personalize-story", title: "Tell us your story once", path: "/account/character",
-    alt: "The story page, with boxes for your story and what you would lose.",
-    frame: (p) => [p.locator("main textarea").first(), p.locator("main textarea").nth(1)], pad: [70, 90, 30, 90],
+    id: "send-batch", title: "One tap sends to every office", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027", size: "phone",
+    alt: "The one-click send box on a phone, with a button to send every letter.",
+    frame: (p) => [p.getByText("⚡ One-click send").locator("xpath=ancestor::div[contains(@class,'border-2')]")], pad: [20, 16, 20, 16],
     marks: [
-      { at: (p) => p.locator("main textarea").first(), label: "Two or three true things: your work, your family, how leaf fits your day", from: "ne", gap: 1.2 },
-      { at: (p) => p.locator("main textarea").nth(1), label: "What a ban would take from you", from: "e", gap: 1.6 },
+      { at: btn(/^Send \d+ personal/), label: "One separate letter to each office, from your own address", from: "ne", gap: 1.1 },
+    ],
+  },
+  {
+    id: "send-progress", title: "Watch them go", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027", role: "sending", size: "phone",
+    alt: "The send box part of the way through, showing 6 of 10 letters sent.",
+    frame: (p) => [p.getByText("⚡ One-click send").locator("xpath=ancestor::div[contains(@class,'border-2')]")], pad: [20, 16, 20, 16],
+    marks: [
+      { at: (p) => p.getByText(/Sending · /).first(), label: "How many have gone. You can close the page and it keeps going", from: "e", gap: 1.6 },
+      { at: btn(/Stop the remaining/), label: "Changed your mind? Stop the rest here", from: "e" },
+      { at: (p) => p.getByText(/Today's safe sending/), label: "How many you can still send today", from: "s", gap: 3.2 },
+    ],
+  },
+  {
+    id: "send-call", title: "Call from the same page", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027", size: "phone",
+    prep: (p) => btn("Show talking points")(p).click(),
+    after: (p) => p.evaluate(() => {
+      const calls = [...document.querySelectorAll('main li a[href^="tel:"]')].map((a) => a.closest("li"));
+      [...new Set(calls)].slice(1).forEach((li) => { li.style.display = "none"; });
+    }),
+    alt: "The Or call instead section, with talking points, a phone number and the Call now button.",
+    frame: (p) => [p.getByText("Or call instead"), p.locator('main li a[href^="tel:"]', { hasText: "Call now" }).first()], pad: [20, 40, 18, 36],
+    marks: [
+      { at: btn("Hide talking points"), label: "Press Show talking points before you dial", from: "e" },
+      { at: (p) => p.getByText("What to say", { exact: true }).locator("xpath=following-sibling::ol"), label: "Things to say, taken from the letter. Use your own words", from: "ne", gap: 1.1 },
+      { at: (p) => p.locator('main li a[href^="tel:"]', { hasText: "Call now" }).first(), label: "Dials for you", from: "s", gap: 1.5 },
+      { at: btn("I called"), label: "Press this after, so it counts", from: "s", gap: 1.5 },
+    ],
+  },
+  {
+    id: "send-share", title: "Pass it on", path: "/campaigns/ok-fund-the-kcpa-not-a-ban-2027", size: "phone",
+    prep: async (p) => { const d = p.locator("main details", { hasText: "Share with your people" }).first(); if ((await d.getAttribute("open")) === null) await d.locator("summary").click(); },
+    alt: "The share buttons at the bottom of a letter's page.",
+    frame: (p) => [p.locator("main details", { hasText: "Share with your people" }).first()], pad: [20, 16, 40, 16],
+    marks: [{ at: btn(/Copy link/), label: "Copy the link and send it to a friend", from: "s", gap: 1.5 }],
+  },
+  {
+    id: "personalize-story", title: "Tell us your story once", path: "/account/character", size: "phone",
+    alt: "The story page on a phone, with boxes for your story and what you would lose.",
+    frame: (p) => [p.getByText("Your kratom story"), p.locator("main textarea").nth(1)], pad: [20, 16, 30, 16],
+    marks: [
+      { at: (p) => p.locator("main textarea").first(), label: "Two or three true things: your work, your family, how leaf fits your day", from: "in" },
+      { at: (p) => p.locator("main textarea").nth(1), label: "What a ban would take from you. One sentence is enough", from: "in" },
     ],
   },
   // ── Every day ────────────────────────────────────────────────
@@ -344,22 +495,22 @@ export const SHOTS = [
     ],
   },
   {
-    id: "role-tick", title: "Tell us what you do", path: "/account",
+    id: "role-tick", title: "Tell us what you do", path: "/account", size: "phone",
     alt: "Two boxes in Settings, one for shop owners and one for medical professionals.",
-    frame: (p) => [p.getByRole("heading", { name: /What you do/ }), p.locator('main input[name="is_medical_professional"]').locator("xpath=..")], pad: [30, 40, 70, 100],
+    frame: (p) => [p.getByRole("heading", { name: /What you do/ }), p.locator('main input[name="is_medical_professional"]').locator("xpath=..")], pad: [24, 40, 30, 40],
     marks: [
-      { at: css('main input[name="is_shop_owner"]'), label: "Tick this if you own or run a shop", from: "w", gap: 2.2 },
-      { at: css('main input[name="is_medical_professional"]'), label: "Tick this if you work in health care, then press Save changes", from: "sw", gap: 2.2 },
+      { at: (p) => p.locator('main input[name="is_shop_owner"]').locator("xpath=.."), label: "Tick this if you own or run a shop", from: "in", pad: 3 },
+      { at: (p) => p.locator('main input[name="is_medical_professional"]').locator("xpath=.."), label: "Tick this if you work in health care, then press Save changes", from: "in", pad: 3 },
     ],
   },
   // ── Profile ──────────────────────────────────────────────────
   {
-    id: "profile-page", title: "Your profile page", path: "/account/profile",
+    id: "profile-page", title: "Your profile page", path: "/account/profile", size: "phone",
     alt: "The page where you edit your profile, with the photo button, the bio box and the menu for who can see it.",
-    frame: (p) => [p.locator("main h1").first(), p.locator("main textarea").first()], pad: [30, 60, 60, 60],
+    frame: (p) => [p.locator("main h1").first(), p.locator("main textarea").first()], pad: [20, 16, 24, 16],
     marks: [
-      { at: (p) => p.locator("main").getByRole("link", { name: /Profile photo/ }), label: "Add a photo or a drawing. It's optional", from: "e" },
-      { at: (p) => p.locator("main select").first(), label: "Choose who sees each part", from: "n" },
+      { at: (p) => p.locator("main").getByRole("link", { name: /Profile photo/ }), label: "Add a photo or a drawing. It's optional", from: "ne", gap: 1.1 },
+      { at: (p) => p.locator("main select").first(), label: "Choose who sees each part", from: "n", gap: 1.5 },
     ],
   },
   // ── Help ─────────────────────────────────────────────────────

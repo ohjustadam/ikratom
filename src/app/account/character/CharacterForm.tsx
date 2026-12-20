@@ -159,8 +159,8 @@ export function CharacterForm({
       <div>
         <label className="block text-sm font-medium text-zinc-200">Profile visibility</label>
         <p className="mt-1 text-xs text-zinc-500">
-          Who can see your public profile (username + first name + state + advocate type)?
-          Sensitive fields above are <strong>always private</strong> regardless of this setting.
+          Who can see your public profile (your @username, state and advocate type)?
+          Your story, what you would lose and your real name are <strong>always private</strong>, whatever you pick here.
         </p>
         <select
           name="profile_visibility"

@@ -15,16 +15,16 @@ export function EmailSafetyNote({ collapsed = false, className = "" }: { collaps
     <div className="space-y-2 text-xs text-zinc-400">
       <p>
         Every letter is sent from <strong className="text-zinc-200">your own email account</strong>, so it counts
-        toward your email provider&apos;s daily limit. We always stop well short of that limit, so your account is never
-        flagged for spam.
+        toward your email provider&apos;s daily limit. We always stop well short of that limit, to keep your account in
+        good standing.
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[22rem] border-collapse text-left">
+        <table className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-zinc-800 text-zinc-500">
               <th className="py-1 pr-3 font-medium">Your email</th>
-              <th className="py-1 pr-3 font-medium">Provider&apos;s limit (24 h)</th>
-              <th className="py-1 font-medium">iKratom stops at</th>
+              <th className="py-1 pr-3 font-medium">Their daily limit</th>
+              <th className="py-1 font-medium">We stop at</th>
             </tr>
           </thead>
           <tbody>
@@ -32,8 +32,9 @@ export function EmailSafetyNote({ collapsed = false, className = "" }: { collaps
               <tr key={t.tier} className="border-b border-zinc-900">
                 <td className="py-1 pr-3 text-zinc-300">{t.label}</td>
                 <td className="py-1 pr-3">{fmt(t.documentedDaily)}</td>
-                <td className="py-1 text-emerald-300">
-                  {fmt(t.effectiveDaily)} a day, at most {fmt(t.maxPerMinute)} a minute
+                <td className="whitespace-nowrap py-1 text-emerald-300">
+                  {fmt(t.effectiveDaily)} a day
+                  <span className="block text-zinc-500">{fmt(t.maxPerMinute)} a minute</span>
                 </td>
               </tr>
             ))}

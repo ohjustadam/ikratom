@@ -14,7 +14,7 @@ export async function openBrowser() {
   return chromium.launch();
 }
 
-/** role: "member" | "leader" | "shop" | "no-email" | "visitor" (signed out). */
+/** role: "member" | "leader" | "shop" | "no-email" | "sender" | "sending" | "visitor" (signed out). */
 export async function openPage(browser, { size = "desktop", role = "member", prefs = {} } = {}) {
   if (role !== "visitor") await fetch(`http://127.0.0.1:54400/?role=${role}`);
   const ctx = await browser.newContext({

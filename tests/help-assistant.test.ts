@@ -42,6 +42,9 @@ describe("matching without AI", () => {
   it.each([
     ["how do i connect my gmail", "connect-email"],
     ["my letters keep opening my mail app", "connect-email"],
+    ["google says this app is unsafe", "google-warning"],
+    ["google hasn't verified this app, what do i do", "google-warning"],
+    ["why did my letters pause", "send-limit"],
     ["yahoo says my password is wrong", "app-password"],
     ["how do I write to my senator?", "send-letters"],
     ["did my letter get sent", "letter-sent"],

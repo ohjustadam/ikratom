@@ -99,8 +99,8 @@ function MarkDrawing({ mark, n, w, show, still, delay, faded }: { mark: Mark; n:
     <g style={{ opacity: faded ? 0.25 : 1, transition: "opacity .3s" }}>
       {[false, true].map((gold) => (
         <g key={String(gold)}>
-          <motion.path d={arrow} {...stroke(gold)} {...draw(0.2, 0.3)} />
-          <motion.path d={head} {...stroke(gold)} {...draw(0.45, 0.15)} />
+          {arrow && <motion.path d={arrow} {...stroke(gold)} {...draw(0.2, 0.3)} />}
+          {head && <motion.path d={head} {...stroke(gold)} {...draw(0.45, 0.15)} />}
           <motion.rect x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx={ring.r} {...stroke(gold)} {...draw(0.5, 0.5)} />
         </g>
       ))}

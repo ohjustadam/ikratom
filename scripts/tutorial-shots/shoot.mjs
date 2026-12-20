@@ -31,7 +31,7 @@ async function tidy(page, keep = []) {
     if (!keep.includes("header")) hide(header);
     else header.style.setProperty("position", "static", "important");
     for (const e of document.querySelectorAll("body *")) {
-      if (getComputedStyle(e).position === "fixed" && !e.closest(".driver-popover") && !(keep.includes("tabs") && e.matches('[data-tour="tabs"]')) && !(keep.includes("help") && e.closest("[data-help-panel]")) && !(keep.includes("chat") && e.closest("[aria-label=\"Lounge live chat\"]"))) hide(e);
+      if (getComputedStyle(e).position === "fixed" && !e.closest(".driver-popover") && !(keep.includes("tabs") && e.matches('[data-tour="tabs"]')) && !(keep.includes("help") && e.closest("[data-help-panel]")) && !(keep.includes("menu") && e.closest('[aria-label="Site menu"]')) && !(keep.includes("chat") && e.closest("[aria-label=\"Lounge live chat\"]"))) hide(e);
     }
   }, keep);
 }
@@ -63,10 +63,15 @@ let failed = 0;
 for (const shot of wanted) {
   const { page, ctx } = await openPage(browser, { size: shot.size, role: shot.role, prefs: shot.prefs });
   try {
-    await page.goto(SITE + shot.path, { waitUntil: "load", timeout: 150_000 });
-    await page.waitForTimeout(2500);
+    // A drawn screen (drawn.mjs) instead of one of our pages.
+    if (shot.html) await page.setContent(shot.html, { waitUntil: "load" });
+    else {
+      await page.goto(SITE + shot.path, { waitUntil: "load", timeout: 150_000 });
+      await page.waitForTimeout(2500);
+    }
     if (shot.prep) { await shot.prep(page); await page.waitForTimeout(700); }
-    await tidy(page, shot.keep);
+    if (!shot.html) await tidy(page, shot.keep);
+    if (shot.after) { await shot.after(page); await page.waitForTimeout(300); }
     // Lazy pictures (officials' portraits) load only when scrolled to.
     await page.evaluate(async () => { for (let y = 0; y < Math.min(document.body.scrollHeight, 6000); y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
     await page.waitForTimeout(500);
@@ -88,7 +93,7 @@ for (const shot of wanted) {
       const all = await Promise.all([m.at(page)].flat().map((l) => box(l, `"${m.label}"`)));
       const bx = Math.min(...all.map((a) => a.x)), by = Math.min(...all.map((a) => a.y));
       const b = { x: bx, y: by, width: Math.max(...all.map((a) => a.x + a.width)) - bx, height: Math.max(...all.map((a) => a.y + a.height)) - by };
-      targets.push({ x: b.x - x, y: b.y - y, w: b.width, h: b.height, from: m.from, pad: m.pad, gap: m.gap });
+      targets.push({ x: b.x - x, y: b.y - y, w: b.width, h: b.height, from: m.from, pad: m.pad, gap: m.gap, inset: m.inset });
     }
     const marks = placeMarks(targets, clip.width, clip.height);
     const png = await page.screenshot({ clip, fullPage: true, type: "png" });

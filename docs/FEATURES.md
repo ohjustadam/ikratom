@@ -916,6 +916,10 @@ Owner, 2026-12-15: every kratom hearing should play live on iKratom as it happen
   circles and arrows are drawn on the page (framer-motion), so a clean picture
   and a marked one come out of the same run. `tour-sheet.mjs` puts every step
   of the tour on two pictures (phone and computer) for someone to review.
+- **Google's sign-in screens are drawn** (`scripts/tutorial-shots/drawn.mjs`),
+  since a real photo shows a real address. They keep Google's button words, say
+  "A drawing of Google's screen", and put iKratom where Google shows our web
+  address. Parts 1 to 3 use phone pictures, because that is what members use.
 - `tests/tutorials.test.ts` fails on a dead link, a missing picture, a mark
   outside its picture, or a reset key nothing uses.
 - **Light mode** now swaps the pale and dark ends of every color (`globals.css`).

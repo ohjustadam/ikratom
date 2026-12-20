@@ -35,7 +35,7 @@ export default function TutorialsPage() {
         </nav>
       </header>
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-2"><AskBox /><TutorialsCard guidesLink={false} /></div>
+      <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-2"><AskBox /><TutorialsCard guidesLink={false} /></div>
 
       {GROUPS.map((g) => (
         <section key={g.id} id={g.id} className="mt-12 scroll-mt-20">
