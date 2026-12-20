@@ -176,7 +176,7 @@ export const GUIDES: Guide[] = [
         title: "Advocacy tools won't mess up your emails", body: "These three are extras. Nothing you do here changes a letter you've already sent.",
         list: [
           "My templates shows you each letter with your details filled in. It's only for looking.",
-          "Email tone presets keep up to five pieces of your own wording, ready to paste into a letter.",
+          "My saved wording keeps up to five pieces of your own writing. Press Use my saved wording above any letter to drop one in.",
           "Saved searches tell you when a new bill matches what you care about.",
         ],
         shot: "settings-tools",
@@ -205,7 +205,7 @@ export const GUIDES: Guide[] = [
       { title: "Let the site watch for you", body: "Save a search once, and we tell you when a new bill matches it.", shot: "daily-search", link: { href: "/account/saved-searches", label: "Make a saved search" } },
       {
         title: "Use it like an expert", body: "Small habits that add up:",
-        list: ["Save your best lines as tone presets, so a good letter takes seconds.", "Change the first sentence of every letter. Offices notice when they all match.", "Press Remind me on a letter you can't send right now."],
+        list: ["Save your best lines once, then press Use my saved wording above any letter.", "Change the first sentence of every letter. Offices notice when they all match.", "Press Remind me on a letter you can't send right now."],
         link: { href: "/account/email-presets", label: "Save your best lines" },
       },
     ],

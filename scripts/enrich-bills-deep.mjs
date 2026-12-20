@@ -32,6 +32,7 @@ import { createClient } from "@supabase/supabase-js";
 // pdf-parse v2 exports a PDFParse class via CJS — bridge with createRequire
 import { createRequire } from "module";
 import { OLLAMA_NUM_THREAD } from "./lib/ollama-options.mjs";
+import { billTextForReading } from "./lib/bill-text-reading.mjs";
 import { isStance } from "./lib/kratom-stance.mjs";
 const requireCjs = createRequire(import.meta.url);
 const { PDFParse } = requireCjs("pdf-parse");
@@ -146,14 +147,14 @@ async function downloadPdfText(url) {
 }
 
 async function analyzeWithOllama(bill, pdfText) {
-  // Truncate to keep within context — most state bills are <30K chars
-  const trimmed = pdfText.slice(0, 12_000);
+  // Keep within context: the opening plus every passage that names kratom.
+  const trimmed = billTextForReading(pdfText, 12_000);
   const userPrompt =
     `Bill: ${bill.state} ${bill.bill_number}\n` +
     `Title: ${bill.title ?? "(none)"}\n` +
     `Status: ${bill.status ?? "(unknown)"}\n` +
     `Last action: ${bill.last_action ?? "(none)"}\n\n` +
-    `--- FULL BILL TEXT (truncated to 12K chars) ---\n${trimmed}`;
+    `--- BILL TEXT (long bills: the opening plus every passage that names kratom) ---\n${trimmed}`;
 
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",

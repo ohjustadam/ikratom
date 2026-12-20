@@ -12,6 +12,11 @@
  *   state_ban_failed/vetoed   a state bill that bans the natural leaf died or was vetoed;
  *   pro_law_enacted           a bill classified pro became law (KCPAs, age-21 laws).
  *
+ * The tag alone is not enough (PJ, 2026-12-19): it was once set from titles, so a
+ * hemp bill (AL SB 132) and a 7-OH-only bill (KS HB 2765) were listed as defeated
+ * kratom bans, and bills that only limit sales (FL H 1205) were called bans. When
+ * the bill's text has been read, the reading decides.
+ *
  * local_vote_outcomes.outcome='passed' is the MEASURE passing, so a passed ban is a
  * loss and never appears here. Tabled votes are left out: a deferral is not a
  * decision, and Spokane deferred before it banned.
@@ -70,6 +75,9 @@ export type WinBillRow = {
   source_url: string | null;
   scope: string | null;
   verification_status: string | null;
+  /** What the reading of the bill's text says it does to each (null = not read yet). */
+  leaf_stance?: string | null;
+  mitragynine_stance?: string | null;
 };
 
 const SYNTHETIC = /\b(synthetic|7-?oh|7-hydroxy\w*|hydroxymitragynine)\b/i;
@@ -119,10 +127,19 @@ export function localWins(rows: WinOutcomeRow[]): Win[] {
 // One key per bill number, across action dates: billTwinKey without its date part.
 const billNumberKey = (b: WinBillRow): string => billTwinKey({ ...b, last_action_at: null });
 
+const NAMES_KRATOM = /\b(?:kratom|mitragyn\w*)\b/i;
+const stancesOf = (b: WinBillRow) => [b.leaf_stance, b.mitragynine_stance].filter((s): s is string => !!s);
+/** The text reading says the leaf or its main alkaloid is banned or scheduled. Unread: the title must name kratom. */
+const readsAsBan = (b: WinBillRow) =>
+  stancesOf(b).length ? stancesOf(b).some((s) => s === "bans" || s === "schedules") : NAMES_KRATOM.test(b.title ?? "");
+/** Not about kratom at all: read, nothing touched, and the title doesn't name it. */
+const notAboutKratom = (b: WinBillRow) =>
+  !NAMES_KRATOM.test(b.title ?? "") && stancesOf(b).every((s) => s === "unaddressed");
+
 // One twin may not have been classified yet (null); a twin that says the bill
 // leaves the leaf alone (false) wins over one that says it bans it.
 const leafBan = (twins: WinBillRow[]) =>
-  twins.some((t) => t.targets_natural_leaf === true) && !twins.some((t) => t.targets_natural_leaf === false);
+  twins.some((t) => t.targets_natural_leaf === true && readsAsBan(t)) && !twins.some((t) => t.targets_natural_leaf === false);
 
 export function billWins(rows: WinBillRow[]): Win[] {
   // Twin rows of one bill (two syncs, reused numbers) are judged together, and
@@ -143,7 +160,7 @@ export function billWins(rows: WinBillRow[]): Win[] {
     let b: WinBillRow | undefined;
     let kind: WinKind | null = null;
     if (enacted) {
-      if (enacted.kratom_relevance === "pro") { b = enacted; kind = "pro_law_enacted"; }
+      if (enacted.kratom_relevance === "pro" && !notAboutKratom(enacted)) { b = enacted; kind = "pro_law_enacted"; }
     } else if (vetoed) {
       if (vetoed.kratom_relevance === "anti" && leafBan(twins)) { b = vetoed; kind = "state_ban_vetoed"; }
     } else if (dead && dead.kratom_relevance === "anti" && leafBan(twins)) {

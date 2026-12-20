@@ -259,9 +259,9 @@ export default async function AccountPage({
 
             <LinkCard
               href="/account/email-presets"
-              title="Email tone presets"
-              body="Optional: save up to 5 pieces of your own wording to copy into letters. Changing one never changes a letter already sent."
-              cta="Manage email presets"
+              title="My saved wording"
+              body="Write an opening, your story or a whole letter once. Then press “Use my saved wording” above any letter to drop it in."
+              cta="Open my saved wording"
             />
 
             <LinkCard

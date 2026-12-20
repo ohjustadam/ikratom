@@ -366,11 +366,11 @@ export const SHOTS = [
   },
   {
     id: "settings-tools", title: "The three Advocacy tools", path: "/account",
-    alt: "The Advocacy tools section: My templates, Email tone presets and Saved searches.",
+    alt: "The Advocacy tools section: My templates, My saved wording and Saved searches.",
     frame: (p) => [p.locator("#advocacy h2").first(), card("Saved searches")(p)], pad: [20, 26, 26, 26],
     marks: [
       { at: link("Preview templates →"), label: "Only a preview. It can't change or send anything", from: "e" },
-      { at: link("Manage email presets →"), label: "Save your own wording to paste into letters", from: "e" },
+      { at: link("Open my saved wording →"), label: "Save your own wording and drop it into any letter", from: "e" },
       { at: link("Manage saved searches →"), label: "Get told when a matching bill appears", from: "e" },
     ],
   },

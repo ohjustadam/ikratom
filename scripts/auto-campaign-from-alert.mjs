@@ -40,6 +40,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { alertStaleReason, isCampaignWorthyAlert } from "./lib/campaign-eligibility.mjs";
+import { LETTER_SCOPE } from "./lib/letter-scope.mjs";
 import { cleanSourceUrl } from "./lib/source-url.mjs";
 import { STATE_NAMES } from "./lib/geo-resolver.mjs";
 
@@ -105,9 +106,8 @@ function templateForAlertRaw(alert) {
 
   // Owner directive 2026-05-14: templates must NOT infer the user's
   // position on 7-OH (pro or anti). Default messaging asks legislators
-  // to be specific about WHICH products their policy targets, names
-  // the five distinct alkaloid classes (natural leaf, mitragynine,
-  // 7-OH, pseudoindoxyl, synthetic) without endorsing a side, and
+  // to say WHICH products their policy targets (LETTER_SCOPE, in plain
+  // words since PJ's 2026-12-19 note) without endorsing a side, and
   // requests evidence-based decision-making + transparent public
   // process. Users with a recorded profile stance can opt into a
   // stance-specific variant via the campaign editor; this default
@@ -119,16 +119,9 @@ function templateForAlertRaw(alert) {
 
 I'm writing as a constituent regarding the recent kratom-related ordinance activity in ${localityName}.
 
-Kratom is not a single substance. Policy language often refers to it as one thing, but the science and the marketplace recognize at least five distinct classes:
-- Natural leaf kratom (the unmodified plant)
-- Mitragynine (the dominant natural alkaloid)
-- 7-hydroxymitragynine (a trace natural alkaloid often concentrated or isolated in modern products)
-- Mitragynine pseudoindoxyl (an oxidation metabolite)
-- Synthetic / semi-synthetic alkaloid analogues
+${LETTER_SCOPE.ordinance}
 
-Each has a different pharmacology, history of use, and risk profile. Policy that treats them as identical can either over-restrict (capturing traditional plant use that has decades of relatively safe consumption data) or under-restrict (leaving concentrated or synthetic products under-regulated).
-
-I respectfully ask that any local action explicitly state which of these classes it targets, what testing or labeling standards apply, and what public process led to the decision.
+I respectfully ask that any local action say which products it covers, what testing or labeling standards apply, and how the decision was reached.
 
 Background and platform: https://www.ikratom.org${sourceLine}
 
@@ -147,7 +140,7 @@ Sincerely,
 
 I submit this public comment regarding kratom-related items on the upcoming agenda.
 
-I respectfully ask the Board to make explicit which products are within scope of any proposed action. Kratom-related products on the US market today include the natural leaf, mitragynine, 7-hydroxymitragynine in concentrated form, mitragynine pseudoindoxyl, and synthetic / semi-synthetic alkaloid analogues. These differ in pharmacology, history, and risk.
+I respectfully ask the Board to say which products any proposed action covers. ${LETTER_SCOPE.rule}
 
 Whichever direction the Board chooses, I ask that the rule:
 - Name the specific compounds and product forms being addressed
@@ -170,9 +163,9 @@ Sincerely,
 
 I'm writing regarding the recent kratom-related enforcement action in ${localityName}.
 
-I respectfully request that the agency clarify exactly which products and compounds the enforcement covers. "Kratom" as a category includes the natural leaf, mitragynine, 7-hydroxymitragynine in concentrated forms, mitragynine pseudoindoxyl, and synthetic analogues — each pharmacologically distinct. Enforcement language that does not specify which of these is in scope creates regulatory uncertainty for consumers, retailers, and downstream policy.
+I respectfully ask the agency to say exactly which products the action covers. ${LETTER_SCOPE.enforcement}
 
-I take no position in this letter on whether the underlying restriction is correct — I am asking for clarity on what it actually covers, the evidence supporting that scope, and how it was decided.
+I take no position in this letter on whether the restriction is right. I am asking what it covers, what evidence supports it, and how it was decided.
 
 ${sourceRef}
 
@@ -189,7 +182,7 @@ Sincerely,
 
 I'm writing as a constituent regarding recent kratom-related policy activity in ${localityName}.
 
-Effective kratom policy depends on which products it targets. "Kratom" today refers to a family of products with significantly different chemistry: natural leaf, mitragynine, 7-hydroxymitragynine (as a trace natural alkaloid AND as a concentrated product), pseudoindoxyl, and synthetic / semi-synthetic analogues. The right policy may differ for each.
+${LETTER_SCOPE.policy}
 
 I respectfully ask that any legislation:
 - State the specific compounds and product classes within scope
