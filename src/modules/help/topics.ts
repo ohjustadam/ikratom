@@ -49,8 +49,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     answer: "Open Settings, then Your character. A few true sentences about what kratom has meant to you are plenty. Personalize uses them in every letter.",
     words: "story character about me experience testimonial years lose banned background" },
   { id: "tone-presets", title: "Save your best lines", href: "/account/email-presets", label: "Save my wording", guide: "power-user",
-    answer: "Email tone presets hold up to five pieces of your own wording, ready to paste into a letter. Changing one never changes a letter you've already sent.",
-    words: "tone preset template wording save paragraph reuse signature" },
+    answer: "My saved wording holds up to five pieces of your own writing. Press Use my saved wording above any letter to add one. Changing one never changes a letter you've already sent.",
+    words: "my saved wording tone preset template save paragraph reuse signature" },
   // ── Setting up ──────────────────────────────────────────────
   { id: "address", title: "Add or change your address", href: "/account#identity", label: "Open my details", guide: "get-started",
     answer: "Open Settings, then Identity. Your address stays private. We use it only to find the people who represent you, from Congress down to your city council.",

@@ -103,7 +103,7 @@ export const GUIDES: Guide[] = [
     summary: "Put your own story in a letter, and check it in under a minute.",
     steps: [
       { title: "Write your story once", body: "A few true sentences are plenty. Personalize uses them in every letter, so you never start from nothing.", shot: "personalize-story", link: { href: "/account/character", label: "Write your story" } },
-      { title: "Press Personalize on any letter", body: "It rewrites the letter around your story. Not what you wanted? Press it again for a different version, or type over it.", shot: "send-campaign", link: { href: "/campaigns", label: "Open a letter" } },
+      { title: "Press Personalize on any letter", body: "It rewrites the letter around your story. Not what you wanted? Press it again for a different version, or type over it. Have lines you use a lot? Use my saved wording, right above the letter, drops them in. Do that last, because Personalize can reword everything in the box.", shot: "send-campaign", link: { href: "/campaigns", label: "Open a letter" } },
       {
         title: "Proofread in under a minute", body: "It's your name at the bottom, so read it before you send.",
         list: [

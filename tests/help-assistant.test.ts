@@ -45,6 +45,8 @@ describe("matching without AI", () => {
     ["google says this app is unsafe", "google-warning"],
     ["google hasn't verified this app, what do i do", "google-warning"],
     ["why did my letters pause", "send-limit"],
+    ["where are my tone presets", "tone-presets"],
+    ["how do i use my saved wording", "tone-presets"],
     ["yahoo says my password is wrong", "app-password"],
     ["how do I write to my senator?", "send-letters"],
     ["did my letter get sent", "letter-sent"],

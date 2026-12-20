@@ -698,7 +698,7 @@
  "send-campaign": {
   "title": "Make the letter yours",
   "w": 352,
-  "h": 610,
+  "h": 640,
   "alt": "A letter on a phone: the list of legislators, the Personalize button and the letter itself.",
   "marks": [
    {
@@ -734,17 +734,33 @@
     "head": "M274.7 149.6 L270.5 142.4 L278.8 142"
    },
    {
-    "label": "The letter. Change anything you like, or delete it and write your own",
+    "label": "Adds words you saved earlier, if you have any",
     "ring": {
-     "x": 16,
-     "y": 360,
-     "w": 320,
-     "h": 230,
+     "x": 20,
+     "y": 364,
+     "w": 145.3,
+     "h": 30,
      "r": 14
     },
     "badge": {
-     "x": 312,
-     "y": 570
+     "x": 204.3,
+     "y": 379
+    },
+    "arrow": "M191.1 386.1 Q184.8 389.5 167.9 380.4",
+    "head": "M172.1 387.6 L167.9 380.4 L176.2 380"
+   },
+   {
+    "label": "The letter. Change anything you like, or delete it and write your own",
+    "ring": {
+     "x": 20,
+     "y": 394,
+     "w": 312,
+     "h": 222,
+     "r": 14
+    },
+    "badge": {
+     "x": 308,
+     "y": 596
     },
     "arrow": "",
     "head": ""
@@ -1593,57 +1609,57 @@
  },
  "settings-tools": {
   "title": "The three Advocacy tools",
-  "w": 916,
-  "h": 523,
-  "alt": "The Advocacy tools section: My templates, Email tone presets and Saved searches.",
+  "w": 390,
+  "h": 603,
+  "alt": "The Advocacy tools section: My templates, My saved wording and Saved searches.",
   "marks": [
    {
     "label": "Only a preview. It can't change or send anything",
     "ring": {
-     "x": 41,
-     "y": 160,
+     "x": 31,
+     "y": 192,
      "w": 160.5,
      "h": 42,
      "r": 14
     },
     "badge": {
-     "x": 263.4,
-     "y": 181
+     "x": 230.5,
+     "y": 213
     },
-    "arrow": "M242.4 192.3 Q232.4 197.7 204.1 182.4",
-    "head": "M210.7 193.7 L204.1 182.4 L217.2 181.7"
+    "arrow": "M217.3 220.1 Q211 223.5 194.1 214.4",
+    "head": "M198.3 221.6 L194.1 214.4 L202.4 214"
    },
    {
-    "label": "Save your own wording to paste into letters",
+    "label": "Save your own wording and drop it into any letter",
     "ring": {
-     "x": 41,
-     "y": 300,
-     "w": 179.8,
+     "x": 31,
+     "y": 364,
+     "w": 190.4,
      "h": 42,
      "r": 14
     },
     "badge": {
-     "x": 282.7,
-     "y": 321
+     "x": 260.4,
+     "y": 385
     },
-    "arrow": "M261.7 332.3 Q251.7 337.7 223.4 322.4",
-    "head": "M230 333.7 L223.4 322.4 L236.5 321.7"
+    "arrow": "M247.2 392.1 Q240.9 395.5 224 386.4",
+    "head": "M228.2 393.6 L224 386.4 L232.3 386"
    },
    {
     "label": "Get told when a matching bill appears",
     "ring": {
-     "x": 41,
-     "y": 440,
+     "x": 31,
+     "y": 520,
      "w": 191.8,
      "h": 42,
      "r": 14
     },
     "badge": {
-     "x": 294.7,
-     "y": 461
+     "x": 261.8,
+     "y": 541
     },
-    "arrow": "M273.7 472.3 Q263.7 477.7 235.4 462.4",
-    "head": "M242 473.7 L235.4 462.4 L248.5 461.7"
+    "arrow": "M248.6 548.1 Q242.3 551.5 225.4 542.4",
+    "head": "M229.6 549.6 L225.4 542.4 L233.7 542"
    }
   ]
  },

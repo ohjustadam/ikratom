@@ -193,7 +193,8 @@ export const SHOTS = [
     marks: [
       { at: btn(/Personalize with my story/), label: "Works your own story into the letter", from: "s", gap: 1.3 },
       { at: (p) => p.locator("main button", { hasText: "Rusty Cornwell" }), label: "Who gets it. Tap a name to see their record", from: "e" },
-      { at: (p) => p.locator("main textarea").first(), label: "The letter. Change anything you like, or delete it and write your own", from: "in" },
+      { at: btn("Use my saved wording"), label: "Adds words you saved earlier, if you have any", from: "e", pad: 2 },
+      { at: (p) => p.locator("main textarea").first(), label: "The letter. Change anything you like, or delete it and write your own", from: "in", pad: 2 },
     ],
   },
   {
@@ -365,7 +366,7 @@ export const SHOTS = [
     ],
   },
   {
-    id: "settings-tools", title: "The three Advocacy tools", path: "/account",
+    id: "settings-tools", title: "The three Advocacy tools", path: "/account", size: "phone",
     alt: "The Advocacy tools section: My templates, My saved wording and Saved searches.",
     frame: (p) => [p.locator("#advocacy h2").first(), card("Saved searches")(p)], pad: [20, 26, 26, 26],
     marks: [
