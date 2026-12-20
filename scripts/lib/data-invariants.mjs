@@ -7,6 +7,7 @@
 import { stoppedWithoutLaw, terminalStatusFromAction } from "./bill-status.mjs";
 import { STATE_ABBRS } from "./us-states.mjs";
 import { emailRank } from "./legislator-contacts.mjs";
+import { matchSession } from "./review-dates.mjs";
 
 const DAY = 86_400_000;
 
@@ -19,6 +20,7 @@ export const INVARIANTS = Object.freeze({
   alert_bill_wrong_state: "alerts about a bill from a different state",
   leaf_derived_banned_vs_admin: "states an admin marked legal/KCPA/protected whose derived leaf status says banned",
   legislator_email_wrong_district: "officials whose district-numbered inbox (district07@, rep42@, sd12@) names another district",
+  vote_outside_session: "roll calls dated outside their bill's session, so likely another year's bill with the same number (scripts/audit-bill-session-drift.mjs --restore)",
   bill_twin_pairs: "bills stored twice in one session (LegiScan and OpenStates labels), see scripts/merge-bill-twins.mjs",
 });
 
@@ -56,6 +58,33 @@ export function votesBeforeTerm(rows, graceDays = 30) {
     const vote = Date.parse(r.vote_date ?? "");
     const start = Date.parse(r.term_start_date ?? "");
     return Number.isFinite(vote) && Number.isFinite(start) && start - vote > graceDays * DAY;
+  });
+}
+
+// Oklahoma carries a bill from the first year of its Legislature into the
+// second, and LegiScan then files it, first-year votes included, under the
+// second year's session (SB 891 and SB 860: 2025 votes, "2026 Regular Session").
+const CARRIES_VOTES_OVER = new Set(["OK"]);
+
+/**
+ * A roll call from a year its bill's session doesn't cover belongs to another
+ * bill: numbers start over each session, and Mississippi's 2025 kratom ban HB
+ * 1121 showed the 2024 HB 1121's votes on real officials' records (2026-12-19).
+ * A bill whose session can't be told is skipped.
+ * @param {Array<{ bill_id: string, vote_date?: string | null }>} votes
+ * @param {Array<{ id: string, state: string, session_id?: string | null, last_action_at?: string | null }>} bills
+ * @param {Map<string, any[]>} byState legislative_sessions rows by state
+ */
+export function votesOutsideSession(votes, bills, byState) {
+  const spans = new Map();
+  for (const b of bills ?? []) {
+    const s = matchSession(b, byState.get(b.state) ?? []);
+    if (s?.year_start) spans.set(b.id, [Number(s.year_start) - (CARRIES_VOTES_OVER.has(b.state) ? 1 : 0), Number(s.year_end ?? s.year_start)]);
+  }
+  return (votes ?? []).filter((v) => {
+    const span = spans.get(v.bill_id);
+    const year = Number(String(v.vote_date ?? "").slice(0, 4));
+    return Boolean(span && year) && (year < span[0] || year > span[1]);
   });
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   INVARIANTS, alertsOnWrongStateBill, billStatusContradictions, campaignsPastEnd, districtEmailMismatches, districtInboxNumber,
-  leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm,
+  leafDerivedBannedAgainstAdmin, risenCounts, votesBeforeTerm, votesOutsideSession,
 } from "../scripts/lib/data-invariants.mjs";
 
 describe("data invariants: bill status vs last action", () => {
@@ -80,8 +80,33 @@ describe("data invariants: paging only on a rise", () => {
   it("describes every counter it pages about", () => {
     expect(Object.keys(INVARIANTS).sort()).toEqual([
       "alert_bill_wrong_state", "bill_dead_but_enacted", "bill_enacted_but_failed", "bill_twin_pairs", "campaign_past_end", "leaf_derived_banned_vs_admin",
-      "legislator_email_wrong_district", "vote_before_term",
+      "legislator_email_wrong_district", "vote_before_term", "vote_outside_session",
     ]);
+  });
+});
+
+describe("data invariants: roll calls from another year's bill", () => {
+  const byState = new Map([
+    ["MS", [{ legiscan_session_id: 2184, session_name: "2025 Regular Session", year_start: 2025, year_end: 2025, special: false }]],
+    ["OK", [{ legiscan_session_id: 2219, session_name: "2026 Regular Session", year_start: 2026, year_end: 2026, special: false }]],
+  ]);
+  const bills = [
+    { id: "ms", state: "MS", session_id: "2025", last_action_at: "2025-02-13" },
+    { id: "ok", state: "OK", session_id: "2219", last_action_at: "2025-05-22" },
+    { id: "none", state: "ZZ", session_id: null },
+  ];
+  it("flags MS HB 1121's 2024 votes on its 2025 row, and nothing it can't place", () => {
+    const flagged = votesOutsideSession([
+      { bill_id: "ms", vote_date: "2024-03-01" },
+      { bill_id: "ms", vote_date: "2025-02-01" },
+      { bill_id: "ms", vote_date: null },
+      { bill_id: "none", vote_date: "2001-01-01" },
+    ], bills, byState);
+    expect(flagged.map((v) => v.vote_date)).toEqual(["2024-03-01"]);
+  });
+  it("allows Oklahoma's carried-over votes (SB 891), but not two years back", () => {
+    expect(votesOutsideSession([{ bill_id: "ok", vote_date: "2025-03-01" }], bills, byState)).toHaveLength(0);
+    expect(votesOutsideSession([{ bill_id: "ok", vote_date: "2024-03-01" }], bills, byState)).toHaveLength(1);
   });
 });
 

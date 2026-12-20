@@ -20,7 +20,7 @@ type Bill = {
   last_action_at: string | null;
   source_url: string | null;
   official_url: string | null;
-  session_id: string | null;
+  session_text: string | null;
   scope: string | null;
   locality: string | null;
   active: boolean | null;
@@ -283,12 +283,12 @@ function BillCard({ b, userState, stale }: { b: Bill; userState: string | null; 
                         📍 {b.locality}
                       </span>
                     )}
-                    {b.session_id && (
+                    {b.session_text && (
                       <span
                         className="rounded bg-zinc-900 px-1.5 py-0.5 text-zinc-500"
                         title="Legislative session"
                       >
-                        {b.session_id}
+                        {b.session_text}
                       </span>
                     )}
                     <span className={`rounded px-1.5 py-0.5 font-semibold ${tag.cls}`}>{tag.label}</span>

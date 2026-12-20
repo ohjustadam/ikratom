@@ -19,6 +19,8 @@ export type BillRow = {
   source_url: string | null;
   official_url: string | null;
   session_id: string | null;
+  /** "2025-2026 session": session_id in words, set by loadBillPublic. */
+  session_text: string | null;
   scope: string | null;
   locality: string | null;
   enriched_at: string | null;

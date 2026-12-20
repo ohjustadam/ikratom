@@ -24,7 +24,7 @@ describe.each(PAGES)("/$path", ({ path, kind, ttl, load, loaderFile }) => {
   const loaderSrc = loaderFile ? readFile(loaderFile) : src;
 
   it("reads through publicSnapshot under unstable_cache", () => {
-    expect(src).toMatch(new RegExp(`publicSnapshot<\\w+>\\("${kind}", "v1", id, ${ttl}, \\(\\) => ${load}\\(id\\)\\)`));
+    expect(src).toMatch(new RegExp(`publicSnapshot<\\w+>\\("${kind}", "v\\d+", id, ${ttl}, \\(\\) => ${load}\\(id\\)\\)`));
     expect(src).toMatch(/unstable_cache\(\s*\(id: string\) => publicSnapshot/);
   });
 

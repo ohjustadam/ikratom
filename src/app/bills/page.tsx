@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { BillsView } from "./BillsView";
 import { collapseBillTwins } from "@/lib/bill-status";
+import { billSessionTexts } from "@/lib/bill-sessions";
 import { BopWatchSummary } from "@/modules/bop/BopWatchSummary";
 
 export const metadata = { alternates: { canonical: "/bills" }, title: "Bill tracker" };
@@ -63,7 +64,10 @@ const getBillsSnapshot = unstable_cache(
 );
 
 export default async function BillsPage() {
-  const allBills = collapseBillTwins(await getBillsSnapshot());
+  const rows = collapseBillTwins(await getBillsSnapshot());
+  // session_id is the syncs' key, not text; the reader gets the years instead.
+  const texts = await billSessionTexts(rows);
+  const allBills = rows.map(({ session_id, ...b }, i) => { void session_id; return { ...b, session_text: texts[i] }; });
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">

@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { billSessionTexts } from "@/lib/bill-sessions";
 import { PrintButton } from "./PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +66,7 @@ export default async function BillDossierPage({ params }: { params: Params }) {
   };
 
   // Parallel pulls — sponsors, cluster memberships, news, committee leverage
-  const [sponsorsRes, clusterMembershipsRes, newsRes, committeeMembersRes] = await Promise.all([
+  const [sponsorsRes, clusterMembershipsRes, newsRes, committeeMembersRes, [sessionLabel]] = await Promise.all([
     sb
       .from("bill_sponsors")
       .select("legislator_id, name, classification, party, district, legislators(id, full_name, phone, email)")
@@ -89,6 +90,7 @@ export default async function BillDossierPage({ params }: { params: Params }) {
           .eq("legislators.active", true)
           .limit(2000)
       : Promise.resolve({ data: [] }),
+    billSessionTexts([bill]),
   ]);
 
   type SponsorRow = {
@@ -230,9 +232,9 @@ export default async function BillDossierPage({ params }: { params: Params }) {
             <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono uppercase">
               {bill.scope ?? "state"}
             </span>
-            {bill.session_id && (
+            {sessionLabel && (
               <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono">
-                session {bill.session_id}
+                {sessionLabel}
               </span>
             )}
             {bill.kratom_relevance && (

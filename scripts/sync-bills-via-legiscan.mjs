@@ -42,7 +42,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { deriveStatusFromAction, isTerminalStatus, promoteStatus, statusFromLegiscanStatus, terminalStatusFromAction } from "./lib/bill-status.mjs";
 import { hearingsFromLegiscanCalendar, recordHearings } from "./lib/bill-hearings.mjs";
-import { sessionMismatch } from "./lib/bill-session.mjs";
+import { isOwnLegiscanBill, sessionMismatch } from "./lib/bill-session.mjs";
 import { billNumberKey } from "./lib/bill-number.mjs";
 import {
   createLegiscanClient, legiscanCallsThisMonth, remainingFor, changeHashesFromMasterList, planBill,
@@ -364,7 +364,7 @@ async function backfillVotes(bill) {
         if (tried.has(candidate)) continue;
         tried.add(candidate);
         const d = (await legiscanFetch("getBill", { id: candidate })).bill;
-        if (d && !sessionMismatch(bill.session_id, d.session, sessionsByState.get(bill.state))) { detail = d; id = candidate; return; }
+        if (d && isOwnLegiscanBill(bill, d, sessionsByState.get(bill.state))) { detail = d; id = candidate; return; }
       }
     };
     if (bill.legiscan_bill_id) await tryIds([bill.legiscan_bill_id]);
@@ -428,13 +428,13 @@ async function syncOne(bill) {
     return "skip";
   }
 
-  // GUARD: never staple a DIFFERENT session's actions/text onto this row.
-  // (See sessionMismatch — the fix for the MI SB 433 and Illinois Frankenstein
-  // records.) If the resolved bill's session can't be the one the stored
-  // session_id names, skip the merge entirely rather than corrupt the record.
-  if (sessionMismatch(bill.session_id, detail.session, sessionsByState.get(bill.state))) {
+  // GUARD: never staple a DIFFERENT session's actions, votes or text onto this
+  // row (isOwnLegiscanBill, the fix for the MI SB 433, Illinois and MS HB 1121
+  // records). When the fetched bill isn't the row's own, skip the merge
+  // entirely rather than corrupt the record.
+  if (!isOwnLegiscanBill(bill, detail, sessionsByState.get(bill.state))) {
     console.log(
-      `  ⚠ SESSION MISMATCH — stored '${bill.session_id}' vs LegiScan ` +
+      `  ⚠ NOT THIS BILL — stored '${bill.session_id}' vs LegiScan ` +
       `${detail.session?.year_start}-${detail.session?.year_end} (${detail.session?.session_name ?? "?"}); ` +
       `skipping merge to avoid a Frankenstein record`,
     );
@@ -616,7 +616,7 @@ async function syncHearings(bill, detail) {
 
 // ---- main ----
 const runStart = Date.now();
-const BILL_COLS = "id, state, bill_number, title, active, kratom_relevance, status, last_action, legiscan_bill_id, session_id, current_committee_name, legiscan_change_hash, legiscan_searched_at, official_url, source_url";
+const BILL_COLS = "id, state, bill_number, title, active, kratom_relevance, status, last_action, last_action_at, created_at, legiscan_bill_id, session_id, current_committee_name, legiscan_change_hash, legiscan_searched_at, official_url, source_url";
 
 async function record(status, notes, rowsUpdated = 0) {
   try {

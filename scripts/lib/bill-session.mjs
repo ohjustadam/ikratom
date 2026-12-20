@@ -12,6 +12,7 @@
 // bingo, FOIA and Chicago cultural-district bills (found 2026-11-06).
 
 import { TERMINAL_RANK as RANK, deriveStatusFromAction, statusFromLegiscanCode, terminalStatusFromAction } from "./bill-status.mjs";
+import { matchSession } from "./review-dates.mjs";
 
 /** The year range written in a label: "2019-2020", "2021", "2025_26". */
 export function labelYears(label) {
@@ -91,6 +92,51 @@ export function sessionMismatch(label, detailSession, sessions) {
   if (readings.length === 0) return false;
   return !readings.some((r) => overlaps(r, { year_start: start, year_end: end }));
 }
+
+// Words that say "this is a bill", not what it is about.
+const TITLE_FILLER = new Set(["relating", "relates", "provides", "providing", "requires", "require", "certain", "state", "bill", "amend", "amends", "amendment", "amendments", "enact", "enacts", "create", "creates", "creating"]);
+const titleWords = (t) => new Set((String(t ?? "").toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter((w) => !TITLE_FILLER.has(w)));
+
+/** Two titles name one bill when most of the shorter one's words are in the other. */
+export function titlesAgree(a, b) {
+  const [x, y] = [titleWords(a), titleWords(b)];
+  const short = Math.min(x.size, y.size);
+  return short > 0 && [...x].filter((w) => y.has(w)).length / short >= 0.6;
+}
+
+/**
+ * Is this LegiScan record the row's own bill? Asked before anything is copied
+ * from it. The same session settles it, because a number is used once in a
+ * session. Any other session passes only when sessionMismatch lets it AND the
+ * titles agree: a one-year label may be a year off, and that year of slack is
+ * how 59 rows took the votes, sponsors and actions of the next or previous
+ * year's bill (Mississippi's 2025 HB 1121, a kratom ban, showed the 2024 HB
+ * 1121's roll calls). Checked on all 516 rows with a LegiScan id, 2026-12-19:
+ * every right record passes and every wrong one fails.
+ *
+ * A row with no label and no action yet is read by the year it was added.
+ * @param {{ state?: string, session_id?: string | null, title?: string | null, last_action_at?: string | null, created_at?: string | null }} bill
+ */
+export function isOwnLegiscanBill(bill, detail, sessions) {
+  const theirs = detail?.session ?? {};
+  if (bill.state === "US") {
+    const congress = labelOrdinal(bill.session_id);
+    if (congress && new RegExp(`^${congress}(?:st|nd|rd|th)\\b`, "i").test(theirs.session_name ?? "")) return true;
+  }
+  const own = matchSession({ ...bill, last_action_at: bill.last_action_at ?? bill.created_at }, sessions ?? []);
+  if (own?.legiscan_session_id && Number(own.legiscan_session_id) === Number(theirs.session_id)) return true;
+  return !sessionMismatch(bill.session_id, theirs, sessions) && titlesAgree(bill.title, detail?.title);
+}
+
+// Fields written from the other bill's text or timeline. They go, rather than
+// stay wrong: the AI enrichers only rerun on active rows.
+export const BORROWED_FIELDS = [
+  "bill_text_versions", "text_synced_at", "summary_ai", "advocacy_callout", "summary_long",
+  "journey_narrative", "journey_analyzed_at", "amendments_count", "substance_targeting",
+  "substance_targeting_analyzed_at", "substance_targeting_source", "deep_analyzed_at", "enriched_at",
+  "opposition_summary_md", "repeal_plan_md", "sunset_date", "current_committee_name",
+  "current_committee_chamber", "current_committee_updated_at",
+];
 
 /** "HB 0622", "HB622" and "hb 622" are one number. */
 export function normBillNumber(n) {

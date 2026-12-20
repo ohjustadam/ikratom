@@ -30,6 +30,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createLegiscanClient } from "./lib/legiscan-budget.mjs";
 import { statusFromLegiscanStatus } from "./lib/bill-status.mjs";
+import { isOwnLegiscanBill } from "./lib/bill-session.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -118,7 +119,7 @@ async function resolveOne(alert) {
 
   // Pull current DB state
   const { data: bill } = await sb.from("bills")
-    .select("id, state, bill_number, status, last_action, last_action_at, legiscan_bill_id")
+    .select("id, state, bill_number, title, session_id, created_at, status, last_action, last_action_at, legiscan_bill_id")
     .eq("id", alert.bill_id)
     .maybeSingle();
   if (!bill) {
@@ -250,6 +251,14 @@ async function resolveOne(alert) {
   if (!legiscanBill) {
     console.log("  ⚠ LegiScan returned no bill data; leaving open");
     return { status: "no-legiscan-data" };
+  }
+  // The search matches a number, and numbers are reused every session: another
+  // year's bill settles nothing about this one.
+  const { data: sessions, error: sessionError } = await sb.from("legislative_sessions")
+    .select("id, state, legiscan_session_id, session_name, year_start, year_end, special").eq("state", bill.state).order("id");
+  if (sessionError || !isOwnLegiscanBill(bill, legiscanBill, sessions)) {
+    console.log(`  ⚠ LegiScan's ${legiscanBill.bill_number} is from ${legiscanBill.session?.session_name ?? "another session"}, not this bill; leaving open`);
+    return { status: "other-years-bill" };
   }
 
   const legiscanStatusRaw = statusFromLegiscanStatus(legiscanBill.status);

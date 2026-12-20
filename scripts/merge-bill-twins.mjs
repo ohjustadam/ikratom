@@ -6,20 +6,22 @@
  * Dry run by default: prints every twin group, the planned merges and the held
  * pairs with the reason. --apply writes a JSON backup of both rows and every row
  * that points at them, then calls merge_bill_twin(keep, drop) (migration 0350)
- * for each pair, one transaction per pair.
+ * for each pair, one transaction per pair. When the copy had picked up another
+ * bill's LegiScan id, what came with it (roll calls, actions, text) is deleted
+ * first, so it can't move to the real bill.
  *
  *   node --env-file=.env.local scripts/merge-bill-twins.mjs
  *   node --env-file=.env.local scripts/merge-bill-twins.mjs --only NJ:S2271,NJ:A1203 --apply --backup-dir ../private/bill-twin-backups
  *   node --env-file=.env.local scripts/merge-bill-twins.mjs --state NJ --apply
  *
- * Held pairs (both rows from LegiScan, titles that differ, a final status the
- * rows disagree on) are listed for a person and never merged here.
+ * Held pairs (a copy that may hold another year's bill, titles that differ on
+ * different days, a final status the rows disagree on) are listed for a person
+ * and never merged here.
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { normBillNumber } from "./lib/bill-session.mjs";
+import { BILL_BACKUP_DIR, backupFile, snapshotBills } from "./lib/bill-backup.mjs";
+import { BORROWED_FIELDS, normBillNumber } from "./lib/bill-session.mjs";
 import { findTwinGroups, planTwinMerge, sessionsByState } from "./lib/bill-twins.mjs";
 
 const args = process.argv.slice(2);
@@ -31,7 +33,7 @@ const ONLY = new Set((opt("--only") ?? "").split(",").map((s) => s.trim()).filte
   return `${st.toUpperCase()}::${normBillNumber(num)}`;
 }));
 const STATE = opt("--state")?.toUpperCase() ?? null;
-const BACKUP_DIR = opt("--backup-dir") ?? join("private", "bill-twin-backups");
+const BACKUP_DIR = opt("--backup-dir") ?? BILL_BACKUP_DIR;
 
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
@@ -46,20 +48,17 @@ async function all(table, cols, scope = (q) => q) {
   return out;
 }
 
-const REFS = ["campaigns", "news_items", "policy_alerts", "call_sessions", "campaign_shares", "bill_subscriptions",
-  "bill_research_alignment", "bill_cluster_members", "bill_sponsors", "bill_stakeholders", "bill_actions", "bill_votes"];
-
-/** Both rows and everything pointing at them, so a merge can be undone by hand. */
-async function snapshot(ids) {
-  const out = { bills: (await sb.from("bills").select("*").in("id", ids)).data ?? [] };
-  for (const t of REFS) {
-    const { data, error } = await sb.from(t).select("*").in("bill_id", ids);
-    if (error) throw new Error(`backup ${t}: ${error.message}`);
-    out[t] = data ?? [];
+/** Remove what another bill's LegiScan record put on this row. */
+async function strip(id) {
+  const gone = [];
+  for (const [table, column, value] of [["bill_votes", "source", "legiscan"], ["bill_actions", "source", "legiscan"]]) {
+    const { data, error } = await sb.from(table).delete().eq("bill_id", id).eq(column, value).select("id");
+    if (error) throw new Error(`${table}: ${error.message}`);
+    if (data.length) gone.push(`${table} ${data.length}`);
   }
-  const voteIds = out.bill_votes.map((v) => v.id);
-  out.bill_vote_members = voteIds.length ? await all("bill_vote_members", "*", (q) => q.in("bill_vote_id", voteIds)) : [];
-  return out;
+  const { data, error } = await sb.from("bills").update(Object.fromEntries(BORROWED_FIELDS.map((k) => [k, null]))).eq("id", id).select("id");
+  if (error || data?.length !== 1) throw new Error(`clearing borrowed text: ${error?.message ?? "no row"}`);
+  return gone;
 }
 
 const bills = await all("bills", "id, state, bill_number, session_id, scope, status, active, legiscan_bill_id, last_action_at, title",
@@ -77,28 +76,30 @@ for (const [r, n] of Object.entries(reasons)) console.log(`  held — ${r}: ${n}
 for (const h of held.slice(0, 40)) console.log(`    ${h.key}  (${h.hold})`);
 
 if (!APPLY) {
-  for (const m of merges.slice(0, 20)) console.log(`  would merge ${m.key}: keep ${m.keep.id} (${m.keep.session_id}, ${m.keep.status}) ← drop ${m.drop.id} (${m.drop.session_id}, ${m.drop.status})`);
+  for (const m of merges) console.log(`  would merge ${m.key}: keep ${m.keep.id} (${m.keep.session_id}, ${m.keep.status}) ← drop ${m.drop.id} (${m.drop.session_id}, ${m.drop.status})${Object.keys(m.after).length ? ` then ${JSON.stringify(m.after)}` : ""}${m.stray ? ` (the copy holds LegiScan bill ${m.stray}, another bill; its data is thrown away)` : ""}`);
   console.log("Dry run. Re-run with --apply to merge.");
   process.exit(0);
 }
 
-mkdirSync(BACKUP_DIR, { recursive: true });
-const file = join(BACKUP_DIR, `bill-twins-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-const backup = [];
+const backup = backupFile("bill-twins", BACKUP_DIR);
 let merged = 0, failed = 0;
 for (const m of merges) {
   try {
-    backup.push({ key: m.key, keep: m.keep.id, drop: m.drop.id, rows: await snapshot([m.keep.id, m.drop.id]) });
-    writeFileSync(file, JSON.stringify(backup));
+    backup.add({ key: m.key, keep: m.keep.id, drop: m.drop.id, rows: await snapshotBills(sb, [m.keep.id, m.drop.id]) });
+    const gone = m.stray ? await strip(m.drop.id) : [];
     const { data, error } = await sb.rpc("merge_bill_twin", { p_keep: m.keep.id, p_drop: m.drop.id });
     if (error) throw new Error(error.message);
+    if (Object.keys(m.after).length) {
+      const { data: set, error: e2 } = await sb.from("bills").update(m.after).eq("id", m.keep.id).select("id");
+      if (e2 || set?.length !== 1) throw new Error(`merged, but ${JSON.stringify(m.after)} was not set on ${m.keep.id}: ${e2?.message ?? "no row"}`);
+    }
     merged++;
     const moved = Object.entries(data ?? {}).filter(([, v]) => typeof v === "number" && v > 0).map(([k, v]) => `${k} ${v}`).join(", ");
-    console.log(`  ✓ ${m.key}${moved ? ` — moved ${moved}` : ""}`);
+    console.log(`  ✓ ${m.key}${moved ? ` — moved ${moved}` : ""}${gone.length ? ` — threw away another bill's ${gone.join(", ")}` : ""}`);
   } catch (e) {
     failed++;
     console.log(`  ✗ ${m.key}: ${e.message}`);
   }
 }
-console.log(`Merged ${merged}, failed ${failed}. Backup: ${file}`);
+console.log(`Merged ${merged}, failed ${failed}. Backup: ${backup.file}`);
 process.exit(failed ? 1 : 0);

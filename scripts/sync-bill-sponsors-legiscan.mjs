@@ -19,6 +19,7 @@
  *   node --env-file=.env.local scripts/sync-bill-sponsors-legiscan.mjs --apply --no-resolve  # skip getSearch
  */
 import { createClient } from "@supabase/supabase-js";
+import { isOwnLegiscanBill } from "./lib/bill-session.mjs";
 
 const args = process.argv.slice(2);
 const APPLY = args.includes("--apply");
@@ -156,6 +157,19 @@ async function resolveLegiscanId(bill) {
   return (exact ?? hits[0]).map.get(want);
 }
 
+// The state's sessions, for isOwnLegiscanBill: an id looked up by number, or one
+// stored long ago, can be another year's bill with the same number.
+const sessionRows = new Map();
+async function sessionsFor(state) {
+  if (!sessionRows.has(state)) {
+    const { data, error } = await sb.from("legislative_sessions")
+      .select("id, state, legiscan_session_id, session_name, year_start, year_end, special").eq("state", state).order("id");
+    if (error) throw new Error(`legislative_sessions: ${error.message}`);
+    sessionRows.set(state, data ?? []);
+  }
+  return sessionRows.get(state);
+}
+
 async function processBill(bill, peopleMap) {
   let lsId = bill.legiscan_bill_id;
   let resolved = false;
@@ -178,6 +192,7 @@ async function processBill(bill, peopleMap) {
   if (resolved && detail && (normNum(detail.bill_number) !== normNum(bill.bill_number) || (detail.state && detail.state !== bill.state))) {
     return { status: "id-mismatch" };
   }
+  if (detail && !isOwnLegiscanBill(bill, detail, await sessionsFor(bill.state))) return { status: "other-years-bill" };
   const sponsors = detail?.sponsors ?? [];
   if (sponsors.length === 0) return { status: "no-sponsors", resolvedId: resolved ? lsId : null };
 
@@ -221,7 +236,7 @@ async function processBill(bill, peopleMap) {
 }
 
 // ---------- main ----------
-let q = sb.from("bills").select("id, state, bill_number, legiscan_bill_id, last_action_at, session_id").order("state", { ascending: true }).limit(LIMIT);
+let q = sb.from("bills").select("id, state, bill_number, title, legiscan_bill_id, last_action_at, created_at, session_id").order("state", { ascending: true }).limit(LIMIT);
 if (stateArg) q = q.eq("state", stateArg);
 // --missing-only: just the bills lacking a legiscan_bill_id (the resolve-the-gap
 // pass), so we don't re-fetch+rewrite sponsors for the ones already synced.
