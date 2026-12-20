@@ -351,5 +351,49 @@
   "meta": {
    "count": 1
   }
+ },
+ "mayors": {
+  "data": [
+   {
+    "personId": "55079173-87A8-ED11-AAD1-001DD804FC82",
+    "displayName": "Lightfoot, Lori E. ",
+    "ward": "Mayor",
+    "email": "",
+    "phone": "",
+    "phone2": "",
+    "site": "",
+    "isActive": false
+   },
+   {
+    "personId": "A0FB39F6-A9F9-ED11-8848-001DD804FC2B",
+    "displayName": "Johnson, Brandon",
+    "ward": "Mayor",
+    "email": "",
+    "phone": "",
+    "phone2": "",
+    "site": "https://www.chicago.gov/city/en/depts/mayor.html",
+    "isActive": true
+   },
+   {
+    "personId": "DAA1BB63-A6FD-ED11-8847-001DD8068005",
+    "displayName": "Emanuel, Rahm ",
+    "ward": "Mayor",
+    "email": "",
+    "phone": "",
+    "phone2": "",
+    "site": "",
+    "isActive": false
+   },
+   {
+    "personId": "C7D1A7C1-A6FD-ED11-8847-001DD8068005",
+    "displayName": "Daley, Richard M. ",
+    "ward": "Mayor",
+    "email": "",
+    "phone": "",
+    "phone2": "",
+    "site": "",
+    "isActive": false
+   }
+  ]
  }
 }

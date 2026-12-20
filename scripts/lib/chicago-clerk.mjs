@@ -38,6 +38,19 @@ export function chicagoItems(detail) {
     .filter((i) => i.EventItemTitle || i.EventItemAgendaNote);
 }
 
+/** /person records → the sitting mayor, whom the clerk files under ward "Mayor". Null unless exactly one is active. */
+export function chicagoMayor(people) {
+  const sitting = (people ?? []).filter((p) => p.ward === "Mayor" && p.isActive === true);
+  if (sitting.length !== 1) return null;
+  const [p] = sitting;
+  return {
+    name: p.displayName,
+    email: /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test((p.email ?? "").trim()) ? p.email.trim() : null,
+    phone: (p.phone || p.phone2 || "").trim() || null,
+    website: /^https?:\/\/[^\s@]+$/i.test(p.site ?? "") ? p.site : null,
+  };
+}
+
 /** /body "City Council" record → sitting alderpersons. */
 export function chicagoMembers(body, today) {
   const day = (d) => (d ? String(d).slice(0, 10) : null);
