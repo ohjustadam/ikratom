@@ -145,7 +145,8 @@ export default function PrivacyPage() {
               is checked by it, for threats and for requests to ban natural kratom. Lounge and chat
               room messages are sent to it to be screened for abuse, and call transcripts you submit
               are sent to it to be summarized (dictation is done by your browser&apos;s speech
-              service). Direct messages are never sent.
+              service). When you ask the Help tab a question while signed in, it receives the
+              question and the page you are on, not your name. Direct messages are never sent.
             </li>
             <li>
               <strong>Google (Gemini) and other free AI services</strong> — for public material only,

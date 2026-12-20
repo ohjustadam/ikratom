@@ -914,11 +914,36 @@ Owner, 2026-12-15: every kratom hearing should play live on iKratom as it happen
   screen changes: start `serve.mjs` (a local copy of the site with a made-up
   member, which can't write to the real database), then run `shoot.mjs`. The
   circles and arrows are drawn on the page (framer-motion), so a clean picture
-  and a marked one come out of the same run.
+  and a marked one come out of the same run. `tour-sheet.mjs` puts every step
+  of the tour on two pictures (phone and computer) for someone to review.
 - `tests/tutorials.test.ts` fails on a dead link, a missing picture, a mark
   outside its picture, or a reset key nothing uses.
 - **Light mode** now swaps the pale and dark ends of every color (`globals.css`).
   Before, red, amber and blue text was unreadable on white.
+
+## The Help tab (2026-12-19)
+
+- **What it is** (`src/modules/help/`): a Help tab on every page. A member asks
+  in plain words and gets a short answer, a button to the right page, and the
+  picture guide for it. Colors, phone alerts and reminders can be done right in
+  the panel. "Ask a person" sends the question to `/feedback`.
+- **The facts live in `topics.ts`**, one short note per thing the site does.
+  **When you change or add a feature, change its note.** The AI may only answer
+  from these notes, so a wrong note is a wrong answer.
+  `tests/help-assistant.test.ts` checks that every link and guide exists, and
+  that real questions find the right note.
+- **The AI is a bonus, not a need.** `match.ts` finds the notes without it, and
+  that is the whole answer for visitors and whenever the AI is out of turns.
+  Members get the AI: Groq only, its own model (router tier `help`), 20
+  questions a day each and 95 for the site. Nothing asked is stored.
+- **Reminders are read by code, not by AI** (`when.ts`). The AI got "Monday"
+  wrong in testing. Nothing is saved until the member presses the button.
+- **"Set up next"** (`next-steps.ts`) shows up to three things the member hasn't
+  done, from their own account. "Not for me" hides one on that device.
+- **Two reminder bugs fixed with it:** a reminder for a letter linked to the
+  letter's id, which is "not found" (`scripts/lib/reminder-link.mjs`; old links
+  now redirect), and the button promised an exact time when the job runs every
+  two hours.
 
 ## The 2026-11-25 merge window
 

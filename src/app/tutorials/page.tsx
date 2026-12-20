@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { coverOf, GROUPS, GUIDES, type Guide } from "@/modules/tutorials/guides";
 import { TutorialsCard } from "@/modules/tutorials/TutorialsCard";
+import { AskBox } from "@/modules/help/AskBox";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/tutorials" },
-  title: "Tutorials",
+  title: "Tutorials and help",
   description: "Short picture guides to iKratom: send letters, personalize them, set up your dashboard, colors, alerts, calls, groups and more.",
 };
 
@@ -22,10 +23,10 @@ export default function TutorialsPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">Tutorials</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">Tutorials and help</p>
         <h1 className="mt-1 text-3xl font-bold sm:text-4xl">Learn iKratom in a few minutes</h1>
         <p className="mt-3 max-w-2xl text-lg text-zinc-300">
-          Short guides with pictures. Each one shows exactly where to tap. New here? Start with the first one.
+          Short guides with pictures. Each one shows exactly where to tap. New here? Do parts 1, 2 and 3 in order.
         </p>
         <nav aria-label="Guide groups" className="mt-5 flex flex-wrap gap-2">
           {GROUPS.map((g) => (
@@ -34,7 +35,7 @@ export default function TutorialsPage() {
         </nav>
       </header>
 
-      <div className="mt-8"><TutorialsCard guidesLink={false} /></div>
+      <div className="mt-8 grid gap-4 lg:grid-cols-2"><AskBox /><TutorialsCard guidesLink={false} /></div>
 
       {GROUPS.map((g) => (
         <section key={g.id} id={g.id} className="mt-12 scroll-mt-20">
@@ -70,6 +71,7 @@ function GuideCard({ guide }: { guide: Guide }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- already sized and compressed */}
       <img src={`/tutorials/${coverOf(guide)}.webp`} alt="" loading="lazy" decoding="async" className="aspect-[16/9] w-full border-b border-zinc-800 object-cover object-top" />
       <div className="flex flex-1 flex-col p-4">
+        {guide.part && <p className="text-xs font-semibold text-emerald-400">Part {guide.part}</p>}
         <h3 className="font-semibold text-zinc-100 group-hover:text-emerald-300"><span aria-hidden>{guide.icon}</span> {guide.title}</h3>
         <p className="mt-1 flex-1 text-sm text-zinc-400">{guide.summary}</p>
         <p className="mt-3 text-xs text-zinc-500">{guide.minutes} min read</p>

@@ -122,7 +122,7 @@ export function RemindMeButton({
         )}
       </div>
       <p className="mt-2 text-[10px] text-zinc-600">
-        Push notification fires at the time you set. Manage all reminders at <a href="/reminders" className="underline">/reminders</a>.
+        It comes within about two hours of the time you set. Manage all reminders at <a href="/reminders" className="underline">/reminders</a>.
       </p>
     </div>
   );

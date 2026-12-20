@@ -12,6 +12,19 @@ const link = (name, o = {}) => (p) => p.locator("main").getByRole("link", { name
 const css = (sel) => (p) => p.locator(sel);
 const card = (heading) => (p) => p.locator("main h3, main h2", { hasText: heading }).first().locator("xpath=..");
 
+/** Opens the Help tab, and asks something if given. */
+const help = (question) => async (p) => {
+  await p.getByRole("button", { name: "Help", exact: true }).click();
+  const panel = p.locator("[data-help-panel]");
+  await panel.getByRole("heading", { name: "How can I help?" }).waitFor({ timeout: 60_000 });
+  if (!question) return panel.getByRole("heading", { name: "Set up next" }).waitFor({ timeout: 30_000 });
+  await panel.getByLabel("Ask a question").fill(question);
+  await panel.getByRole("button", { name: "Ask", exact: true }).click();
+  await p.waitForTimeout(2500);
+};
+const inHelp = (sel) => (p) => p.locator(`[data-help-panel] ${sel}`);
+const helpBtn = (name) => (p) => p.locator("[data-help-panel]").getByRole("button", { name }).first();
+
 export const SHOTS = [
   // ── Start here ───────────────────────────────────────────────
   {
@@ -184,7 +197,7 @@ export const SHOTS = [
     frame: (p) => [p.locator('[data-tour="tutorials"]')], pad: [40, 24, 24, 100],
     marks: [
       { at: link(/Take the tour/), label: "See the two-minute tour again", from: "w" },
-      { at: link(/Picture guides/), label: "Open these guides", from: "n", gap: 1.5 },
+      { at: link(/Picture guides/), label: "Open these guides", from: "s", gap: 1.9 },
       { at: btn(/Reset all tutorials/), label: "Start every tip over, as if you were new", from: "w" },
     ],
   },
@@ -337,6 +350,47 @@ export const SHOTS = [
     marks: [
       { at: css('main input[name="is_shop_owner"]'), label: "Tick this if you own or run a shop", from: "w", gap: 2.2 },
       { at: css('main input[name="is_medical_professional"]'), label: "Tick this if you work in health care, then press Save changes", from: "sw", gap: 2.2 },
+    ],
+  },
+  // ── Profile ──────────────────────────────────────────────────
+  {
+    id: "profile-page", title: "Your profile page", path: "/account/profile",
+    alt: "The page where you edit your profile, with the photo button, the bio box and the menu for who can see it.",
+    frame: (p) => [p.locator("main h1").first(), p.locator("main textarea").first()], pad: [30, 60, 60, 60],
+    marks: [
+      { at: (p) => p.locator("main").getByRole("link", { name: /Profile photo/ }), label: "Add a photo or a drawing. It's optional", from: "e" },
+      { at: (p) => p.locator("main select").first(), label: "Choose who sees each part", from: "n" },
+    ],
+  },
+  // ── Help ─────────────────────────────────────────────────────
+  {
+    id: "help-panel", title: "The Help tab", path: "/campaigns", keep: ["help"], prep: help(),
+    alt: "The help panel, listing what to set up next and questions people ask on this page.",
+    frame: (p) => [inHelp("header")(p), inHelp('section[aria-labelledby="help-try"]')(p)], pad: [0, 0, 20, 0],
+    marks: [
+      { at: inHelp('section[aria-labelledby="help-next"] li a, [data-help-panel] section[aria-labelledby="help-next"] li button'), label: "Things you haven't set up yet. Press the green button to do one now", from: "s" },
+      { at: helpBtn(/^Not for me/), label: "Not interested? Wave it away and it won't come back", from: "e" },
+      { at: helpBtn("Remind me to…"), label: "Quick questions for the page you're on, and a fast way to set a reminder", from: "e" },
+    ],
+  },
+  {
+    id: "help-answer", title: "Ask in your own words", path: "/campaigns", keep: ["help"], prep: help("can I change the colors?"),
+    alt: "The help panel answering a question about colors, with color buttons to press right there.",
+    frame: (p) => [inHelp("header")(p), helpBtn(/Ask a person/)(p)], pad: [0, 0, 22, 0],
+    marks: [
+      { at: inHelp("li > p"), label: "Your question, in your own words", from: "w" },
+      { at: helpBtn("Rose"), label: "Some things you can change right here", from: "e" },
+      { at: (p) => p.locator("[data-help-panel]").getByRole("link", { name: "Open the theme studio" }), label: "The green button takes you to the right page", from: "e" },
+      { at: helpBtn(/Ask a person/), label: "Didn't help? Send it to our team", from: "e" },
+    ],
+  },
+  {
+    id: "help-reminder", title: "Ask for a reminder", path: "/campaigns", keep: ["help"], prep: help("Remind me Monday at 9 to call my senator"),
+    alt: "The help panel with a reminder filled in for Monday at 9.",
+    frame: (p) => [inHelp("header")(p), helpBtn("Set this reminder")(p)], pad: [0, 0, 30, 0],
+    marks: [
+      { at: inHelp('input[type="datetime-local"]'), label: "Check the day and time. Change them if you like", from: "w" },
+      { at: helpBtn("Set this reminder"), label: "Nothing is saved until you press this", from: "e" },
     ],
   },
   // ── Leaders ──────────────────────────────────────────────────

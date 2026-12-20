@@ -153,6 +153,13 @@ export function siteTourSteps(v: TourViewer): TourStep[] {
   }
 
   steps.push({
+    id: "help",
+    title: "Stuck? Ask",
+    body: "The <b>Help</b> tab is on the edge of every page. Ask in your own words, or say <b>remind me Monday at 9 to send a letter</b>. It also shows what you haven't set up yet.",
+    targets: [tour("help")],
+    side: "left",
+  });
+  steps.push({
     id: "end",
     title: "Come back any time",
     body: "This <b>Tutorials</b> card stays at the bottom of your dashboard, and in Settings → Tutorials. Take the tour again, open the picture guides, or press <b>Reset all tutorials</b> to see every tip from the start.",

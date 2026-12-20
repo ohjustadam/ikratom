@@ -31,7 +31,7 @@ async function tidy(page, keep = []) {
     if (!keep.includes("header")) hide(header);
     else header.style.setProperty("position", "static", "important");
     for (const e of document.querySelectorAll("body *")) {
-      if (getComputedStyle(e).position === "fixed" && !e.closest(".driver-popover") && !(keep.includes("tabs") && e.matches('[data-tour="tabs"]')) && !(keep.includes("chat") && e.closest("[aria-label=\"Lounge live chat\"]"))) hide(e);
+      if (getComputedStyle(e).position === "fixed" && !e.closest(".driver-popover") && !(keep.includes("tabs") && e.matches('[data-tour="tabs"]')) && !(keep.includes("help") && e.closest("[data-help-panel]")) && !(keep.includes("chat") && e.closest("[aria-label=\"Lounge live chat\"]"))) hide(e);
     }
   }, keep);
 }

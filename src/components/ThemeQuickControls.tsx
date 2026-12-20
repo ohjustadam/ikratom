@@ -7,6 +7,7 @@ import {
   setAccentPreset,
   setCustomHex,
 } from "@/modules/ui/theme-runtime";
+import { ACCENTS } from "@/modules/ui/accents";
 
 /**
  * ThemeQuickControls — a compact appearance popover surfaced in two places:
@@ -21,14 +22,6 @@ import {
  * identical to a change on the settings page and persists to localStorage +
  * profile the same way.
  */
-
-const PRESETS: { id: string; label: string; swatch: string }[] = [
-  { id: "emerald", label: "Emerald", swatch: "#10b981" },
-  { id: "blue", label: "Blue", swatch: "#3b82f6" },
-  { id: "violet", label: "Violet", swatch: "#8b5cf6" },
-  { id: "amber", label: "Amber", swatch: "#f59e0b" },
-  { id: "rose", label: "Rose", swatch: "#f43f5e" },
-];
 
 export function ThemeQuickControls({ placement }: { placement: "toolbar" | "floating" }) {
   const [open, setOpen] = useState(false);
@@ -178,7 +171,7 @@ export function ThemeQuickControls({ placement }: { placement: "toolbar" | "floa
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => (
+              {ACCENTS.map((p) => (
                 <button
                   key={p.id}
                   type="button"

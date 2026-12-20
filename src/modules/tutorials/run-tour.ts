@@ -1,5 +1,6 @@
 import type { Driver } from "driver.js";
 import { readAppearance, setAccentPreset, setTheme } from "@/modules/ui/theme-runtime";
+import { ACCENTS } from "@/modules/ui/accents";
 import type { TourStep } from "./tour-steps";
 
 /**
@@ -29,6 +30,11 @@ export async function runTour(steps: TourStep[], opts: { doneLabel?: string; onE
     nextBtnText: "Next →",
     prevBtnText: "← Back",
     doneBtnText: opts.doneLabel ?? "Finish",
+    // driver.js calls a card "in view" even when the sticky top bar covers it.
+    onHighlightStarted: (el) => {
+      const bar = document.querySelector("body header")?.getBoundingClientRect().bottom ?? 0;
+      if (el && !el.closest("header, .fixed") && el.getBoundingClientRect().top < bar) el.scrollIntoView({ block: "start", behavior: "instant" });
+    },
     onDestroyStarted: () => {
       if (!d.isLastStep() && !toldWhere) {
         toldWhere = true;
@@ -65,14 +71,6 @@ function firstOnScreen(targets: string[] = []): Element | null {
   return null;
 }
 
-const COLORS: [string, string, string][] = [
-  ["emerald", "Emerald", "#10b981"],
-  ["blue", "Blue", "#3b82f6"],
-  ["violet", "Violet", "#8b5cf6"],
-  ["amber", "Amber", "#f59e0b"],
-  ["rose", "Rose", "#f43f5e"],
-];
-
 /** Working color and light/dark buttons inside the tour box. */
 function colorButtons(): HTMLElement {
   const row = document.createElement("div");
@@ -93,7 +91,7 @@ function colorButtons(): HTMLElement {
     b.addEventListener("click", () => { run(); paint(); });
     row.append(b);
   };
-  for (const [id, label, swatch] of COLORS) add(id, label, () => setAccentPreset(id), swatch);
+  for (const { id, label, swatch } of ACCENTS) add(id, label, () => setAccentPreset(id), swatch);
   add("light", "☀️ Light", () => setTheme("light"));
   add("dark", "🌙 Dark", () => setTheme("dark"));
   paint();

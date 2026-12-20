@@ -28,7 +28,7 @@ export function AnnotatedShot({ id, eager = false }: { id: ShotId; eager?: boole
 
   return (
     <figure className="mt-4">
-      <div ref={box} className={`overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 ${narrow ? "mx-auto max-w-xs" : ""}`}>
+      <div ref={box} className={`overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 ${narrow ? "mx-auto max-w-sm" : shot.w < 500 ? "mx-auto max-w-md" : ""}`}>
         <motion.div
           className="relative"
           style={{ transformOrigin: "0 0" }}

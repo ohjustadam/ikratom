@@ -2,7 +2,7 @@ import { REFRESHER_KEYS } from "@/lib/setup-refresher";
 import { SITE_TOUR_DEVICE_KEY } from "./tour-steps";
 
 /** Tips that remember "seen" on this device only, not in the account. */
-export const DEVICE_TUTORIAL_KEYS = [SITE_TOUR_DEVICE_KEY, "ik:site-tour:later", "ikratom:calls-tour-seen", REFRESHER_KEYS.never, REFRESHER_KEYS.lastShown];
+export const DEVICE_TUTORIAL_KEYS = [SITE_TOUR_DEVICE_KEY, "ik:site-tour:later", "ikratom:calls-tour-seen", REFRESHER_KEYS.never, REFRESHER_KEYS.lastShown, "ik:help:skipped"];
 export const DEVICE_TUTORIAL_PREFIXES = ["ikratom:walkthrough-hint:"];
 
 /** Forget them all, so each shows again. */

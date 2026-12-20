@@ -27,6 +27,8 @@ export type Guide = {
   minutes: number;
   group: GroupId;
   steps: GuideStep[];
+  /** One of the three "do these in order" guides. */
+  part?: 1 | 2 | 3;
   /** Card picture, when the first one in the guide makes a poor card. */
   cover?: ShotId;
   /** The guide to read after this one. */
@@ -34,7 +36,7 @@ export type Guide = {
 };
 
 export const GROUPS = [
-  { id: "start", title: "Start here", intro: "From a new account to your first letter." },
+  { id: "start", title: "Start here", intro: "Do these three in order and you go from a new account to a sent letter in about ten minutes." },
   { id: "yours", title: "Make it yours", intro: "Your layout, your colors, your alerts, your privacy." },
   { id: "more", title: "Do more", intro: "For when you have a few extra minutes." },
   { id: "together", title: "With other people", intro: "Chat, groups and iKratom on your phone." },
@@ -44,16 +46,18 @@ export type GroupId = (typeof GROUPS)[number]["id"];
 
 export const GUIDES: Guide[] = [
   {
-    slug: "get-started", icon: "👋", title: "Get started", minutes: 3, group: "start", next: "connect-email",
-    summary: "Make your account and find your way around the dashboard.",
+    slug: "get-started", icon: "👋", title: "Set up your profile", minutes: 4, group: "start", next: "connect-email", part: 1,
+    summary: "Make your account, add your address, and choose what other people see.",
     steps: [
       { title: "Create your account", body: "It's free. Pick an @name you're happy for others to see, because that's all they will ever see.", shot: "start-signup", link: { href: "/signup", label: "Create an account" } },
       { title: "Add your address", body: "The welcome questions ask for it once. It stays private. We use it to find the people who represent you, from Congress down to your city council." },
+      { title: "Add a picture and a few words", body: "Both are optional. Put up a photo or a drawing, say a little about yourself, and choose who sees each part.", shot: "profile-page", link: { href: "/account/profile", label: "Edit your profile" } },
+      { title: "Own a shop, or work in health care?", body: "Tick the box for it. You get a few extra tools, and your letters can say so.", shot: "role-tick", link: { href: "/account#identity", label: "Open your settings" } },
       { title: "Look at your dashboard", body: "This is your home page. It shows what changed in your state and what you can do about it.", shot: "start-dashboard", link: { href: "/dashboard", label: "Open your dashboard" } },
     ],
   },
   {
-    slug: "connect-email", icon: "🔌", title: "Connect your email", minutes: 3, group: "start", next: "send-letters",
+    slug: "connect-email", icon: "🔌", title: "Set up your email", minutes: 3, group: "start", next: "send-letters", part: 2,
     summary: "Do this once, and every letter after it takes one tap.",
     steps: [
       {
@@ -69,7 +73,7 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    slug: "send-letters", icon: "✉️", title: "Send a letter to every office at once", minutes: 2, group: "start", next: "personalize",
+    slug: "send-letters", icon: "✉️", title: "Campaign time: send a letter", minutes: 2, group: "start", next: "personalize", part: 3,
     summary: "Pick a letter, read it, and send it to all your officials with one tap.",
     steps: [
       { title: "Pick a letter for your state", body: "Open Campaigns and press Your state. Each card is a letter that's ready to go.", shot: "send-list", link: { href: "/campaigns", label: "See the letters" } },
@@ -79,7 +83,7 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    slug: "personalize", icon: "✨", title: "Personalize, then proofread", minutes: 4, group: "start", next: "dashboard",
+    slug: "personalize", icon: "✨", title: "Personalize, then proofread", minutes: 4, group: "start", next: "get-help",
     summary: "Put your own story in a letter, and check it in under a minute.",
     steps: [
       { title: "Write your story once", body: "A few true sentences are plenty. Personalize uses them in every letter, so you never start from nothing.", shot: "personalize-story", link: { href: "/account/character", label: "Write your story" } },
@@ -95,6 +99,20 @@ export const GUIDES: Guide[] = [
           "Leave the {{double brackets}} alone. They turn into each official's name.",
         ],
       },
+    ],
+  },
+  {
+    slug: "get-help", icon: "💬", title: "Ask for help, and set reminders", minutes: 2, group: "yours", next: "dashboard", cover: "help-panel",
+    summary: "Ask in your own words, see what you haven't set up, and get nudged on the right day.",
+    steps: [
+      { title: "Press the Help tab", body: "It's on the right edge of every page. It shows up to three things you could set up next, and the questions people ask on the page you're looking at.", shot: "help-panel" },
+      { title: "Ask in your own words", body: "Type it the way you'd say it, like \"my letters keep opening my mail app\". You get a short answer and a button that takes you there. Some things, like colors, you can change right in the panel. On a computer it stays open while you follow along.", shot: "help-answer" },
+      {
+        title: "Ask it to remind you", body: "Say what and when. Check the day and time it filled in, then save it.",
+        list: ["\"Remind me Monday at 9 to call my senator\"", "\"Remind me in two weeks to send another letter\"", "\"Remind me tonight to write my story\""],
+        shot: "help-reminder", link: { href: "/reminders", label: "See your reminders" },
+      },
+      { title: "Still stuck? Ask a person", body: "Press Ask a person under any answer. Your question goes to our team, and the reply shows up in your alerts." },
     ],
   },
   {

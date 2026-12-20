@@ -61,7 +61,14 @@ export default async function CampaignPage({
     .eq("slug", slug)
     .single();
 
-  if (!campaign) notFound();
+  if (!campaign) {
+    // Reminders sent before 2026-12-19 linked to the letter's id. Send them on.
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(slug)) {
+      const { data: byId } = await supabase.from("campaigns").select("slug").eq("id", slug).maybeSingle();
+      if (byId?.slug) redirect(`/campaigns/${byId.slug}`);
+    }
+    notFound();
+  }
   // A leaf-ban sentence its own briefing contradicts is never shown (bill-guards).
   const blurb = stripLeafBanClaims(campaign.blurb, [campaign.briefing]);
   const bodyMd = stripLeafBanClaims(campaign.body_md, [campaign.briefing]);

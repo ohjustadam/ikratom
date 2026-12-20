@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
  * User-controlled custom reminders. The owner directive frames this
@@ -75,6 +76,10 @@ export async function createCustomReminder(input: {
   const target_id = input.target_kind === "custom" ? null : (input.target_id || null);
   if (input.target_kind !== "custom" && !target_id) {
     return { error: "target_id is required for non-custom reminders." };
+  }
+
+  if (!(await checkRateLimit(`reminder:${user.id}`, 40, 86_400))) {
+    return { error: "That's a lot of reminders for one day. Try again tomorrow." };
   }
 
   const { data, error } = await supabase

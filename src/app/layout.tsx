@@ -20,6 +20,7 @@ import { PushBackStop } from "@/components/PushBackStop";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import FeedbackWidget from "@/components/FeedbackWidget";
+import { HelpLauncher } from "@/modules/help/HelpLauncher";
 import ShareBanner from "@/components/ShareBanner";
 import { ChatPopup } from "@/modules/chat/ChatPopup";
 import { ThemeQuickControls } from "@/components/ThemeQuickControls";
@@ -332,6 +333,8 @@ export default function RootLayout({
         <BuildStampGate />
         <InstallPrompt />
         <FeedbackWidget />
+        {/* Help tab: the assistant (src/modules/help). Its panel loads on first press. */}
+        <HelpLauncher />
         {/* Floating appearance control — a small icon on every screen, sitting
             just above the Feedback tab. Opens the same theme/color popover the
             toolbar button does. */}

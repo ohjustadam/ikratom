@@ -920,10 +920,10 @@
     },
     "badge": {
      "x": 334.9,
-     "y": 80
+     "y": 224.4
     },
-    "arrow": "M352.6 99 Q353.1 99.5 336.9 116.8",
-    "head": "M350.7 113 L336.9 116.8 L339.8 102.8"
+    "arrow": "M319.5 203.5 Q316.7 199.7 333.1 177.4",
+    "head": "M319.9 182.8 L333.1 177.4 L331.9 191.7"
    },
    {
     "label": "Start every tip over, as if you were new",
@@ -1692,6 +1692,214 @@
     },
     "arrow": "M63.2 157.5 Q65.3 150.3 94.5 145.7",
     "head": "M81.8 140.4 L94.5 145.7 L84.1 154.6"
+   }
+  ]
+ },
+ "profile-page": {
+  "title": "Your profile page",
+  "w": 824,
+  "h": 391,
+  "alt": "The page where you edit your profile, with the photo button, the bio box and the menu for who can see it.",
+  "marks": [
+   {
+    "label": "Add a photo or a drawing. It's optional",
+    "ring": {
+     "x": 54,
+     "y": 128,
+     "w": 272.8,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 382.4,
+     "y": 153
+    },
+    "arrow": "M363.6 163.1 Q354.6 168 329.4 154.4",
+    "head": "M335.4 164.6 L329.4 154.4 L341.2 153.8"
+   },
+   {
+    "label": "Choose who sees each part",
+    "ring": {
+     "x": 628,
+     "y": 211,
+     "w": 121,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 688.5,
+     "y": 155.4
+    },
+    "arrow": "M698.6 174.2 Q703.5 183.2 689.9 208.4",
+    "head": "M700.1 202.4 L689.9 208.4 L689.3 196.6"
+   }
+  ]
+ },
+ "help-panel": {
+  "title": "The Help tab",
+  "w": 415,
+  "h": 635,
+  "alt": "The help panel, listing what to set up next and questions people ask on this page.",
+  "marks": [
+   {
+    "label": "Things you haven't set up yet. Press the green button to do one now",
+    "ring": {
+     "x": 298.5,
+     "y": 124,
+     "w": 93.5,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 345.3,
+     "y": 219
+    },
+    "arrow": "M338.1 205.8 Q334.8 199.5 343.8 182.6",
+    "head": "M336.7 186.8 L343.8 182.6 L344.3 190.9"
+   },
+   {
+    "label": "Not interested? Wave it away and it won't come back",
+    "ring": {
+     "x": 63,
+     "y": 180,
+     "w": 70.7,
+     "h": 36,
+     "r": 14
+    },
+    "badge": {
+     "x": 172.7,
+     "y": 198
+    },
+    "arrow": "M159.5 205.1 Q153.2 208.5 136.3 199.4",
+    "head": "M140.5 206.6 L136.3 199.4 L144.6 199"
+   },
+   {
+    "label": "Quick questions for the page you're on, and a fast way to set a reminder",
+    "ring": {
+     "x": 185.5,
+     "y": 565,
+     "w": 143.2,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 367.7,
+     "y": 593
+    },
+    "arrow": "M354.5 600.1 Q348.2 603.5 331.3 594.4",
+    "head": "M335.5 601.6 L331.3 594.4 L339.6 594"
+   }
+  ]
+ },
+ "help-answer": {
+  "title": "Ask in your own words",
+  "w": 415,
+  "h": 506,
+  "alt": "The help panel answering a question about colors, with color buttons to press right there.",
+  "marks": [
+   {
+    "label": "Your question, in your own words",
+    "ring": {
+     "x": 213.2,
+     "y": 71,
+     "w": 191.8,
+     "h": 48,
+     "r": 14
+    },
+    "badge": {
+     "x": 174.2,
+     "y": 95
+    },
+    "arrow": "M187.4 87.9 Q193.7 84.5 210.6 93.6",
+    "head": "M206.4 86.4 L210.6 93.6 L202.3 94"
+   },
+   {
+    "label": "Some things you can change right here",
+    "ring": {
+     "x": 231,
+     "y": 217.1,
+     "w": 56,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 326,
+     "y": 245.1
+    },
+    "arrow": "M312.8 252.2 Q306.5 255.6 289.6 246.5",
+    "head": "M293.8 253.7 L289.6 246.5 L297.9 246.1"
+   },
+   {
+    "label": "The green button takes you to the right page",
+    "ring": {
+     "x": 10,
+     "y": 342.1,
+     "w": 196.8,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 245.8,
+     "y": 370.1
+    },
+    "arrow": "M232.6 377.2 Q226.3 380.6 209.4 371.5",
+    "head": "M213.6 378.7 L209.4 371.5 L217.7 371.1"
+   },
+   {
+    "label": "Didn't help? Send it to our team",
+    "ring": {
+     "x": 10,
+     "y": 450.1,
+     "w": 174.8,
+     "h": 40,
+     "r": 14
+    },
+    "badge": {
+     "x": 223.8,
+     "y": 470.1
+    },
+    "arrow": "M210.6 477.2 Q204.3 480.6 187.4 471.5",
+    "head": "M191.6 478.7 L187.4 471.5 L195.7 471.1"
+   }
+  ]
+ },
+ "help-reminder": {
+  "title": "Ask for a reminder",
+  "w": 415,
+  "h": 416,
+  "alt": "The help panel with a reminder filled in for Monday at 9.",
+  "marks": [
+   {
+    "label": "Check the day and time. Change them if you like",
+    "ring": {
+     "x": 23,
+     "y": 262,
+     "w": 369,
+     "h": 50,
+     "r": 14
+    },
+    "badge": {
+     "x": 375.1,
+     "y": 329.2
+    },
+    "arrow": "M360.5 325.9 Q353.6 324.2 346.9 306.3",
+    "head": "M345.3 314.4 L346.9 306.3 L353.4 311.4"
+   },
+   {
+    "label": "Nothing is saved until you press this",
+    "ring": {
+     "x": 23,
+     "y": 336,
+     "w": 159.7,
+     "h": 56,
+     "r": 14
+    },
+    "badge": {
+     "x": 221.7,
+     "y": 364
+    },
+    "arrow": "M208.5 371.1 Q202.2 374.5 185.3 365.4",
+    "head": "M189.5 372.6 L185.3 365.4 L193.6 365"
    }
   ]
  },

@@ -116,6 +116,7 @@ export const demoTables = (role) => ({
   user_notification_prefs: [],
   blocked_users: [], user_blocks: [], dm_participants: [], dm_conversations: [], dm_messages: [],
   leader_invites: [], saved_searches: [], user_badges: [], campaign_actions: [], campaign_sends: [], call_logs: [],
+  user_saved_searches: [], user_custom_reminders: [],
   stories: [], content_reports: [], friendships: [], account_photos: [],
   forum_threads: [
     thread(1, "What I said at the Norman town hall (and what got a nod)", "I kept it under two minutes and led with the age check at my shop.", "strategy", 9, ID(2), 2),

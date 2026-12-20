@@ -45,6 +45,13 @@ describe("model tiers", () => {
     expect(laneOf("groq", "large")).toBe("groq");
     expect(laneOf("mistral", "member")).toBe("mistral");
   });
+  it("gives the help assistant a model of its own, so it can't use up Personalize's", () => {
+    const help = tierModel("groq", "help", "openai/gpt-oss-120b", {});
+    expect([tierModel("groq", "member", "x", {}), "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]).not.toContain(help);
+    expect(tierModel("groq", "help", "x", { GROQ_MODEL_HELP: "some/model" })).toBe("some/model");
+    expect(laneOf("groq", "help")).toBe("groq:help");
+    expect(laneOf("mistral", "help")).toBe("mistral");
+  });
 });
 
 describe("extra provider slots", () => {
