@@ -15,6 +15,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { findAndExtractOfficials } from "./lib/officials-extract.mjs";
+import { absenceMeansGone } from "./lib/legistar-officials.mjs";
 import { fetchPageText } from "./lib/page-text.mjs";
 import { noCountyGovernment } from "./lib/no-county-government.mjs";
 import { sameOfficial } from "./lib/official-names.mjs";
@@ -206,7 +207,7 @@ for (const req of pending ?? []) {
   const fromLegistar = res.source === "legistar";
   console.log(`  ${fromLegistar ? "Legistar (clerk)" : res.source}: ${res.officials.length} official(s)`);
 
-  const { data: existing } = await sb.from("legislators").select("id, full_name, term_end_date").eq("level", req.level).eq("locality", req.locality).eq("active", true);
+  const { data: existing } = await sb.from("legislators").select("id, full_name, role, term_end_date").eq("level", req.level).eq("locality", req.locality).eq("active", true);
   // Spelling-tolerant matching ("Pilar Faulkner" = "Pilar F.H. Faulkner",
   // "Kenneth" = "Ken"): exact-string matching inserted duplicates AND left the
   // real row un-re-confirmed (2026-10-07: Santa Fe, Trenton, Westchester).
@@ -228,9 +229,10 @@ for (const req of pending ?? []) {
   const looksComplete = res.officials.length >= Math.ceil((existing ?? []).length * 0.6);
   for (const r of gone) {
     const termEnded = r.term_end_date && Date.parse(r.term_end_date) < Date.now();
-    if (looksComplete && (fromLegistar || termEnded)) {
+    const offRoster = fromLegistar && absenceMeansGone(r, res.officials);
+    if (looksComplete && (offRoster || termEnded)) {
       await sb.from("legislators").update({ active: false, last_synced_at: new Date().toISOString() }).eq("id", r.id);
-      console.log(`    − ${r.full_name}: retired (${fromLegistar ? "not on the clerk roster" : "term ended"})`);
+      console.log(`    − ${r.full_name}: retired (${offRoster ? "not on the clerk roster" : "term ended"})`);
     } else {
       console.log(`    ? ${r.full_name}: not re-confirmed — kept (${looksComplete ? "no strong evidence" : "fresh roster looks partial"})`);
     }
@@ -242,7 +244,7 @@ for (const req of pending ?? []) {
     let md;
     if (fromLegistar) {
       md = [
-        `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — official clerk system)`,
+        `- Tier: **verified** (${o.clerk_system ?? "Legistar"} — ${o.record_kind ?? "official clerk system"})`,
         o.source_url ? `- Source: ${o.source_url}` : null,
         o.source_note ? `- ${o.source_note}` : null,
       ].filter(Boolean).join("\n");

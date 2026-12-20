@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as site from "../scripts/lib/insite-pages.mjs";
 import * as chi from "../scripts/lib/chicago-clerk.mjs";
-import { clerkReaderFor } from "../scripts/lib/clerk-readers.mjs";
+import { clerkReaderFor, nycMayorName } from "../scripts/lib/clerk-readers.mjs";
 import { kratomItems, kratomExcerpts, buildMeetingRow, classifyFailure, scanStatus, CONF_STRONG, CONF_WEAK } from "../scripts/lib/legistar-events.mjs";
 import { discoverTenant, probedDuringBlock, LegistarBlockedError } from "../scripts/lib/legistar-resolver.mjs";
-import { fetchLegistarOfficials, refreshFields } from "../scripts/lib/legistar-officials.mjs";
+import { fetchLegistarOfficials, refreshFields, absenceMeansGone } from "../scripts/lib/legistar-officials.mjs";
 import { readingOrderName } from "../scripts/lib/official-names.mjs";
 import * as live from "../src/lib/city-clerk-rosters";
 
@@ -194,11 +194,50 @@ describe("readers report failure instead of looking quiet", () => {
     expect(r.ok).toBe(true);
     expect(r.officials.every((o) => o.email === null)).toBe(true);
     expect(r.officials[0].party).toBe("Democratic");
+    expect(r).toMatchObject({ missing: ["mayor"] }); // nyc.gov didn't answer: no mayor, and no guess
     expect(r.rosterUrl).toBe("https://legistar.council.nyc.gov/People.aspx");
   });
 
   it("every other tenant stays on the webapi path", () => {
     for (const c of ["seattle", "naperville", "toString", undefined]) expect(clerkReaderFor(c)).toBeNull();
+  });
+});
+
+describe("the mayor comes with the council", () => {
+  type Roster = { ok: true; missing?: string[]; officials: Record<string, string | null>[] };
+
+  it("New York: named by the mayor's office page, with its contact page and no borrowed email", async () => {
+    answer((u) => (u.includes("Departments.aspx") ? [200, fx("nyc-departments.html")] : u.includes("DepartmentDetail") ? [200, fx("nyc-members.html")] : u.includes("nyc.gov/mayors-office") ? [200, fx("nyc-mayor.html")] : [404, ""]));
+    const r = await fetchLegistarOfficials({ client: "nyc", bodyHint: "City Council", subdomain: "council.nyc.gov", level: "municipal", todayIso: "2026-12-19T00:00:00Z" }) as unknown as Roster;
+    expect(r.missing).toBeUndefined();
+    expect(r.officials.filter((o) => o.role === "mayor")).toEqual([expect.objectContaining({
+      full_name: "Zohran Mamdani", title: "Mayor", district: null, email: null, term_end_date: null,
+      website: "https://www.nyc.gov/mayors-office/contact-the-mayor", source_url: "https://www.nyc.gov/mayors-office",
+    })]);
+  }, 15_000);
+
+  it("New York: no name when the title and the headings disagree or the page changed", () => {
+    expect(nycMayorName(fx("nyc-mayor.html"))).toBe("Zohran Mamdani");
+    expect(nycMayorName("<title>Official Site of NYC Mayor Jane Roe - NYC</title><h2>Zohran Kwame Mamdani</h2>")).toBeNull();
+    expect(nycMayorName("<title>Mayor's Office</title><h2>Latest News</h2>")).toBeNull();
+    expect(nycMayorName(undefined)).toBeNull();
+  });
+
+  it("Chicago: the one active record the clerk files under Mayor, not a former one", async () => {
+    expect(chicago.mayors.data.length).toBeGreaterThan(1); // the clerk keeps past mayors on file
+    expect(chi.chicagoMayor(chicago.mayors.data)).toMatchObject({ name: "Johnson, Brandon", website: "https://www.chicago.gov/city/en/depts/mayor.html", email: null });
+    expect(chi.chicagoMayor(chicago.mayors.data.map((p: object) => ({ ...p, isActive: true })))).toBeNull();
+    expect(chi.chicagoMayor([])).toBeNull();
+    answer((u) => (u.includes("/body") ? [200, JSON.stringify(chicago.body)] : u.includes("/person") ? [200, JSON.stringify(chicago.mayors)] : [404, ""]));
+    const r = await fetchLegistarOfficials({ client: "chicago", bodyHint: "City Council", subdomain: "chicago", level: "municipal", todayIso: "2026-12-19T00:00:00Z" }) as unknown as Roster;
+    expect(r.officials.filter((o) => o.role === "mayor").map((o) => o.full_name)).toEqual(["Brandon Johnson"]);
+  });
+
+  it("a council roster that lists no mayor never retires the mayor", () => {
+    const council = [{ role: "city_council" }];
+    expect(absenceMeansGone({ role: "mayor" }, council)).toBe(false);
+    expect(absenceMeansGone({ role: "mayor" }, [...council, { role: "mayor" }])).toBe(true);
+    expect(absenceMeansGone({ role: "city_council" }, council)).toBe(true);
   });
 });
 
@@ -209,6 +248,12 @@ describe("refreshing an official already on file", () => {
   it("a blank in the clerk's record never erases what we have", () => {
     expect(refreshFields(onFile, fresh)).toEqual({ email: "Ward39@cityofchicago.org", district: "39", term_end_date: "2027-05-16" });
     expect(refreshFields({ district: "5", title: null }, { ...fresh, email: null })).toEqual({ title: "Alderperson", term_end_date: "2027-05-16" });
+  });
+
+  it("keeps a term end we know when the source prints none, unless it has passed", () => {
+    const blank = { ...fresh, term_end_date: null };
+    expect(refreshFields({ ...onFile, term_end_date: "2099-05-17" }, blank)).not.toHaveProperty("term_end_date");
+    expect(refreshFields({ ...onFile, term_end_date: "2020-05-17" }, blank).term_end_date).toBeNull();
   });
 
   it("takes a title from a clerk that lists them, so a former Speaker doesn't stay Speaker", () => {
