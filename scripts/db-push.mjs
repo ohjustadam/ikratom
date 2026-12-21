@@ -14,8 +14,9 @@
  * Requires SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF in env.
  */
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { readSqlFile } from "./lib/read-sql.mjs";
 
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
 const PROJECT_REF = process.env.SUPABASE_PROJECT_REF;
@@ -76,7 +77,7 @@ async function main() {
   for (const file of files) {
     if (applied.has(file) && file !== forceName) continue;
 
-    const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf-8");
+    const sql = readSqlFile(join(MIGRATIONS_DIR, file));
     process.stdout.write(`  applying ${file}… `);
 
     if (dryRun) {
