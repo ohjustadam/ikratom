@@ -33,7 +33,8 @@
  * the Internet Archive's existing copy instead (lib/wayback.mjs).
  */
 import { createClient } from "@supabase/supabase-js";
-import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure, youtubePageVideoId } from "./lib/article-content.mjs";
+import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure, MEDIA_CAP, youtubeItem, youtubePageVideoId } from "./lib/article-content.mjs";
+import { linkedVideoIds, relatedVideoIds } from "./lib/related-videos.mjs";
 import { renderPage, closeHeadless } from "./lib/headless-render.mjs";
 import { fetchMsnArticleHtml } from "./lib/msn-content.mjs";
 import { newsStateFromBody, newsStatesMentioned } from "./lib/news-state.mjs";
@@ -130,6 +131,7 @@ for (const item of items) {
     }
   }
 
+  let page = html; // the copy of the page the article was read from
   let { paragraphs, media } = html ? extractArticleContent(html, target) : { paragraphs: [], media: [] };
 
   // Headless fallback (PR-B): MSN-class pages serve a JS shell to plain
@@ -145,6 +147,7 @@ for (const item of items) {
     if (r?.html) {
       ({ paragraphs, media } = extractArticleContent(r.html, target));
       rendered = paragraphs.length > 0;
+      if (rendered) page = r.html;
       blocked ||= isAkamaiBlockPage(r.html);
     }
   }
@@ -159,6 +162,7 @@ for (const item of items) {
       if (got.paragraphs.length > 0) {
         ({ paragraphs, media } = got);
         archived = true;
+        page = snap.html;
         blocked = false;
         html = html ?? snap.html;
       }
@@ -174,6 +178,13 @@ for (const item of items) {
     console.log(`  ✗ ${item.id.slice(0, 8)} fetch failed (${fetchErr?.message?.slice(0, 50)}) — retry next run`);
     failed++;
     continue; // don't stamp — transient; retry
+  }
+  // A clip linked outside the article body is the story's own on some sites and a
+  // stranger's on others; its title decides (lib/related-videos.mjs). A YouTube
+  // story already has its one video.
+  if (paragraphs.length > 0 && youtubePageVideoId(target) === null) {
+    const ids = await relatedVideoIds(linkedVideoIds(page, media), { title: item.title, outlet: item.source_name });
+    if (ids.length) media = [...ids.map(youtubeItem), ...media].slice(0, MEDIA_CAP);
   }
   const nVideos = media.filter((m) => m.type !== "image").length;
   const nImages = media.filter((m) => m.type === "image").length;

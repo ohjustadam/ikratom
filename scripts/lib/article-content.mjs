@@ -26,7 +26,7 @@ import { parseHTML } from "linkedom";
 const PARAGRAPH_CAP = 10;        // lead paragraphs to keep (fair-use excerpt)
 const EXCERPT_CHAR_CAP = 2500;   // hard cumulative cap — a LEAD, never the full body, even for long ¶s
 const PARA_MIN_CHARS = 40;       // drop nav-y/cruft one-liners
-const MEDIA_CAP = 8;
+export const MEDIA_CAP = 8;
 
 function decodeEntities(s) {
   return s
@@ -132,7 +132,7 @@ function collectVideoObjects(node, out, depth = 0) {
   }
 }
 
-const youtubeItem = (id) => ({ type: "youtube", video_id: id, embed_url: `https://www.youtube-nocookie.com/embed/${id}`, url: `https://www.youtube.com/watch?v=${id}` });
+export const youtubeItem = (id) => ({ type: "youtube", video_id: id, embed_url: `https://www.youtube-nocookie.com/embed/${id}`, url: `https://www.youtube.com/watch?v=${id}` });
 
 // A story whose own link is a YouTube video: youtube.com/watch, /shorts, /live
 // or youtu.be, on any host form, with or without tracking parameters.
@@ -160,7 +160,8 @@ function extractMedia(html, regionHtml, base) {
   // Players count anywhere in the page (iframes and JSON-LD embedUrl sit outside
   // the article node). A plain LINK to a video counts only inside the article
   // body: sidebars, footers and "more videos" rails link to unrelated ones, the
-  // same rule as the audio embeds below.
+  // same rule as the audio embeds below. lib/related-videos.mjs then adds back
+  // the ones whose own title fits the story.
   const scan = (re, text, toItem) => {
     let m;
     while ((m = re.exec(text ?? "")) !== null) {
