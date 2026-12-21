@@ -11,7 +11,8 @@
  *
  * What it writes: body_paragraphs = null, nothing else. That alone re-queues a
  * row: extract-news-content re-picks rows with no paragraphs while
- * body_extract_attempts < RETRY_CAP, and stamps them with no body at the cap.
+ * 0 < body_extract_attempts < RETRY_CAP (it wrote the block page, so the count
+ * is at least 1), and stamps them with no body at the cap.
  * body_extracted_at stays set on purpose: every news feed and push lists only
  * rows that have it, so clearing it would hide these stories, and rows older
  * than the extractor's 21-day window would never be stamped again.
