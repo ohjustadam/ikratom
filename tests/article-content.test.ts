@@ -5,6 +5,7 @@ import {
   isAkamaiBlockPage,
   isAkamaiBlockExcerpt,
   isLastingFetchFailure,
+  youtubePageVideoId,
 } from "../scripts/lib/article-content.mjs";
 
 const fixture = (name: string) =>
@@ -213,5 +214,53 @@ describe("extractArticleContent — self-hosted publisher video", () => {
     const deep = '{"child":'.repeat(depth) + '{"@type":"Thing"}' + "}".repeat(depth);
     const html = page(`<script type="application/ld+json">${deep}</script>`, para(1) + para(2));
     expect(() => extractArticleContent(html, "https://pub.com/s")).not.toThrow();
+  });
+});
+
+describe("videos: a story shows its own video, never a page's suggestions (2026-12-21)", () => {
+  const ids = ["XceajFwN5kY", "VxMWdoDn93E", "uJwThI-egwA", "G8Ks2zHPLD8", "tYbhmMoDi08", "wmhR3ZKRBvw", "F1BAFy2rukw"];
+  // A YouTube watch page: the video's own player plus a rail of suggested ones.
+  const watchPage = `<html><head><meta property="og:image" content="https://i.ytimg.com/vi/uEJ67ctpTdU/maxresdefault.jpg">` +
+    `<link rel="canonical" href="https://www.youtube.com/watch?v=uEJ67ctpTdU"></head><body><article>${para(1)}` +
+    `<iframe src="https://www.youtube.com/embed/uEJ67ctpTdU"></iframe></article><aside>` +
+    ids.map((id) => `<a href="https://www.youtube.com/watch?v=${id}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg"></a>`).join("") +
+    `</aside></body></html>`;
+  const videoIds = (media: Array<{ type: string; video_id?: string }>) => media.filter((m) => m.type === "youtube").map((m) => m.video_id);
+
+  it("keeps only the page's own video when the story links straight to YouTube", () => {
+    for (const url of ["https://youtu.be/uEJ67ctpTdU", "https://youtu.be/uEJ67ctpTdU?si=DjFp_DJIFwOGtSWb", "https://www.youtube.com/watch?v=uEJ67ctpTdU&t=42s"]) {
+      const { media } = extractArticleContent(watchPage, url);
+      expect(media).toHaveLength(1); // no suggested videos, and none of their thumbnails
+      expect(videoIds(media)).toEqual(["uEJ67ctpTdU"]);
+    }
+  });
+
+  it("reads the video id from every YouTube page form, and nothing else", () => {
+    expect(youtubePageVideoId("https://m.youtube.com/watch?feature=share&v=rX797WscX1Q")).toBe("rX797WscX1Q");
+    expect(youtubePageVideoId("https://www.youtube.com/shorts/ls0oLn8A9vU")).toBe("ls0oLn8A9vU");
+    expect(youtubePageVideoId("https://youtube.com/live/VV4n4O1aaeg?si=x")).toBe("VV4n4O1aaeg");
+    expect(youtubePageVideoId("https://youtu.be/2d7x2iXQwW4?is=ZrTfjI4qMXQw")).toBe("2d7x2iXQwW4");
+    expect(youtubePageVideoId("https://www.youtube.com/@SomeChannel")).toBeNull();
+    expect(youtubePageVideoId("https://www.youtube.com/watch?v=tooLongIdHere")).toBeNull();
+    expect(youtubePageVideoId("https://pub.com/story?v=uEJ67ctpTdU")).toBeNull();
+    expect(youtubePageVideoId(null)).toBeNull();
+  });
+
+  it("on a news site, keeps the story's player and its in-story links, not the sidebar's", () => {
+    const html = `<html><body><article>${para(1)}${para(2)}<p>Watch the full hearing <a href="https://www.youtube.com/watch?v=abcdefghij1">on YouTube</a>, long enough to stay in the article body for the reader.</p></article>` +
+      `<iframe src="https://www.youtube-nocookie.com/embed/abcdefghij0?rel=0"></iframe>` +
+      `<aside>More videos: ${ids.slice(0, 4).map((id) => `<a href="https://youtu.be/${id}">clip</a>`).join(" ")}` +
+      `<a href="https://vimeo.com/123456">our reel</a></aside>` +
+      `<iframe src="https://www.youtube.com/embed/videoseries?list=PL123"></iframe></body></html>`;
+    const { media } = extractArticleContent(html, "https://pub.com/hearing");
+    expect(videoIds(media).sort()).toEqual(["abcdefghij0", "abcdefghij1"]);
+    expect(media.some((m: { type: string }) => m.type === "vimeo")).toBe(false);
+  });
+
+  it("the news reader never re-reads a story finished by hand", () => {
+    // Our own write-ups are stamped with no read attempts. The retry branch must
+    // require one, or the next run swaps their text and video for YouTube's.
+    const src = readFileSync(new URL("../scripts/extract-news-content.mjs", import.meta.url), "utf8");
+    expect(src).toMatch(/body_paragraphs\.is\.null,body_extract_attempts\.gt\.0,body_extract_attempts\.lt\./);
   });
 });

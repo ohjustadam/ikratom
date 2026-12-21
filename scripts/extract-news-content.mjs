@@ -25,12 +25,15 @@
  *   node --env-file=.env.local scripts/extract-news-content.mjs --dry-run
  *   node --env-file=.env.local scripts/extract-news-content.mjs --refresh
  *   node --env-file=.env.local scripts/extract-news-content.mjs --id <news uuid>   # one story, any state
+ *   node --env-file=.env.local scripts/extract-news-content.mjs --id <uuid>,<uuid> --media-only
+ *       re-read those stories' videos and pictures and change nothing else (no
+ *       text, no summary, no stamps): the repair for media saved by an older rule.
  *
  * A publisher whose bot wall refuses us (hhs.gov's Akamai page) is read from
  * the Internet Archive's existing copy instead (lib/wayback.mjs).
  */
 import { createClient } from "@supabase/supabase-js";
-import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure } from "./lib/article-content.mjs";
+import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure, youtubePageVideoId } from "./lib/article-content.mjs";
 import { renderPage, closeHeadless } from "./lib/headless-render.mjs";
 import { fetchMsnArticleHtml } from "./lib/msn-content.mjs";
 import { newsStateFromBody, newsStatesMentioned } from "./lib/news-state.mjs";
@@ -42,10 +45,12 @@ const DRY = args.includes("--dry-run");
 const REFRESH = args.includes("--refresh");
 const LIMIT = parseInt(arg("--limit") ?? "40", 10);
 const DAYS = parseInt(arg("--days") ?? "21", 10);
-// --id re-reads ONE story whatever its state (owner "fix this now" cases):
-// outside the window, past the retry cap, already stamped.
-const ONE_ID = arg("--id");
-if (args.includes("--id") && !/^[0-9a-f-]{36}$/i.test(ONE_ID ?? "")) { console.error("--id needs a full news uuid"); process.exit(1); }
+// --id re-reads the stories named, whatever their state (owner "fix this now"
+// cases): outside the window, past the retry cap, already stamped.
+const IDS = (arg("--id") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+if (args.includes("--id") && (IDS.length === 0 || IDS.length > 100 || !IDS.every((id) => /^[0-9a-f-]{36}$/i.test(id)))) { console.error("--id needs full news uuids, comma-separated (at most 100)"); process.exit(1); }
+const MEDIA_ONLY = args.includes("--media-only");
+if (MEDIA_ONLY && !IDS.length) { console.error("--media-only needs --id"); process.exit(1); }
 // Bounded retry for pages that fetch OK but yield zero paragraphs (JS shells,
 // robots walls). Below the cap we leave body_extracted_at unstamped so a later
 // run — when headless render or the source itself recovers — can try again; at
@@ -93,12 +98,16 @@ let q = sb
 // Re-pick not just unprocessed items (body_extracted_at IS NULL) but also ones
 // we fetched before yet got zero paragraphs from — bounded by RETRY_CAP so a
 // permanently-unextractable source eventually stops retrying.
-if (ONE_ID) {
+if (IDS.length) {
   q = sb.from("news_items")
     .select("id, title, state, resolved_url, url, source_name, scraped_at, body_extract_attempts")
-    .eq("id", ONE_ID);
+    .in("id", IDS);
 } else if (!REFRESH) {
-  q = q.or(`body_extracted_at.is.null,and(body_paragraphs.is.null,body_extract_attempts.lt.${RETRY_CAP})`);
+  // The retry branch is for stories THIS script read and found empty
+  // (attempts > 0). A story stamped with no attempts was finished by hand, like
+  // our own write-ups: re-reading the leaf-ratio article on 2026-12-19 swapped
+  // its text for the YouTube description and its one video for eight.
+  q = q.or(`body_extracted_at.is.null,and(body_paragraphs.is.null,body_extract_attempts.gt.0,body_extract_attempts.lt.${RETRY_CAP})`);
 }
 const { data: items, error } = await q;
 if (error) { console.error("query failed:", error.message); process.exit(1); }
@@ -180,6 +189,20 @@ for (const item of items) {
     ? newsStateFromBody({ title: item.title ?? "", paragraphs, source: item.source_name, scope: item.state })
     : item.state;
   if (state !== item.state) console.log(`     ↪ state ${item.state} → ${state}`);
+
+  if (MEDIA_ONLY) {
+    // Only a page that gave us the article (or a YouTube link, which needs no
+    // reading) may replace the list, even with an empty one: every video on it
+    // was a stray link. A bot wall or an empty shell keeps what is stored.
+    const read = paragraphs.length > 0 || youtubePageVideoId(target) !== null;
+    console.log(`     media: ${read ? media.filter((m) => m.type !== "image").map((m) => m.video_id ?? m.type).join(" ") || "no video" : "page not readable, list kept"}`);
+    if (read && !DRY) {
+      const { error: mErr } = await sb.from("news_items").update({ media_urls: media }).eq("id", item.id);
+      if (mErr) { console.log(`     ✗ media update failed: ${mErr.message}`); failed++; continue; }
+    }
+    processed++;
+    continue;
+  }
 
   if (DRY) { processed++; continue; }
 
