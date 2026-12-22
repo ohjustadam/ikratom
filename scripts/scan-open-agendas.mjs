@@ -22,7 +22,9 @@ import { createClient } from "@supabase/supabase-js";
 import { sparks } from "./lib/hot-places-db.mjs";
 import { buildMeetingRow, kratomItems, scanIsBroken, scanStatus } from "./lib/legistar-events.mjs";
 import { fileMeeting } from "./lib/meeting-file.mjs";
+import { alreadyFollowed, findsNote, isNewFind } from "./lib/new-finds.mjs";
 import { openReader, placeKey } from "./lib/open-agendas.mjs";
+import { alertOwner } from "./lib/owner-alert.mjs";
 
 const args = process.argv.slice(2);
 const arg = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
@@ -62,7 +64,7 @@ const until = new Date(Date.parse(today) + DAYS * 86_400_000).toISOString().slic
 console.log(`Reading ${sources.length} place(s), meetings ${today} → ${until}${DRY ? " [DRY RUN]" : ""}\n`);
 
 const n = { events: 0, read: 0, failed: 0, noText: 0, notOut: 0, off: 0, hits: 0, mentions: 0, filed: 0, updated: 0, known: 0, sighted: 0 };
-const outcome = {};
+const outcome = {}, finds = [];
 let budgetHit = false;
 
 async function scanPlace(s) {
@@ -70,14 +72,16 @@ async function scanPlace(s) {
   const list = await reader.meetings({ from: today, until, stop: () => overBudget() || Date.now() - began > SITE_MS });
   outcome[list.fail ?? "ok"] = (outcome[list.fail ?? "ok"] ?? 0) + 1;
   const now = new Date().toISOString();
-  const seen = (on, url) => { if (!(s.last_kratom_on >= on)) { s.last_kratom_on = on; s.last_kratom_url = String(url).slice(0, 2000); } };
+  const before = s.last_kratom_on;
+  let quote = null, filed = false;
+  const seen = (on, url, words) => { if (!(s.last_kratom_on >= on)) { s.last_kratom_on = on; s.last_kratom_url = String(url).slice(0, 2000); quote = words; } };
   if (list.fail) {
     console.log(`  ✗ ${s.locality} (${s.vendor}): ${list.fail}`);
     if (!DRY) await sb.from("agenda_sources").update({ last_error: list.fail, fail_count: s.fail_count + 1, checked_at: now, ...(s.fail_count + 1 >= GIVE_UP ? { status: "off" } : {}) }).eq("id", s.id);
     return;
   }
   if (!DRY) await sb.from("agenda_sources").update({ last_ok_at: now, last_error: null, fail_count: 0, checked_at: now }).eq("id", s.id);
-  if (list.sighting) { seen(list.sighting.on, list.sighting.url); console.log(`  👀 ${s.locality}: kratom in a document of ${list.sighting.on} · ${list.sighting.url}`); }
+  if (list.sighting) { seen(list.sighting.on, list.sighting.url, list.sighting.quote); console.log(`  👀 ${s.locality}: kratom in a document of ${list.sighting.on} · ${list.sighting.url}`); }
   let read = 0;
   for (const e of list.data.slice(0, MAX_EVENTS)) {
     if (overBudget()) { budgetHit = true; break; }
@@ -92,18 +96,20 @@ async function scanPlace(s) {
     n.read++; read++;
     const found = kratomItems(it.data), mentions = found.length ? [] : kratomItems(it.mentions);
     if (!found.length && !mentions.length) continue;
-    seen(e.EventDate, e.EventAgendaFile ?? e.doc);
+    seen(e.EventDate, e.EventAgendaFile ?? e.doc, (found[0] ?? mentions[0]).title);
     const row = buildMeetingRow(s, { ...e, EventTime: it.time ?? e.EventTime }, found.length ? found : mentions, reader.label, VIA);
     if (!row || (!row.time_tba && Date.parse(row.meeting_at) < Date.now())) continue;
     row.format = "unknown";
     if (found.length) n.hits++;
     else { n.mentions++; row.ai_confidence = CONF_MENTION; row.kratom_relevance = "pending"; row.ai_notes = `${it.doubt ? `Kratom is in this file, but ${it.doubt}` : "Kratom is mentioned but may not be on the docket (old minutes, a letter or an attachment)"}; held for review. ${row.ai_notes}`; }
     const r = await fileMeeting(sb, row, { dry: DRY });
+    if (/^(?:insert|update|dup)$/.test(r.action)) filed = true;
     if (r.action === "insert") n.filed++; else if (r.action === "update") n.updated++; else if (r.action === "dup") n.known++;
     console.log(`  🎯 ${s.locality} · ${row.body_name} · ${row.meeting_at}${row.time_tba ? " (time TBA)" : ""} · conf ${row.ai_confidence} · ${r.action}: ${r.error ?? r.why}\n       ${(found[0] ?? mentions[0]).title.slice(0, 200)}`);
   }
   if (!DRY && s.last_kratom_url) { const { error } = await sb.from("agenda_sources").update({ last_kratom_on: s.last_kratom_on, last_kratom_url: s.last_kratom_url }).eq("id", s.id); if (error) console.log(`  ⚠ ${s.locality}: ${error.message}`); }
   if (s.last_kratom_url) n.sighted++;
+  if (isNewFind({ before, on: s.last_kratom_on, filed })) finds.push({ place: s.locality, on: s.last_kratom_on, url: s.last_kratom_url, quote });
   console.log(`  · ${s.locality} (${s.vendor}): ${list.data.length} meeting(s), ${read} agenda(s) read${list.latest ? `, newest ${list.latest}` : ""}`);
 }
 
@@ -122,6 +128,13 @@ const notes = `${broken ? "BROKEN SCAN — " : unread ? "PARTIAL SCAN — " : ""
   `${n.events} meetings · agendas ${n.read} read/${n.failed} failed/${n.noText} scanned images/${n.notOut} not out yet · ${n.off} called off · ` +
   `${n.hits} with a kratom item, ${n.mentions} with a mention · ${n.filed} new, ${n.updated} updated, ${n.known} already filed · kratom sighted in ${n.sighted}${budgetHit ? " · budget-hit" : ""}`;
 console.log(`\nDone in ${((Date.now() - t0) / 60_000).toFixed(1)} min — ${notes}`);
+// Kratom in a document of a meeting that is over reaches no queue: tell the owner (lib/new-finds.mjs).
+if (finds.length) {
+  for (const f of finds) f.followed = await alreadyFollowed(sb, f.place).catch(() => false);
+  const note = findsNote(finds);
+  console.log(note ? `\n${note.title}\n${note.body}` : `New finds, all in places we already follow: ${finds.map((f) => f.place).join("; ")}`);
+  if (note && !DRY) { const sent = await alertOwner({ ...note, priority: "normal", tags: ["eyes"], sb }); console.log(`owner told: ${Object.entries(sent).map(([k, v]) => `${k} ${v}`).join(", ")}`); }
+}
 if (!DRY && !PLACE) {
   const { error: re } = await sb.from("scraper_runs").insert({
     source: SITES ? "scan_town_sites" : "scan_open_agendas", started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(),
