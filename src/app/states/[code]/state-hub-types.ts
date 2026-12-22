@@ -23,7 +23,7 @@ export type BillRow = {
 };
 export type MeetingRow = {
   id: string; locality: string | null; body_name: string | null;
-  meeting_at: string; zoom_url: string | null; agenda_url: string | null;
+  meeting_at: string; time_tba?: boolean | null; zoom_url: string | null; agenda_url: string | null;
 };
 export type PastMeetingRow = {
   id: string; locality: string | null; body_name: string | null;

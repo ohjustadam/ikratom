@@ -1,4 +1,5 @@
 import { EVENT_TYPE_LABELS } from "@/modules/events/labels";
+import { meetingClock } from "@/lib/meeting-time";
 import { outcomeLabel, watchStageLabel, watchTitle } from "@/lib/local-votes";
 import type { CalendarEvent, CalendarSnapshot } from "./types";
 
@@ -30,6 +31,7 @@ export function buildEvents(
     events.push({
       kind: "municipal",
       date: new Date(m.meeting_at),
+      clock: meetingClock(m),
       title: `${m.locality ?? "(locality)"} · ${m.body_name ?? "Public meeting"}`,
       short: placeOnly(m.locality),
       body: m.agenda_text,

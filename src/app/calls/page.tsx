@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import { inDays, meetingPhase, meetingWhen } from "@/lib/meeting-time";
 import { CALL_BADGES } from "@/modules/calls/call-badges";
 import { createClient } from "@/lib/supabase/server";
 import { getUserLegislators } from "@/lib/legislators";
@@ -240,19 +241,18 @@ export default async function CallsPage() {
           </p>
           <ul className="space-y-2">
             {upcomingMeetings.map((m) => {
-              const when = new Date(m.meeting_at);
-              const days = Math.ceil((when.getTime() - Date.now()) / 86_400_000);
+              const days = meetingPhase(m, Date.now()).daysAway;
               return (
                 <li key={m.id} className="rounded-md border border-amber-700/30 bg-amber-950/10 p-3">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span className="rounded bg-amber-900/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                      in {days}d
+                      {inDays(days)}
                     </span>
                     <span className="text-sm font-semibold text-zinc-100">
                       {m.locality ?? "(locality)"}{m.body_name ? ` · ${m.body_name}` : ""}
                     </span>
                     <span className="text-[11px] text-zinc-500">
-                      {when.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {meetingWhen(m, "short")}
                     </span>
                   </div>
                   {m.agenda_text && (

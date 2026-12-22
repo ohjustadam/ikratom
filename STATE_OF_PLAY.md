@@ -388,9 +388,10 @@ Add a new feature's notes there, not here. This file keeps only what every sessi
    they come back by themselves if Granicus lets us in. Until then
    `scan_legistar_tenants` logs `partial` with the blocked count, which is the
    true state and not a new fault; `error` means it read nothing at all.
-   **Untried lead:** the NYC Council says its Legistar API works again since
-   2026-12-14 for anyone who registers for a new free key
-   (<https://council.nyc.gov/legislation/api/>). Other cities may need keys too.
+   **A New York key does not help** (tried 2026-12-21): the block answers 403
+   before the key is looked at, as a header or as `token=`. Smaller cities are read
+   from CivicPlus, CivicClerk and PrimeGov instead (docs/FEATURES.md, "Smaller
+   places' own agendas").
 
 ## Where the forward plan is declared
 

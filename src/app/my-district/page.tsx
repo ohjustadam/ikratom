@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import { meetingWhen } from "@/lib/meeting-time";
 import { getProfile } from "@/modules/auth/actions";
 import { createClient } from "@/lib/supabase/server";
 import { SignUpNudge } from "@/components/SignUpNudge";
@@ -94,7 +95,7 @@ export default async function MyDistrictPage() {
       .limit(20),
     supabase
       .from("municipal_meetings")
-      .select("id, locality, body_name, meeting_at, agenda_url")
+      .select("id, state, locality, body_name, meeting_at, time_tba, agenda_url")
       .eq("state", state)
       .eq("moderation_status", "approved")
       .gte("meeting_at", new Date(now).toISOString())
@@ -254,7 +255,7 @@ export default async function MyDistrictPage() {
                 <li key={m.id} className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-zinc-200">{m.body_name}{m.locality ? ` · ${m.locality}` : ""}</span>
                   <span className="text-xs text-zinc-500">
-                    {new Date(m.meeting_at).toLocaleDateString()}
+                    {meetingWhen(m, "short")}
                     {m.agenda_url && <> · <a href={m.agenda_url} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">agenda</a></>}
                   </span>
                 </li>
@@ -289,6 +290,8 @@ type Meeting = {
   locality: string | null;
   body_name: string | null;
   meeting_at: string;
+  state?: string | null;
+  time_tba?: boolean | null;
   agenda_url: string | null;
 };
 

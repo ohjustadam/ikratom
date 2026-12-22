@@ -19,7 +19,7 @@ export async function listMeetingsForReview() {
   const sb = await createClient();
   const { data } = await sb
     .from("municipal_meetings")
-    .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, source_url, ai_confidence, discovered_via, moderation_status, created_at, broadcast_at, broadcast_recipient_count")
+    .select("id, state, locality, body_name, meeting_at, time_tba, format, zoom_url, livestream_url, agenda_url, agenda_text, source_url, ai_confidence, discovered_via, moderation_status, created_at, broadcast_at, broadcast_recipient_count")
     .in("moderation_status", ["pending_review", "approved"])
     .gte("meeting_at", new Date().toISOString())
     .order("meeting_at", { ascending: true })
