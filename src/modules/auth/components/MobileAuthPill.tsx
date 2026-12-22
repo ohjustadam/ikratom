@@ -1,6 +1,7 @@
 "use client";
 
 import { useChrome } from "@/components/chrome/ChromeProvider";
+import { HeaderBell } from "@/modules/notifications/components/HeaderBell";
 
 /**
  * Always-visible auth pill in the mobile header. When signed out:
@@ -39,11 +40,18 @@ export function MobileAuthPill() {
   }
 
   return (
-    <a
-      href="/dashboard"
-      className="inline-flex h-10 items-center rounded-md border border-emerald-700/50 bg-emerald-950/30 px-3 text-sm font-semibold text-emerald-300 hover:border-emerald-500 lg:hidden"
-    >
-      Dashboard
-    </a>
+    <>
+      {/* The bell sits in the phone's top bar too (PJ round 7: too easy to miss
+          inside the menu). The narrowest phones have no room; theirs stays there. */}
+      <span data-phone-bell className="contents max-[379px]:hidden lg:hidden">
+        <HeaderBell count={me.unreadNotifications} />
+      </span>
+      <a
+        href="/dashboard"
+        className="inline-flex h-10 items-center rounded-md border border-emerald-700/50 bg-emerald-950/30 px-3 text-sm font-semibold text-emerald-300 hover:border-emerald-500 lg:hidden"
+      >
+        Dashboard
+      </a>
+    </>
   );
 }

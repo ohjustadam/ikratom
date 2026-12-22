@@ -184,7 +184,15 @@ export function MobileNav({
 
           <div className="mx-auto max-w-md px-4 py-4">
             {/* Auth row pinned at top */}
-            <div className="mb-4 rounded-md border border-zinc-800 bg-zinc-900/40 p-3" onClick={close}>
+            {/* Only a followed link closes the menu. Any tap used to, so the
+                bell's list vanished with the menu (PJ round 7). `relative`
+                anchors that list to this box, inside the screen. */}
+            <div
+              className="relative mb-4 rounded-md border border-zinc-800 bg-zinc-900/40 p-3"
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('a[href]:not([href="#"])')) close();
+              }}
+            >
               {authSlot}
             </div>
 

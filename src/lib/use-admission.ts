@@ -62,6 +62,19 @@ const RULES: Rule[] = [
     re: /\bkratom (?:leaf |tea )?(helps|keeps|allows|lets|gives) me\b/gi,
     fix: (m, verb) => m.replace(verb, past(verb)),
   },
+  // "Kratom has been my lifeline" / "Kratom is my only relief"
+  {
+    re: /\bkratom (?:leaf |tea )?(?:has been|is|remains) (my (?:\w+ ){0,2}(?:lifeline|life ?saver|life-saver|saving grace|relief|medicine|miracle|answer|go-to))\b/gi,
+    fix: (m, what) => `${m.slice(0, 6)} was ${what}`,
+  },
+  // "Kratom has helped me" / "kratom has given me my life back"
+  {
+    re: /\bkratom (?:leaf |tea )?(?:has|'s|’s) (helped|kept|allowed|let|given|changed|saved|improved) (me|my)\b/gi,
+    fix: (m, verb, who) => `${m.slice(0, 6)} ${verb.toLowerCase() === "given" ? "gave" : verb} ${who}`,
+  },
+  // "Without kratom I can't work" / "Thanks to kratom, I can": flag only.
+  { re: new RegExp(`\\bwithout ${LEAF}kratom,? I (?:can't|can’t|cannot|won't|won’t|wouldn't|wouldn’t|would|am|'m|’m)\\b`, "gi"), fix: null },
+  { re: new RegExp(`\\b(?:because of|thanks to|with) ${LEAF}kratom,? I (?:can|am|'m|’m)\\b`, "gi"), fix: null },
   // "a resident who relies on kratom"
   {
     re: new RegExp(`\\b(who|that) (relies|rely|depends|depend) on ${LEAF}kratom\\b`, "gi"),
