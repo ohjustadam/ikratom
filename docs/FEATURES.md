@@ -873,8 +873,8 @@ with the member's own story, stakes, years and advocate type, and refuses kratom
 use, a length of time, a health reason, family, a job or military service they
 never mentioned, plus any bill number or statistic nobody gave it. The campaign's
 own wording never counts against a draft. Refused: Personalize leaves the letter
-as it was and says so; the alert page gives the plain letter, which says only
-where the member lives. With no story, years or telling advocate type, the alert
+as it was and says so; the alert page gives the plain letter
+(`src/modules/alerts/alert-letter.ts`), which says only where the member lives. With no story, years or telling advocate type, the alert
 page doesn't ask the AI at all. Why code and not only the prompt: told "never
 fabricate", the model still turned "advocate type: veteran" into twelve years in
 the Army and chronic pain.
@@ -949,6 +949,13 @@ scope. The extractor also reads "tightens" and "commissioners" headlines.
   With nothing personal on the profile it returns the plain letter without
   calling the AI, and `draft-check.ts` throws out a draft that claims use or years
   the member never told us about (the site's model made both up).
+- **Every other letter follows the same rule** (2026-12-22): the alert response
+  letter (it used to open with "Opposition:" on every alert and argue for the leaf
+  and against 7-OH for everyone), the five ready-made letters, where
+  `{{my_position}}` is the member's own position and stays empty without one, the
+  starter text for a group's template, and the lines a briefing suggests saying to
+  an official. Both AI drafters share one rule, `PRODUCT_RULE` in
+  `product-position.ts`. `tests/neutral-alert-letter.test.ts` holds them to it.
 
 ## Live hearings on our own pages (2026-12-15, migration 0356)
 

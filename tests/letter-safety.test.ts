@@ -189,7 +189,7 @@ describe("the letter to a single official", () => {
       expect(`${away.subject}\n${away.body}`).not.toMatch(PLACE);
       expect(away.body).toContain("I'm writing as a kratom advocate about kratom policy.");
       expect(away.body.endsWith("Sincerely,\nJordan Sample")).toBe(true);
-      expect(away.sender).toEqual({ name: "Jordan Sample", city: null, state: null, hideHome: true });
+      expect(away.sender).toEqual({ name: "Jordan Sample", city: null, state: null, hideHome: true, position: null });
     }
   });
   it.each([
@@ -203,5 +203,67 @@ describe("the letter to a single official", () => {
     expect(sent[0]).not.toContain("SAFETY");
     expect(sent[0]).toContain("Years using kratom: 4");
     expect((await prefill("MS")).body).toContain(`from ${site.profile.city}, ${site.profile.state}`);
+  });
+});
+
+describe("the alert response letter", () => {
+  const press = async (locality: string, body: string, subject?: string) => {
+    site.alert = { id: "x", kind: "bill_event", locality, title: "A committee takes up kratom rules", body: "A committee is reviewing a proposal." };
+    groqSays(body, subject);
+    const { draftAlertResponse } = await import("../src/modules/alerts/rebuttal-actions");
+    const r = await draftAlertResponse({ alertId: "x" });
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+
+  it("puts their use in the past and takes the ban off it", async () => {
+    const r = await press("LA", `I have used kratom for four years before the ban. ${ASK}\n\nSincerely,\nJordan\nLafayette, LA`);
+    expect(r.provider).toBe("groq");
+    expect(r.body).toContain("I used kratom for four years. Kratom is the leaf");
+    expect(r.body).toContain("Lafayette, LA");
+  });
+  it("tells the AI the rules, and names the home only for an alert about their own state", async () => {
+    await press("LA", ASK);
+    expect(sent[0]).toMatch(/SAFETY: kratom is banned where this advocate lives/);
+    expect(sent[0]).toContain("Used kratom, in the past, for: 4 years");
+    expect(sent[0]).toContain("City/State: Lafayette, LA");
+    for (const locality of ["MS", "ALL", "FED"]) {
+      await press(locality, ASK);
+      expect(sent[0], locality).not.toMatch(PLACE);
+      expect(sent[0], locality).toContain("Do NOT say where they live");
+    }
+  });
+  it.each([
+    ["a use it can't reword", "LA", "I take plain leaf kratom in the mornings before work."],
+    ["the home, for another state", "MS", "I used kratom for four years in Lafayette."],
+    ["the home, for a national alert", "FED", "I used kratom for four years in Louisiana."],
+    ["something they never told us", "LA", "I served in the Army for four years."],
+  ])("gives the plain letter when the AI writes %s", async (_why, locality, line) => {
+    const r = await press(locality, `${line} ${ASK}`);
+    expect(r.provider).toBe("template");
+    expect(r.body).not.toMatch(USE_NOW);
+    expect(PLACE.test(`${r.subject}\n${r.body}`)).toBe(locality === "LA");
+  });
+  it("checks the subject line too", async () => {
+    expect((await press("MS", ASK, "A Louisiana advocate on kratom")).provider).toBe("template");
+    expect((await press("LA", ASK, "I use kratom: please listen")).subject).toBe("I used kratom: please listen");
+  });
+  it.each(["LA", "MS", "ALL"])("the plain letter with nothing on the profile, alert for %s", async (locality) => {
+    site.profile = { full_name: "Jordan Sample", ...HOME };
+    const r = await press(locality, ASK);
+    expect(r.provider).toBe("template");
+    expect(sent).toEqual([]);
+    expect(PLACE.test(r.body)).toBe(locality === "LA");
+    expect(r.body.endsWith(locality === "LA" ? "Jordan Sample\nLafayette, LA" : "Jordan Sample")).toBe(true);
+  });
+  it.each([
+    ["turned safe mode off", { banned_state_safe_mode: false }],
+    ["lives where kratom is legal", { city: "Tulsa", state: "OK" }],
+  ])("changes nothing for a member who %s", async (_name, profile) => {
+    Object.assign(site.profile, profile);
+    const written = `I use kratom every morning before work. ${ASK}\n\nSincerely,\nJordan\n${site.profile.city}, ${site.profile.state}`;
+    expect(await press("MS", written)).toMatchObject({ provider: "groq", body: written });
+    expect(sent[0]).not.toContain("SAFETY");
+    expect(sent[0]).toContain("Has used kratom for: 4 years");
   });
 });

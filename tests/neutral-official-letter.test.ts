@@ -87,6 +87,6 @@ describe("the profile question reaches the letter", () => {
     // five years of use (checked against the live model, 2026-12-21).
     const actions = readFileSync("src/modules/compose/actions.ts", "utf8").replace(/\s+/g, " ");
     expect(actions).toContain("Use only the facts in the input. Never invent use or non-use of kratom");
-    expect(actions).toContain("Otherwise stay neutral: don't say or hint");
+    expect(actions).toContain("1. ${PRODUCT_RULE}"); // its words: neutral-alert-letter.test.ts
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LETTER_SCOPE } from "../scripts/lib/letter-scope.mjs";
 import {
   LETTER_TEMPLATES, PLACEHOLDER_PROMPTS, fillTemplate, missingRequired, placeholdersIn, templatesFor,
 } from "@/modules/compose/letter-templates";
@@ -14,9 +15,12 @@ describe("letter templates", () => {
 
   it("every template keeps the platform's message rules", () => {
     for (const t of LETTER_TEMPLATES) {
-      // Natural leaf vs 7-OH is the core distinction; thank-you notes reference it too.
+      // The leaf and 7-OH are different products; every letter says so and picks no side
+      // (neutral-alert-letter.test.ts).
       expect(t.body, t.id).toMatch(/7-OH/);
-      expect(t.body.toLowerCase(), t.id).not.toMatch(/\bcure|\btreat(s|ment)?\b|street/);
+      // "Treats them as one thing" in the shared paragraph is about ordinances.
+      const own = (Object.values(LETTER_SCOPE) as string[]).reduce((s, p) => s.replace(p, ""), t.body);
+      expect(own.toLowerCase(), t.id).not.toMatch(/\bcure|\btreat(s|ment)?\b|street/);
     }
   });
 

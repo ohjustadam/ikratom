@@ -150,8 +150,8 @@ export function BillLocalActionCard({
     `I'm writing to submit public comment on the kratom-related agenda item${agendaItemNumber ? ` (${agendaItemNumber})` : ""} ` +
     `${billLocality ? `in ${billLocality}` : ""}.\n\n` +
     `[Replace this paragraph with your specific comment. Keep it respectful and on-topic. ` +
-    `If you support a distinction between natural-leaf kratom and 7-OH-enriched / synthetic ` +
-    `derivatives, say so explicitly — this is the most important advocacy point.]\n\n` +
+    `It helps to say which products you mean: the kratom leaf and concentrated 7-OH ` +
+    `are different products.]\n\n` +
     `Thank you for your time and consideration.\n\n` +
     `Sincerely,\n[Your name]\n[Your address (if a resident)]`;
 

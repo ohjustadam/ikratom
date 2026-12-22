@@ -12,7 +12,7 @@ import {
 } from "./default-letter";
 import { inventsAboutMember, tidyDraft } from "./draft-check";
 import { letterSafety, safeDraft, safetyPrompt } from "./letter-safety";
-import { productPosition, type ProductPrefs } from "./product-position";
+import { PRODUCT_RULE, productPosition, type ProductPrefs } from "./product-position";
 
 /**
  * Server actions behind the shared email composer (EmailOfficialButton /
@@ -100,7 +100,7 @@ export async function getComposePrefill(input: {
   /** The viewer's own details, for filling template {{placeholders}} client-side.
    *  Private to the viewer (it is their own profile); never rendered to others. */
   sender: {
-    name: string | null; city: string | null; state: string | null;
+    name: string | null; city: string | null; state: string | null; position?: string | null;
     /** Banned-state safe mode: this letter must not say, or ask, where they live. */
     hideHome: boolean;
   };
@@ -147,7 +147,9 @@ export async function getComposePrefill(input: {
     });
     return {
       ...letter, signedIn: !!user, hasStory,
-      sender: { name: sender.fullName ?? null, city: sender.city ?? null, state: sender.state ?? null, hideHome },
+      sender: {
+        name: sender.fullName ?? null, city: sender.city ?? null, state: sender.state ?? null,
+        hideHome, position: productPosition(sender) },
     };
   } catch {
     // Never throw to the route error boundary — hand back a generic letter,
@@ -176,14 +178,7 @@ like a real person, not a form letter. Weave in ONE concrete personal detail
 when one is given (their kratom story, years of use, advocate type).
 
 Hard rules:
-  1. "Kratom" is the leaf of a tree. Concentrated or lab-made 7-OH is a
-     different product, even when it is sold as kratom. Say so in one plain
-     sentence. If POSITION is given, ask for that and nothing beyond it. If it
-     isn't, but their own story asks for something (such as keeping leaf,
-     extracts or 7-OH available), ask for that. Otherwise stay neutral: don't
-     say or hint that leaf, extracts or 7-OH should be allowed, protected or
-     restricted, or that one is safer than another. Ask only for a clear,
-     evidence-based law.
+  1. ${PRODUCT_RULE}
   2. Respectful but direct. NO inflammatory language.
   3. Only claim to be the official's constituent if CONSTITUENT=true in the
      input. Otherwise write as an advocate following the issue.

@@ -276,7 +276,7 @@ export function GroupComposeModal({
               kind={kind}
               hideHome={sender.hideHome}
               known={{
-                my_name: sender.name, my_city: sender.city, my_state: sender.state,
+                my_name: sender.name, my_city: sender.city, my_state: sender.state, my_position: sender.position,
                 official_greeting: group.greeting, ...templateContext,
               }}
               onApply={(s, b) => { setSubject(s); setBody(b); setDraftNote("Template filled in. Edit anything before sending."); }}

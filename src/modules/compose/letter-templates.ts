@@ -3,12 +3,16 @@
  * "pre-author templates, plug in information, prompt to fill in anything
  * missing so the letter is complete").
  *
- * Rules every template follows (same as the AI drafter's system prompt):
- * natural-leaf kratom is distinguished from 7-OH / synthetic products; no
- * medical claims; one specific ask; respectful; nonpartisan; never a street
- * address. Placeholders the platform knows are filled automatically; the rest
- * are asked for before the letter can be sent.
+ * Rules every template follows (same as the AI drafter's system prompt): the
+ * leaf and concentrated 7-OH are named as different products, and no template
+ * says which should be allowed or restricted. That is {{my_position}}, filled
+ * from the member's own profile and empty when they have no preference (owner,
+ * 2026-12-22). No medical claims; one specific ask; respectful; nonpartisan;
+ * never a street address. Placeholders the platform knows are filled
+ * automatically; the rest are asked for before the letter can be sent.
  */
+import { LETTER_SCOPE } from "../../../scripts/lib/letter-scope.mjs";
+
 export type LetterTemplate = {
   id: string;
   label: string;
@@ -24,6 +28,7 @@ export const PLACEHOLDER_PROMPTS: Record<string, { label: string; hint: string; 
   my_city: { label: "Your city", hint: "Officials weigh local voices most" },
   my_state: { label: "Your state", hint: "Two letters, e.g. NY" },
   my_story: { label: "Why kratom matters to you", hint: "One or two sentences in your own words. This is what officials remember.", optional: true },
+  my_position: { label: "What you'd like on leaf, extracts or 7-OH", hint: "Comes from your profile. Leave it empty and the letter takes no side.", optional: true },
   body_name: { label: "The body voting", hint: "e.g. Town Board, City Council" },
   locality: { label: "Town or county", hint: "e.g. Clifton Park, NY" },
   meeting_date: { label: "Meeting date", hint: "e.g. October 6" },
@@ -44,9 +49,13 @@ I'm writing about the kratom item on the {{body_name}}'s {{meeting_date}} agenda
 
 {{my_story}}
 
-Please separate natural-leaf kratom, a plant used by millions of adults, from the concentrated 7-OH and synthetic products that are driving the headlines. A ban on the natural leaf pushes adults toward an unregulated market; sensible rules do the opposite: 21+ sales, accurate labels, and lab testing.
+${LETTER_SCOPE.ordinance}
 
-Will you support regulating natural-leaf kratom instead of banning it, and act against concentrated 7-OH and synthetic products specifically?
+{{my_position}}
+
+A ban pushes adults toward sellers nobody checks. Clear rules do the opposite: an age limit, accurate labels, and lab testing.
+
+Will you choose rules that say which products they cover, instead of a ban?
 
 Sincerely,
 {{my_name}}
@@ -64,7 +73,11 @@ Please enter this comment into the record for the {{meeting_date}} meeting.
 
 My name is {{my_name}}, of {{my_city}}, {{my_state}}. {{my_story}}
 
-I ask the {{body_name}} to distinguish natural-leaf kratom from concentrated 7-OH and synthetic products, and to choose age limits, labeling and testing standards over a ban on the natural leaf.
+${LETTER_SCOPE.ordinance}
+
+{{my_position}}
+
+I ask the {{body_name}} to say which products any measure covers and to show the evidence behind it. If there is a safety problem to solve, please start with an age limit, accurate labels, and lab testing.
 
 Thank you for your time and consideration.
 
@@ -83,7 +96,11 @@ I'm {{my_name}}, writing from {{my_city}}, {{my_state}}.
 
 {{my_story}}
 
-A Kratom Consumer Protection Act keeps natural-leaf kratom legal for adults while setting real rules: 21+ sales, accurate labeling, lab testing, and limits on concentrated 7-OH and synthetic products. It protects consumers without pushing them to an unregulated market.
+${LETTER_SCOPE.policy}
+
+A Kratom Consumer Protection Act spells out what may be sold, and sets an age limit, accurate labels, and lab testing. It protects consumers without pushing them toward sellers nobody checks.
+
+{{my_position}}
 
 Will you support these protections{{bill_suffix}}?
 
@@ -101,7 +118,9 @@ Sincerely,
 
 My name is {{my_name}}, from {{my_city}}, {{my_state}}. {{my_story}}
 
-I'd value 15 minutes, in person or by phone, to share how kratom policy affects people here and what sensible regulation looks like: protecting natural-leaf kratom for adults while acting on concentrated 7-OH and synthetic products.
+I'd value 15 minutes, in person or by phone, to share how kratom policy affects people here, and why a law should say whether it means the leaf, concentrated 7-OH, or both.
+
+{{my_position}}
 
 Would you or your staff have time in the next few weeks?
 
@@ -119,7 +138,7 @@ Thank you,
 
 Thank you for your position on kratom. I'm {{my_name}} from {{my_city}}, {{my_state}}, and it matters to me and to many people here. {{my_story}}
 
-I'll keep following this issue and I appreciate your attention to the difference between natural-leaf kratom and concentrated 7-OH and synthetic products.
+I'll keep following this issue. The kratom leaf and concentrated 7-OH are different products, and I hope the law keeps saying clearly which one it means.
 
 With thanks,
 {{my_name}}

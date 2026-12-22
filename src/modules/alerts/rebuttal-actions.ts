@@ -5,10 +5,15 @@ import { completeStructured } from "@/lib/ai";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { tidyDraft } from "@/modules/compose/draft-check";
 import { inventsInLetter, toldByMember } from "@/modules/compose/letter-facts";
+import { letterSafety, safeDraft, safetyPrompt, type LetterSafety } from "@/modules/compose/letter-safety";
+import { getSafeMode } from "@/modules/campaigns/safe-mode";
+import { PRODUCT_RULE, productPosition } from "@/modules/compose/product-position";
+import { alertTopic, buildAlertLetter, type AlertTone } from "./alert-letter";
 
 /**
- * Server action: draft an opposition / support / public-comment letter
- * in response to a policy_alert, personalized to the signed-in user.
+ * Server action: draft a letter or public comment in response to a
+ * policy_alert, personalized to the signed-in user. It is neutral unless their
+ * own profile or story takes a side (owner, 2026-12-22).
  *
  * The mission lever: well-funded astroturf groups submit hundreds of
  * polished form-letter comments during BoP rule windows. Grassroots
@@ -19,7 +24,12 @@ import { inventsInLetter, toldByMember } from "@/modules/compose/letter-facts";
  *
  * The letter goes out under a real name, so a draft that says something about
  * the member they never told us is thrown away for the plain letter
- * (letter-facts.ts). With nothing personal on the profile the AI isn't asked.
+ * (letter-facts.ts, alert-letter.ts). With nothing personal on the profile the
+ * AI isn't asked.
+ *
+ * A member whose state bans kratom gets letter-safety.ts, unless they turned
+ * safe mode off: nothing says they use it now, and only a letter about their own
+ * state says where they live.
  *
  * Returns `{ subject, body }` markdown for the UI to render + copy.
  */
@@ -31,13 +41,14 @@ Sound like a real person, not a form letter. Include ONE concrete personal
 detail when given in the input (their kratom story, advocate type, state).
 
 Hard rules:
-  1. Always distinguish NATURAL LEAF KRATOM from 7-OH-enriched / synthetic
-     products. Most policymakers conflate them; the rebuttal must clarify.
+  1. ${PRODUCT_RULE}
   2. Be respectful but direct. NO inflammatory language.
   3. Facts about the policy come from the ALERT only. Never add a statistic,
-     study, quote, agency statement or bill number from memory.
-  4. End with a SPECIFIC ASK ('do not advance this proposal', 'extend the comment
-     period 30 days', 'add a natural-leaf carve-out').
+     study, quote, agency statement or bill number from memory. The official
+     hasn't seen the ALERT: write about the action itself, never "the alert".
+  4. End with ONE SPECIFIC ASK ('say which products this covers', 'share the
+     evidence behind it', 'give the public time to comment'). Don't oppose or
+     support the action itself unless POSITION or their story does.
   5. NEVER include claims about kratom curing/treating any condition.
      Federal law treats those as drug claims.
   6. This goes to an official under a real person's name, so it must be TRUE.
@@ -55,10 +66,13 @@ Return STRICT JSON:
 
 /** The lines about the member that go in the prompt. "consumer" and "other" say
  *  nothing usable, and the model pads them out into years of use. */
-function personalFacts(p: { advocate_type?: string | null; kratom_years?: number | null; kratom_story?: string | null }): string[] {
+function personalFacts(
+  p: { advocate_type?: string | null; kratom_years?: number | null; kratom_story?: string | null },
+  safety: LetterSafety | null,
+): string[] {
   const lines: string[] = [];
   if (p.advocate_type && !["consumer", "other"].includes(p.advocate_type)) lines.push(`Advocate type: ${p.advocate_type}`);
-  if (p.kratom_years) lines.push(`Has used kratom for: ${p.kratom_years} years`);
+  if (p.kratom_years) lines.push(`${safety ? "Used kratom, in the past, for" : "Has used kratom for"}: ${p.kratom_years} years`);
   if (p.kratom_story?.trim()) lines.push(`Personal story (use ONE sentence from this if relevant): "${p.kratom_story.slice(0, 400)}"`);
   return lines;
 }
@@ -71,8 +85,10 @@ function buildUserPrompt(input: {
   fullName: string | null;
   state: string | null;
   city: string | null;
+  position: string | null;
   personalLines: string[];
   tone: string;
+  safety: LetterSafety | null;
 }): string {
   return `ALERT being responded to:
   Title: ${input.alertTitle}
@@ -83,16 +99,17 @@ function buildUserPrompt(input: {
 THE ADVOCATE writing this letter:
   Name: ${input.fullName ?? "(name not set — use 'A Kratom Advocate')"}
   City/State: ${[input.city, input.state].filter(Boolean).join(", ") || "(unset)"}
+  POSITION: ${input.position ?? "(none given)"}
   ${input.personalLines.join("\n  ")}
 
 TONE: ${input.tone}
-
+${safetyPrompt(input.safety)}
 Write the letter the advocate would submit to the relevant agency/legislator.`;
 }
 
 async function draftAlertResponseInner(input: {
   alertId: string;
-  tone?: "formal" | "personal" | "urgent";
+  tone?: AlertTone;
 }): Promise<
   | { ok: true; subject: string; body: string; provider: string }
   | { ok: false; error: string }
@@ -113,7 +130,7 @@ async function draftAlertResponseInner(input: {
       .eq("moderation_status", "approved")
       .maybeSingle(),
     sb.from("profiles")
-      .select("full_name, state, city, advocate_type, kratom_story, kratom_years")
+      .select("full_name, state, city, advocate_type, kratom_story, kratom_years, banned_state_safe_mode, seven_oh_stance, kratom_focus")
       .eq("id", user.id)
       .single(),
   ]);
@@ -133,12 +150,17 @@ async function draftAlertResponseInner(input: {
     advocate_type?: string | null;
     kratom_story?: string | null;
     kratom_years?: number | null;
+    banned_state_safe_mode?: boolean | null;
+    seven_oh_stance?: string | null;
+    kratom_focus?: string | null;
   };
+  const prefs = { sevenOhStance: p.seven_oh_stance, kratomFocus: p.kratom_focus };
+  const safety = letterSafety(await getSafeMode(sb, p.state, p.banned_state_safe_mode), p, alert.locality);
+  const home = safety?.hideHome ? { city: null, state: null } : { city: p.city, state: p.state };
+  const plain = () => ({ ok: true as const, ...buildAlertLetter(alert, { ...p, ...home, ...prefs }, tone), provider: "template" });
 
-  const personalLines = personalFacts(p);
-  if (personalLines.length === 0) {
-    return { ok: true, ...fallbackDraft(alert, p, tone), provider: "template" };
-  }
+  const personalLines = personalFacts(p, safety);
+  if (personalLines.length === 0) return plain();
 
   const schema = {
     type: "object" as const,
@@ -162,10 +184,12 @@ async function draftAlertResponseInner(input: {
             alertKind: alert.kind,
             alertLocality: alert.locality,
             fullName: p.full_name ?? null,
-            state: p.state ?? null,
-            city: p.city ?? null,
+            state: home.state ?? null,
+            city: home.city ?? null,
+            position: productPosition(prefs),
             personalLines,
             tone,
+            safety,
           }),
         },
       ],
@@ -177,21 +201,19 @@ async function draftAlertResponseInner(input: {
     );
 
     const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200)
-      || `Comment re: ${alert.title.slice(0, 60)}`;
+      || `Comment on: ${alertTopic(alert.title).slice(0, 60)}`;
     const body = tidyDraft(r.data?.body ?? "").slice(0, 4000);
-    const invented = inventsInLetter(`${subject}\n${body}`, {
-      told: toldByMember(p), source: `${alert.title}\n${alert.body ?? ""}`,
-    });
-    if (body.length < 80 || invented) {
-      const fb = fallbackDraft(alert, p, tone);
-      return { ok: true, subject: fb.subject, body: fb.body, provider: "template" };
-    }
-    return { ok: true, subject, body, provider: r.provider };
+    const letter = safeDraft({ subject, body }, safety);
+    if (!letter || letter.body.length < 80) return plain();
+    // Checked as written and as reworded: either way they have to have told us.
+    const facts = { told: toldByMember(p), source: `${alert.title}\n${alert.body ?? ""}` };
+    const invented = inventsInLetter(`${subject}\n${body}`, facts) || inventsInLetter(`${letter.subject}\n${letter.body}`, facts);
+    if (invented) return plain();
+    return { ok: true, ...letter, provider: r.provider };
   } catch {
     // AI router exhausted/failed — never leave the user empty-handed. Hand back
     // a ready-to-edit template so "Draft my response" always produces something.
-    const fb = fallbackDraft(alert, p, tone);
-    return { ok: true, subject: fb.subject, body: fb.body, provider: "template" };
+    return plain();
   }
 }
 
@@ -202,7 +224,7 @@ async function draftAlertResponseInner(input: {
  */
 export async function draftAlertResponse(input: {
   alertId: string;
-  tone?: "formal" | "personal" | "urgent";
+  tone?: AlertTone;
 }): Promise<
   | { ok: true; subject: string; body: string; provider: string }
   | { ok: false; error: string }
@@ -212,39 +234,4 @@ export async function draftAlertResponse(input: {
   } catch {
     return { ok: false, error: "Couldn't draft a response right now. Please try again in a moment." };
   }
-}
-
-/**
- * Non-AI fallback letter — on-message (natural leaf vs synthetic 7-OH), merged
- * with the user's name and place. It goes out for members we know nothing else
- * about, so it says nothing else about them: until 2026-12-21 it called every
- * one of them a kratom consumer and a constituent.
- */
-function fallbackDraft(
-  alert: { title: string },
-  p: { full_name?: string | null; state?: string | null; city?: string | null },
-  tone: "formal" | "personal" | "urgent",
-): { subject: string; body: string } {
-  const name = (p.full_name ?? "").trim() || "A concerned advocate";
-  const where = [p.city, p.state].filter(Boolean).join(", ");
-  const opener =
-    tone === "urgent"
-      ? "I am writing with urgency to oppose this action."
-      : tone === "formal"
-        ? "I am writing to formally register my opposition to this action."
-        : "I'm writing to share a real concern about this.";
-  const subject = `Opposition: ${alert.title}`.slice(0, 200);
-  const body =
-`To whom it may concern,
-
-${opener} Re: ${alert.title}.
-
-${where ? `I live in ${where}. ` : ""}Restricting access to natural leaf kratom punishes responsible adults while doing little about the genuinely dangerous, highly concentrated synthetic 7-OH products that actually warrant scrutiny. Please distinguish between the two — regulate the synthetics, but preserve access to natural leaf.
-
-I respectfully urge you to oppose measures that ban or over-restrict natural leaf kratom, and to favor sensible consumer protections instead: age restrictions, honest labeling, and independent lab testing.
-
-Thank you for your time and consideration.
-
-${name}${where ? `\n${where}` : ""}`;
-  return { subject, body };
 }

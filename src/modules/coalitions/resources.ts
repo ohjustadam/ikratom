@@ -3,6 +3,7 @@
  * the form, the server action and the tests share one set of rules. The
  * table's check constraints are the authority; these mirror them.
  */
+import { LETTER_SCOPE } from "../../../scripts/lib/letter-scope.mjs";
 
 export type ResourceKind = "link" | "template";
 export type ResourceInput = { kind: ResourceKind; title: string; note?: string; url?: string; subject?: string; body?: string };
@@ -23,13 +24,15 @@ export const PLACEHOLDER_PREVIEW: Record<(typeof TEMPLATE_PLACEHOLDERS)[number],
   my_state: "[your state]",
 };
 
-/** What a new template starts from. ___ marks what each member fills in before sending. */
+/** What a new template starts from. ___ marks what each member fills in before
+ *  sending. It takes no side on leaf or 7-OH: that is the group's to write. */
 export const STARTER_TEMPLATE = {
   subject: "Please support sensible kratom rules",
   body: [
     "Dear {{official_greeting}},",
     "I'm {{my_name}} from {{my_city}}, {{my_state}}, and I'm writing about ___.",
-    "Natural-leaf kratom is used by millions of adults. Please keep it separate from concentrated 7-OH and synthetic products, and support 21+ sales, accurate labels and lab testing instead of a ban.",
+    LETTER_SCOPE.policy,
+    "Please make sure any measure says which products it covers, and start with an age limit, accurate labels and lab testing.",
     "Will you ___?",
     "Thank you for your time.",
     "Sincerely,\n{{my_name}}\n{{my_city}}, {{my_state}}",

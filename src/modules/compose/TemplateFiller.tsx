@@ -49,7 +49,7 @@ export function TemplateFiller({
                 <label className="block text-[11px] text-zinc-400" htmlFor={`ph-${n}`}>
                   {p.label}{p.optional ? " (optional)" : ""}{isMissing && <span className="text-amber-300"> · needed</span>}
                 </label>
-                {n === "my_story" ? (
+                {n === "my_story" || n === "my_position" ? (
                   <textarea id={`ph-${n}`} rows={2} value={v} placeholder={p.hint} maxLength={600}
                     onChange={(e) => setValues((s) => ({ ...s, [n]: e.target.value }))}
                     className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100" />
