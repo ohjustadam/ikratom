@@ -182,3 +182,22 @@ export async function markAllRead() {
   revalidatePath("/notifications");
   return { ok: true };
 }
+
+/** One tap in the bell's list: phone alerts resume. Quiet hours still apply. */
+export async function turnOffDoNotDisturb(): Promise<{ ok: true } | { error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in." };
+  const { data, error } = await supabase
+    .from("notification_preferences")
+    .update({ dnd_enabled: false })
+    .eq("user_id", user.id)
+    .select("user_id");
+  if (error) return { error: error.message };
+  // RLS turns a refused write into "0 rows", not an error.
+  if (!data?.length) return { error: "Nothing was saved." };
+  revalidatePath("/account");
+  return { ok: true };
+}

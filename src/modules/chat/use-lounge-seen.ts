@@ -46,6 +46,12 @@ export function useLoungeSeen(active: boolean, messageCount: number) {
 
 function markSeen() {
   if (document.visibilityState !== "visible") return;
-  void createClient().rpc("mark_lounge_seen");
+  // A Supabase call is only sent once something waits on it. This one was
+  // `void`ed, so it never left the browser and no member was ever caught up.
+  createClient()
+    .rpc("mark_lounge_seen")
+    .then(({ error }) => {
+      if (error) console.error("[lounge] mark seen failed", error.message);
+    });
   window.dispatchEvent(new Event(LOUNGE_SEEN_EVENT));
 }

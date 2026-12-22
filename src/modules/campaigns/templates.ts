@@ -40,6 +40,9 @@ export const RECIPIENT_FIELDS = [
  */
 export function renderTemplate(tpl: string, vars: Partial<TemplateVars>): string {
   return tpl
+    // Two fields typed with nothing between them would fuse: 109 letters opened
+    // "Dear RepresentativeRoy" (PJ round 7).
+    .replace(/\}\}(?=\{\{)/g, "}} ")
     .split("\n")
     .map((line) => {
       let hadVar = false;

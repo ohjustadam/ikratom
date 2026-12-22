@@ -240,10 +240,11 @@ export default function RootLayout({
                 Sign in / Dashboard without opening the menu, since
                 that's the most-common destination. */}
             {/* Tight below 380px: on a 360px phone this row was wider than the
-                screen, which made every page slide sideways. */}
-            <div className="flex items-center gap-1 min-[380px]:gap-2 lg:hidden">
+                screen, which made every page slide sideways. Signed in, the bell
+                takes the install button's place until there is room for both. */}
+            <div className="group/bar flex items-center gap-1 min-[380px]:gap-2 lg:hidden">
               <ThemeQuickControls placement="toolbar" />
-              <span className="contents max-[349px]:hidden"><InstallAppButton variant="mobile" /></span>
+              <span className="contents max-[349px]:hidden min-[380px]:max-[439px]:group-has-[[data-phone-bell]]/bar:hidden"><InstallAppButton variant="mobile" /></span>
               <MobileAuthPill />
               <MobileNavGate />
             </div>

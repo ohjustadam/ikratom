@@ -6,6 +6,7 @@ import { getUserLegislators, type Legislator } from "@/lib/legislators";
 import { dedupNewsByOutlet, type NewsItem } from "@/lib/news-dedup";
 import { adaptForHiddenHome, adaptForNonResident, buildVars, renderSenderOnly } from "@/modules/campaigns/templates";
 import { getSafeMode } from "@/modules/campaigns/safe-mode";
+import { replacementSlug } from "@/modules/campaigns/replacement";
 import { SafeModeCard } from "@/modules/campaigns/components/SafeModeCard";
 import { getMyCampaignProgress } from "@/modules/campaigns/actions";
 import { getEmailIntegration } from "@/lib/email/user-send";
@@ -67,6 +68,8 @@ export default async function CampaignPage({
       const { data: byId } = await supabase.from("campaigns").select("slug").eq("id", slug).maybeSingle();
       if (byId?.slug) redirect(`/campaigns/${byId.slug}`);
     }
+    const next = await replacementSlug(slug);
+    if (next) redirect(`/campaigns/${next}`);
     notFound();
   }
   // A leaf-ban sentence its own briefing contradicts is never shown (bill-guards).

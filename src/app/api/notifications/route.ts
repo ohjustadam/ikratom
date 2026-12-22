@@ -25,18 +25,21 @@ export async function GET(request: Request) {
     const raw = Number(new URL(request.url).searchParams.get("limit"));
     const limit = Number.isFinite(raw) && raw > 0 ? Math.min(50, raw) : 20;
 
-    const { data, error } = await supabase
-      .from("notifications")
-      .select("id, kind, title, body, link, read_at, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    const [{ data, error }, { data: prefs }] = await Promise.all([
+      supabase
+        .from("notifications")
+        .select("id, kind, title, body, link, read_at, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(limit),
+      supabase.from("notification_preferences").select("dnd_enabled").eq("user_id", user.id).maybeSingle(),
+    ]);
 
     if (error) {
       console.error("[api/notifications] query error", error.message);
       return NextResponse.json({ items: [], error: error.message });
     }
-    return NextResponse.json({ items: data ?? [] });
+    return NextResponse.json({ items: data ?? [], dnd: !!prefs?.dnd_enabled });
   } catch (e) {
     console.error("[api/notifications] failed", e);
     return NextResponse.json({ items: [], error: "load_failed" });

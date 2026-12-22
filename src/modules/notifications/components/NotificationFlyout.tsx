@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { markNotificationRead, markAllRead } from "../actions";
+import { PhoneAlertNotice } from "./PhoneAlertNotice";
 
 /**
  * Facebook-style notification flyout. Click bell → panel slides
@@ -29,6 +30,7 @@ export function NotificationFlyout({ initialUnreadCount }: { initialUnreadCount:
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[] | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [dnd, setDnd] = useState(false);
   const [unread, setUnread] = useState(initialUnreadCount);
   const [, startTransition] = useTransition();
   const ref = useRef<HTMLDivElement | null>(null);
@@ -45,7 +47,8 @@ export function NotificationFlyout({ initialUnreadCount }: { initialUnreadCount:
     // is immune to the page render.
     fetch("/api/notifications?limit=20", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d: { items?: Notification[]; error?: string }) => {
+      .then((d: { items?: Notification[]; dnd?: boolean; error?: string }) => {
+        setDnd(!!d.dnd);
         if (d.error) {
           setLoadError(true);
           setItems([]);
@@ -114,7 +117,9 @@ export function NotificationFlyout({ initialUnreadCount }: { initialUnreadCount:
   }
 
   return (
-    <div className="relative" ref={ref}>
+    // Below lg the list hangs from the nearest positioned parent (the phone
+    // header, or the account box in the menu) so it always fits the screen.
+    <div className="lg:relative" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -134,7 +139,7 @@ export function NotificationFlyout({ initialUnreadCount }: { initialUnreadCount:
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-lg border border-zinc-700 bg-zinc-950 shadow-2xl"
+          className="absolute inset-x-2 top-full z-40 mt-2 rounded-lg border border-zinc-700 bg-zinc-950 shadow-2xl lg:left-auto lg:right-0 lg:w-80"
         >
           <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2">
             <h2 className="text-sm font-semibold text-zinc-100">Notifications</h2>
@@ -147,6 +152,8 @@ export function NotificationFlyout({ initialUnreadCount }: { initialUnreadCount:
               </button>
             )}
           </div>
+
+          <PhoneAlertNotice dnd={dnd} onTurnedOn={() => setDnd(false)} />
 
           <div className="max-h-[70vh] overflow-y-auto">
             {items === null ? (
