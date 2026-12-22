@@ -128,10 +128,53 @@ export function rejectedEmails(verifiedSourcesMd) {
 }
 
 /**
+ * Was our current value read off the office's own page? Three jobs say so on
+ * the row: check-official-rosters ("Email a -> b: printed on ..."),
+ * fill-newcomer-emails ("Email printed on ...: b") and this one ("Kept ...").
+ * openstates/people never replaces such a value. A "Kept" note lasts `days`,
+ * then the page is asked again.
+ */
+export function officeSaid(verifiedSourcesMd, field, value, today, days = 90) {
+  const v = normalise(field, value);
+  if (!v) return false;
+  let printed = null; // the last address read off a page, not an earlier one
+  for (const line of String(verifiedSourcesMd ?? "").split("\n")) {
+    if (field === "email") {
+      const m = /^- Email (?:\S+ → )?(\S+): printed on /.exec(line) ?? /^- Email printed on \S+ [\d-]+: (\S+)/.exec(line);
+      if (m) printed = normalise("email", m[1]);
+    }
+    const kept = /^- Kept (\d{4}-\d\d-\d\d) /.exec(line);
+    if (!kept || Date.parse(today) - Date.parse(kept[1]) > days * 86_400_000) continue;
+    for (const m of line.matchAll(/(\w+) "([^"]*)"/g)) if (m[1] === field && normalise(field, m[2]) === v) return true;
+  }
+  return printed === v;
+}
+
+/** The note that keeps our values, replacing the last one so rows don't grow. */
+export function withKeptNote(verifiedSourcesMd, kept, today) {
+  const others = String(verifiedSourcesMd ?? "").split("\n").filter((l) => l && !l.startsWith("- Kept "));
+  const said = kept.map((k) => `${k.field} "${k.from}" printed on ${k.url}`).join("; ");
+  return [...others, `- Kept ${today} over openstates/people: ${said}.`].join("\n");
+}
+
+const roomIn = (v) => /\broom\s+([\w-]+)/i.exec(v ?? "")?.[1]?.toLowerCase() ?? null;
+/**
+ * An address that only says less, or says the same room in other words, is no
+ * improvement: "Room 1003, The Capitol 402 S. Monroe St." -> "402 S. Monroe St.".
+ */
+export function saysNoMore(from, to) {
+  const a = roomIn(from), b = roomIn(to);
+  return !!a && (!b || a === b);
+}
+
+/** Does this change overwrite a usable value, or fill an empty one? */
+export const isReplacement = (c) => (c.field === "email" ? isEmail(c.from) : c.field === "office_address" ? looksLikeAddress(c.from) : !!clean(c.from));
+
+/**
  * The changes upstream asks for on one of our rows.
  * @returns {{ field: string, from: string|null, to: string }[]}
  */
-export function diffContacts(row, upstream) {
+export function diffContacts(row, upstream, today = new Date().toISOString().slice(0, 10)) {
   const changes = [];
   for (const field of CONTACT_FIELDS) {
     const to = upstream?.[field] ?? null;
@@ -140,7 +183,9 @@ export function diffContacts(row, upstream) {
     if (normalise(field, to) === normalise(field, from)) continue;
     // `from` is "filled" only when it holds a usable value of its kind; a
     // contact-page URL in the email column is no address at all.
-    const ours = field === "email" ? isEmail(from) : field === "office_address" ? looksLikeAddress(from) : !!clean(from);
+    const ours = isReplacement({ field, from });
+    if (ours && officeSaid(row?.verified_sources_md, field, from, today)) continue;
+    if (ours && field === "office_address" && saysNoMore(from, to)) continue;
     if (field === "email") {
       if (rejectedEmails(row?.verified_sources_md).has(normalise("email", to))) continue;
       if (ours && emailRank(to) < emailRank(from)) continue;
@@ -156,6 +201,6 @@ export function diffContacts(row, upstream) {
 
 /** One provenance line per changed row, old values kept so it can be undone. */
 export function provenanceLine(changes, ocdId, today) {
-  const parts = changes.map((c) => `${c.field} "${c.from ?? ""}" -> "${c.to}"`);
+  const parts = changes.map((c) => `${c.field} "${c.from ?? ""}" -> "${c.to}"${c.word === "theirs" ? ` (printed on ${c.url})` : ""}`);
   return `- Contact refreshed ${today} from openstates/people (${ocdId}): ${parts.join("; ")}.`;
 }
