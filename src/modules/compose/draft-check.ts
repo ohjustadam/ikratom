@@ -15,7 +15,7 @@ const OWN_USE = new RegExp(
     String.raw`\b(?:I|I've|I'm|we|we've)\b(?:(?!\b(?:who|that|my|their|people|patients|customers|regulars)\b)[^.!?\n]){0,60}\b${VERB}\b`,
     String.raw`\b(?:constituent|resident|advocate|voter|citizen)\b(?: of yours| from [^.!?\n]{2,30})?,? who (?:has |have |also )?(?:\w+ )?${VERB}\b`,
     String.raw`\bconsumer of\b`,
-    String.raw`\b(?:as an?|I am an?|I'm an?)\b[^.!?\n]{0,30}\b(?:consumer|user)\b`,
+    String.raw`\b(?:as an?|I am an?|I'm an?|I was an?)\b[^.!?\n]{0,30}\b(?:consumer|user)\b`,
     String.raw`\bmy (?:daily |own |personal )?(?:use|routine|experience with)\b`,
   ].join("|"),
   "i",

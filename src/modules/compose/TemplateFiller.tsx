@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { fillTemplate, missingRequired, placeholdersIn, PLACEHOLDER_PROMPTS, templatesFor } from "./letter-templates";
+import { fillTemplate, missingRequired, placeholdersIn, PLACEHOLDER_PROMPTS, templatesFor, withoutHome } from "./letter-templates";
 
 /**
  * "Start from a template": pick a pre-written letter, see every blank it needs,
@@ -10,16 +10,21 @@ import { fillTemplate, missingRequired, placeholdersIn, PLACEHOLDER_PROMPTS, tem
  * letters complete"). Applying replaces the subject/body, which stay editable.
  */
 export function TemplateFiller({
-  kind, known, onApply,
+  kind, known, hideHome = false, onApply,
 }: {
   kind: "local" | "bill" | "legislator";
   known: Record<string, string | null | undefined>;
+  /** Banned-state safe mode: use, and ask for, nothing about where they live. */
+  hideHome?: boolean;
   onApply: (subject: string, body: string) => void;
 }) {
   const templates = templatesFor(kind);
   const [id, setId] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
-  const tpl = templates.find((t) => t.id === id) ?? null;
+  const tpl = useMemo(() => {
+    const t = templatesFor(kind).find((x) => x.id === id);
+    return t && hideHome ? { ...t, subject: withoutHome(t.subject), body: withoutHome(t.body) } : t ?? null;
+  }, [kind, id, hideHome]);
   const names = useMemo(() => (tpl ? placeholdersIn(tpl.subject, tpl.body).filter((n) => n !== "bill_suffix") : []), [tpl]);
   const merged: Record<string, string | null | undefined> = { ...known, ...values };
   const missing = missingRequired(names, merged);

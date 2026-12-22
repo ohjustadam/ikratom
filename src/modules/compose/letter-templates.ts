@@ -160,6 +160,21 @@ export function missingRequired(names: string[], values: Record<string, string |
   return names.filter((n) => !(values[n] ?? "").trim() && !PLACEHOLDER_PROMPTS[n]?.optional);
 }
 
+/**
+ * Banned-state safe mode: the same template without the sender's home. Blanking
+ * the values isn't enough, because the form would then ask for the city.
+ */
+export function withoutHome(text: string): string {
+  const place = String.raw`(?:\{\{my_city\}\}(?:,? *\{\{my_state\}\})?|\{\{my_state\}\})`;
+  return text
+    .replace(new RegExp(String.raw`^[ \t]*${place}[ \t]*(?:\n|$)`, "gm"), "")
+    .replace(new RegExp(String.raw`\bas an? ${place} resident\b`, "gi"), (m) => `${m[0]}s an advocate`)
+    .replace(new RegExp(String.raw`\bI live in ${place}`, "gi"), "I follow kratom policy")
+    .replace(new RegExp(String.raw`,? (?:writing from|who lives in|living in|from|in|of) ${place}`, "gi"), "")
+    .replace(new RegExp(String.raw`,? ?${place}`, "g"), "")
+    .trimEnd();
+}
+
 /** Fill placeholders; an empty optional one collapses with its blank line. */
 export function fillTemplate(text: string, values: Record<string, string | null | undefined>): string {
   return text
