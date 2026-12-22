@@ -274,6 +274,8 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 
 **Waves (2026-10-27):** `fireDueWaves` sends with nobody watching, so it applies the same two rules itself (`src/modules/waves/safe-mode.ts`): out-of-state officials get no home, and current-use lines are put in the past tense. A line `rewordUseAdmissions` can't fix (for example "my daily kratom use") **stops that member's copy** (`skipped`, `safe_mode_use_admission`) instead of warning, because there is no member to decide at fire time. If `state_status` can't be read, nothing fires that tick. The admin wave form and the join panel say so.
 
+**The two letters the AI writes from scratch (2026-12-22):** the letter to a single official, council or committee (`compose/actions.ts`) and the alert response (`rebuttal-actions.ts`) follow the same two rules through `src/modules/compose/letter-safety.ts`. The AI is told, its reply is reworded, and a draft that still says the member uses or sells kratom now, dates their use by the ban, or names their home to another state is **replaced by the plain letter**. That is stricter than the composer's warning because the words are the AI's, not the member's: they can still type what they like. A letter about a national alert, or to an official whose state we don't know, counts as outside their state. The plain letters and the ready-made ones leave the home out too, and the form doesn't ask for it.
+
 **Don't** hide city/state on letters to the member's own legislators: staff discard mail they can't tie to a district, and those legislators are the only ones who can lift the ban. **Don't** turn the warning into a block; the member decides what they sign.
 
 ## State-news pushes: one per story, one per state per day (2026-10-23)

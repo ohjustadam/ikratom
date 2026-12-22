@@ -879,6 +879,14 @@ page doesn't ask the AI at all. Why code and not only the prompt: told "never
 fabricate", the model still turned "advocate type: veteran" into twelve years in
 the Army and chronic pain.
 
+**Banned states.** The AI letter to one official, a council or a committee and the
+alert response letter follow safe mode through `src/modules/compose/letter-safety.ts`
+(2026-12-22; rules in `docs/DECISIONS.md`). Order matters: reword, check it is safe
+to sign, then check for made-up facts, on the draft both as written and as
+reworded. Tested on the site's model with made-up Louisiana members: told not to, it
+still wrote "I take plain leaf kratom in the mornings" and named their city to a
+Mississippi senator, so the code decides and the prompt only helps.
+
 **Setup pop-up.** `SetupRefresher` (in the root layout) shows members who
 aren't set up, or who come back after 7+ days, a three-step card: connect your
 email, how Personalize works, proofread. At most weekly, with "Don't show
