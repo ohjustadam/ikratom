@@ -27,6 +27,8 @@ export type Profile = {
   is_shop_owner: boolean;
   is_medical_professional: boolean;
   shop_name: string | null;
+  seven_oh_stance?: string | null;
+  kratom_focus?: string | null;
   created_at: string;
   updated_at: string;
 };

@@ -67,6 +67,7 @@ export const demoProfile = (role) => ({
   profile_visibility: "members",
   invite_code: "JORDAN7",
   seven_oh_stance: null,
+  kratom_focus: null,
   ui_theme: null,
   ui_accent: null,
   ui_accent_hex: null,
