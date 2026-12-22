@@ -49,7 +49,7 @@ describe("an AI draft can't make things up about the member", () => {
   });
   it("is wired in, and an empty profile never reaches the model", () => {
     const src = readFileSync("src/modules/compose/actions.ts", "utf8");
-    expect(src).toContain("inventsAboutMember(`${subject}\\n${body}`, told)");
+    expect(src).toContain("invents: (text) => inventsAboutMember(text, told)");
     expect(src).toMatch(/const told = \[p\?\.kratom_story, p\?\.lose_if_banned/);
     const skip = src.indexOf("if (personal.length === 0) return");
     expect(skip).toBeGreaterThan(0);

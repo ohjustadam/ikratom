@@ -92,6 +92,8 @@ export function buildDefaultLetter(input: {
   official: OfficialLite;
   context?: LetterContext | null;
   sender: SenderLite;
+  /** The member's own sentence or two (letter-repair.ts), when the AI couldn't write it for them. */
+  words?: string;
 }): { subject: string; body: string } {
   const { official, sender } = input;
   const ctx = input.context ?? { kind: "legislator" as const };
@@ -136,7 +138,7 @@ export function buildDefaultLetter(input: {
 
   const body = `Dear ${greeting},
 
-${intro}
+${intro}${input.words ? `\n\n${input.words}` : ""}
 
 ${scope}${position ? `\n\n${position}` : ""}
 

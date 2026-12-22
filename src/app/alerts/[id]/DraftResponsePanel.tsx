@@ -189,7 +189,7 @@ export function DraftResponsePanel({
               maxLength={4000}
             />
             <p className="mt-1 text-[10px] text-zinc-500">
-              {editedBody.length} chars · drafted by {draft.provider}
+              {editedBody.length} chars · {draft.provider === "own_words" ? "our standard letter with your own words in it" : draft.provider === "template" ? "our standard letter" : `drafted by ${draft.provider}`}
             </p>
           </div>
 

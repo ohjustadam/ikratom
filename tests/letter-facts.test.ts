@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inventsInLetter, toldByMember } from "../src/modules/compose/letter-facts";
+import { ownWords } from "../src/modules/compose/letter-repair";
 
 /**
  * Personalize and the alert response letter can't make things up about the
@@ -99,11 +100,17 @@ describe("Personalize", () => {
     const result = await personalizeCampaignBody({ campaignBody: CAMPAIGN, campaignTitle: "Kratom policy in MA" });
     return { result, prompt: String(fetched.mock.calls[0][1].body) };
   };
-  it("keeps the member's own letter when the AI adds something", async () => {
+  it("swaps a line the AI made up for the member's own words", async () => {
     const { result, prompt } = await press(BROTHER, "My brother has been drinking kratom tea for years.");
+    expect(result.personalized_body).not.toContain("for years");
+    expect(result.personalized_body).toContain(`${ownWords({ kratom_story: BROTHER }, null)}\n\nKratom is`);
+    expect(result.what_changed).toBe("Added a line or two in your own words.");
+    expect(prompt).not.toContain("(consumer)");
+  });
+  it("keeps the member's own letter when nothing good is left", async () => {
+    const { result } = await press(BROTHER, "x".repeat(70) + " and my brother has been drinking kratom tea for years while I served");
     expect(result).not.toHaveProperty("personalized_body");
     expect(result.error).toMatch(/Your letter is unchanged/);
-    expect(prompt).not.toContain("(consumer)");
   });
   it("hands over a letter that sticks to the story", async () => {
     const { result } = await press(BROTHER, "My brother drinks kratom tea.");
@@ -120,10 +127,9 @@ describe("the alert response letter", () => {
     return { result: await draftAlertResponse({ alertId: "x", tone }), fetched };
   };
   const honest = "I am a veteran living in Okeechobee. The draft ordinance would treat natural leaf kratom and concentrated extracts alike. Please add a natural-leaf carve-out.";
-  it("gives the plain letter when the AI makes up a life story", async () => {
+  it("takes out a made-up life story and keeps the rest", async () => {
     const { result } = await press({ advocate_type: "veteran" }, `${honest} I served in the U.S. Army for 12 years.`);
-    expect(result).toMatchObject({ ok: true, provider: "template" });
-    expect(JSON.stringify(result)).not.toContain("Army");
+    expect(result).toMatchObject({ ok: true, provider: "groq", body: honest });
   });
   it("hands over a letter that sticks to the facts", async () => {
     const { result } = await press({ advocate_type: "veteran" }, honest);

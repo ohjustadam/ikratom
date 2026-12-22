@@ -11,7 +11,8 @@ import {
   type OfficialLite,
 } from "./default-letter";
 import { inventsAboutMember, tidyDraft } from "./draft-check";
-import { letterSafety, safeDraft, safetyPrompt } from "./letter-safety";
+import { mendDraft, ownWords, tellable } from "./letter-repair";
+import { letterSafety, safetyPrompt } from "./letter-safety";
 import { PRODUCT_RULE, productPosition, type ProductPrefs } from "./product-position";
 
 /**
@@ -174,8 +175,10 @@ export async function getComposePrefill(input: {
 const DRAFT_SYSTEM_PROMPT = `You draft advocacy emails from kratom advocates to public officials.
 
 You ARE the advocate writing. First person, 90-200 words; short is fine. Sound
-like a real person, not a form letter. Weave in ONE concrete personal detail
-when one is given (their kratom story, years of use, advocate type).
+like a real person who cares about this and has thought it through, not a form
+letter. Near the top, weave in ONE concrete personal detail when one is given
+(their kratom story, years of use, advocate type) and say in the story's own
+terms why this matters to them.
 
 Hard rules:
   1. ${PRODUCT_RULE}
@@ -201,8 +204,9 @@ Return STRICT JSON:
 /**
  * AI-drafted email to a specific official — the uniform "✨ Draft with AI"
  * behind every compose surface. Free-tier router only (Groq → Ollama; the
- * prompt holds the member's name and story, so never Gemini). Falls back to the
- * deterministic letter so the button always produces something.
+ * prompt holds the member's name and story, so never Gemini). A sentence that
+ * breaks a rule is swapped for the member's own words (letter-repair.ts); if that
+ * isn't enough, the deterministic letter carries them.
  */
 export async function draftOfficialEmail(input: {
   official: OfficialInput;
@@ -252,7 +256,7 @@ export async function draftOfficialEmail(input: {
       stance: input.stance ?? null,
       ask: askHint,
     };
-    const fallback = () => buildDefaultLetter({ official, sender, context });
+    const fallback = (words = "") => ({ ...buildDefaultLetter({ official, sender, context, words }), provider: words ? "own_words" : "template" });
 
     const isConstituent = !!p?.state && !!official.state && p.state === official.state;
     const tone = input.tone ?? "personal";
@@ -264,16 +268,19 @@ export async function draftOfficialEmail(input: {
       personal.push(`Advocate type: ${p.advocate_type}`);
     }
     if (p?.kratom_years) personal.push(`${safety ? "Years they used kratom (in the past)" : "Years using kratom"}: ${p.kratom_years}`);
-    if (p?.lose_if_banned) personal.push(`What's at stake if banned: ${String(p.lose_if_banned).slice(0, 300)}`);
-    if (p?.kratom_story) personal.push(`Personal story (use ONE sentence if relevant): "${p.kratom_story.slice(0, 400)}"`);
+    const stake = tellable(p?.lose_if_banned, safety);
+    const story = tellable(p?.kratom_story, safety);
+    if (stake) personal.push(`What's at stake if banned: ${stake.slice(0, 300)}`);
+    if (story) personal.push(`Personal story (use ONE sentence if relevant): "${story.slice(0, 400)}"`);
 
     // Their own words only, without our labels, for checking the draft against.
     const told = [p?.kratom_story, p?.lose_if_banned, p?.kratom_years ? `${p.kratom_years} years using kratom` : null]
       .filter((v): v is string => !!v);
     // Nothing personal to weave in: the model would make something up, and the
     // plain letter already carries their name, place and position.
-    if (personal.length === 0) return { ok: true, ...fallback(), provider: "no_story" };
+    if (personal.length === 0) return { ok: true, ...fallback(), provider: p?.kratom_story ? "template" : "no_story" };
 
+    const words = p ? ownWords(p, safety) : "";
     const userPrompt = `RECIPIENT:
   Name: ${official.full_name}
   Role: ${official.title ?? official.role ?? "public official"}
@@ -316,18 +323,12 @@ Write the email now.`;
       );
       const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200);
       const body = tidyDraft(r.data?.body ?? "").slice(0, 4000);
-      const letter = safeDraft({ subject, body }, safety);
-      // Checked as written and as reworded: either way they have to have told us.
-      const invented = inventsAboutMember(`${subject}\n${body}`, told)
-        || (!!letter && inventsAboutMember(`${letter.subject}\n${letter.body}`, told));
-      if (!letter?.subject || letter.body.length < 80 || invented) {
-        const fb = fallback();
-        return { ok: true, ...fb, provider: "template" };
-      }
-      return { ok: true, ...letter, provider: r.provider };
+      const letter = mendDraft({ subject, body }, {
+        safety, words, spareSubject: fallback().subject, invents: (text) => inventsAboutMember(text, told),
+      });
+      return letter ? { ok: true, ...letter, provider: r.provider } : { ok: true, ...fallback(words) };
     } catch {
-      const fb = fallback();
-      return { ok: true, ...fb, provider: "template" };
+      return { ok: true, ...fallback(words) };
     }
   } catch {
     return { ok: false, error: "Couldn't draft right now. Please try again in a moment." };
