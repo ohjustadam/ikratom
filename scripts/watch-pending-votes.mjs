@@ -34,7 +34,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { aiRouter } from "./lib/ai-router.mjs";
-import { WATCH_SYSTEM_PROMPT, isLocalStory, readVerdict, pinState, placeKey, coreKey } from "./lib/vote-watch.mjs";
+import { WATCH_SYSTEM_PROMPT, isLocalStory, readVerdict, pinState, placeKey, coreKey, staleMeeting, nextMeetingFor } from "./lib/vote-watch.mjs";
 
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
@@ -61,7 +61,7 @@ if (!SB_URL || !SB_KEY) { console.error("Missing Supabase env"); process.exit(1)
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 
 const t0 = Date.now();
-const stats = { read: 0, skipped_not_local: 0, ai_failed: 0, pending: 0, decided: 0, not_vote: 0, unplaced: 0, likely: 0, opened: 0, refreshed: 0, closed: 0, notified: 0, recipients: 0, expired: 0, linked: 0 };
+const stats = { read: 0, skipped_not_local: 0, ai_failed: 0, pending: 0, decided: 0, not_vote: 0, unplaced: 0, likely: 0, opened: 0, refreshed: 0, closed: 0, notified: 0, recipients: 0, expired: 0, unlinked: 0, linked: 0 };
 const log = (s) => console.log(s);
 const nowIso = () => new Date().toISOString();
 
@@ -78,6 +78,26 @@ if (error) { console.error("query failed:", error.message); await tag("error", e
 
 const { data: openRows } = await sb.from("local_vote_watches").select("*").eq("status", "pending");
 const open = new Map((openRows ?? []).map((w) => [`${w.state}|${w.place_key}`, w]));
+
+// Let go of a rejected or deleted meeting, so the real one can be found and announced.
+// A meeting that has passed stays linked until the next one is found: the calendar
+// uses the link to show that session once, not once as a meeting and once as a vote.
+const passed = new Set();
+const heldIds = [...open.values()].map((w) => w.meeting_id).filter(Boolean);
+if (heldIds.length) {
+  const { data: held, error: heldErr } = await sb.from("municipal_meetings").select("id, meeting_at, moderation_status").in("id", heldIds);
+  if (heldErr) log(`  ⚠ linked meetings not read, links kept: ${heldErr.message.slice(0, 100)}`);
+  const byId = new Map((held ?? []).map((m) => [m.id, m]));
+  for (const w of heldErr ? [] : open.values()) {
+    const why = w.meeting_id ? staleMeeting(byId.get(w.meeting_id)) : null;
+    if (!why) continue;
+    if (why === "past") { passed.add(w.id); continue; }
+    stats.unlinked++;
+    log(`  ✂ ${w.place}, ${w.state}: its meeting is ${why}, looking for the real one`);
+    if (!DRY) await sb.from("local_vote_watches").update({ meeting_id: null, updated_at: nowIso() }).eq("id", w.id);
+    w.meeting_id = null;
+  }
+}
 
 for (const a of alerts ?? []) {
   stats.read++;
@@ -191,13 +211,13 @@ for (const w of open.values()) {
 }
 
 // Link open watches to a meeting found since (the date members need).
-const unlinked = [...open.values()].filter((w) => w.id && !w.meeting_id);
+const unlinked = [...open.values()].filter((w) => w.id && (!w.meeting_id || passed.has(w.id)));
 if (unlinked.length) {
   const { data: meetings } = await sb.from("municipal_meetings")
     .select("id, state, locality, meeting_at").in("moderation_status", ["approved", "pending_review"])
     .gte("meeting_at", nowIso()).in("state", [...new Set(unlinked.map((w) => w.state))]).limit(200);
   for (const w of unlinked) {
-    const m = (meetings ?? []).find((x) => x.state === w.state && placeKey(x.locality) === w.place_key);
+    const m = nextMeetingFor(w, meetings);
     if (!m) continue;
     stats.linked++;
     log(`  ↔ ${w.place}, ${w.state}: meeting ${m.meeting_at.slice(0, 10)}`);
@@ -205,7 +225,7 @@ if (unlinked.length) {
   }
 }
 
-const summary = `read ${stats.read} · local not-a-vote ${stats.not_vote} · pending ${stats.pending} · decided ${stats.decided} · no state ${stats.unplaced} · likely-state ${stats.likely} · ai failed ${stats.ai_failed} · opened ${stats.opened} · refreshed ${stats.refreshed} · closed ${stats.closed} · expired ${stats.expired} · linked ${stats.linked} · heads-ups ${stats.notified} to ${stats.recipients} members`;
+const summary = `read ${stats.read} · local not-a-vote ${stats.not_vote} · pending ${stats.pending} · decided ${stats.decided} · no state ${stats.unplaced} · likely-state ${stats.likely} · ai failed ${stats.ai_failed} · opened ${stats.opened} · refreshed ${stats.refreshed} · closed ${stats.closed} · expired ${stats.expired} · unlinked ${stats.unlinked} · linked ${stats.linked} · heads-ups ${stats.notified} to ${stats.recipients} members`;
 log(`\nDone in ${((Date.now() - t0) / 1000).toFixed(1)}s — ${summary}`);
 // Blocked is not empty: a run where the model answered nothing is an error.
 const asked = stats.read - stats.skipped_not_local;
