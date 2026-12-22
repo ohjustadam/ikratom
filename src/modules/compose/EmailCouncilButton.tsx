@@ -43,7 +43,7 @@ export function EmailCouncilButton({
           group={group}
           kind="local"
           stance="oppose"
-          ask={`Regulate natural-leaf kratom instead of banning it at the ${meetingDate} ${bodyName} meeting.`}
+          ask={`Please choose clear rules over a ban at the ${meetingDate} ${bodyName} meeting.`}
           source={`meeting_council_${meetingId}`}
           templateContext={{ body_name: bodyName, locality, meeting_date: meetingDate, meeting_url: meetingUrl }}
         />

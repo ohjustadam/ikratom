@@ -91,13 +91,24 @@ export function ProfileForm({ profile, email }: { profile: Profile | null; email
       </Section>
 
       <Section
-        title="Your stance on 7-OH (optional)"
-        subtitle="Kratom advocates aren't a monolith. You can let us know where you stand on 7-hydroxymitragynine-concentrated products and the platform will offer you a stance-aligned variant of any campaign template. The platform itself stays neutral — your feed, the alerts you see, and the bills you track do NOT change based on this answer. Leave blank if you'd rather not say."
+        title="What your letters say about products (optional)"
+        subtitle="When you write to an official, the letter we start for you says this in a sentence you can edit. Leave both blank and it stays neutral. Other members can't see your answers, and they never change your feed, your alerts or the bills you track."
       >
+        <Select
+          label="What matters most to me"
+          name="kratom_focus"
+          defaultValue={profile?.kratom_focus ?? ""}
+          options={[
+            { value: "", label: "No preference (default)" },
+            { value: "leaf", label: "Plain leaf: powder, capsules or tea" },
+            { value: "extract", label: "Extracts made from the leaf" },
+            { value: "seven_oh", label: "7-OH products" },
+          ]}
+        />
         <Select
           label="My position on 7-OH-concentrated products"
           name="seven_oh_stance"
-          defaultValue={(profile as { seven_oh_stance?: string | null } | null)?.seven_oh_stance ?? ""}
+          defaultValue={profile?.seven_oh_stance ?? ""}
           options={[
             { value: "", label: "— prefer not to say (default) —" },
             { value: "pro", label: "Pro: 7-OH should remain available with sensible regulation" },

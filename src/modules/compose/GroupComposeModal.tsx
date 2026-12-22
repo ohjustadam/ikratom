@@ -154,8 +154,10 @@ export function GroupComposeModal({
         else {
           setSubject(r.subject); setBody(r.body);
           setDraftNote(
-            r.provider === "template"
-              ? "AI was busy — here's a fresh template instead. Edit away."
+            r.provider === "no_story"
+              ? "Add your kratom story and this can write in your own voice. For now, here's the plain letter."
+              : r.provider === "template"
+              ? "That draft didn't work out, so here's the plain letter. Edit away."
               : `✨ Drafted in your voice (${r.provider}). Review + tweak before sending.`,
           );
         }
@@ -210,7 +212,7 @@ export function GroupComposeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center whitespace-normal bg-black/70 p-0 sm:items-center sm:p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       role="dialog"
       aria-modal="true"
