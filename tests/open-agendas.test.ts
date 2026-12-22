@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  clientFits, docketItems, govHosts, parseAgendaCenter, parseCivicClerk, parsePrimeGov, placeKey, sameBody, oldRecordStarts, timeFromAgenda, titlePlace, vendorsOnPage, wallClock,
+  clientFits, docketItems, docText, govHosts, parseAgendaCenter, parseCivicClerk, parsePrimeGov, placeKey, sameBody, oldRecordStarts, timeFromAgenda, titlePlace, vendorsOnPage, wallClock,
 } from "../scripts/lib/open-agendas.mjs";
 import { decideFiling } from "../scripts/lib/meeting-file.mjs";
 import { buildMeetingRow } from "../scripts/lib/legistar-events.mjs";
@@ -159,6 +159,20 @@ describe("the last meeting's record at the back of a packet", () => {
     expect(oldRecordStarts(real, "2026-12-22")).toBe(Infinity);
     expect(docketItems(real, "2026-12-22").onDocket).toHaveLength(1);
     expect(docketItems(real + OLD, "2026-12-22").onDocket).toHaveLength(1);
+  });
+});
+
+/** Sullivan County NY, 2026-12-22: random bytes of an MP3 spelled "7OH". */
+describe("a file that is not text", () => {
+  const res = (type: string, body: Buffer) => ({ url: "https://x.gov/a", type, body });
+  it("reads as nothing, whatever the server calls it", async () => {
+    const noise = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x00]), Buffer.from(" agenda item 7OH kratom ")]);
+    for (const type of ["audio/mpeg", "application/octet-stream", "text/plain", ""]) expect(await docText(res(type, noise))).toBe("");
+    expect(await docText(res("audio/mpeg", Buffer.from("7OH")))).toBe("");
+  });
+  it("still reads plain text and web pages", async () => {
+    expect(await docText(res("text/plain", Buffer.from("Ordinance on kratom")))).toContain("kratom");
+    expect(await docText(res("text/html", Buffer.from("<p>Ordinance on kratom</p>")))).toContain("kratom");
   });
 });
 

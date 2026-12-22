@@ -61,6 +61,11 @@ describe("reading a town's links", () => {
     const [a, b] = linksOf(`<table><tr><td>December 14, 2026</td><td><a href="/f/1.pdf">Agenda</a></td></tr><tr><td>January 5, 2027</td><td><a href="/f/2.pdf">Agenda</a></td></tr></table>`, "https://x.gov/m");
     expect([linkDate(a.near), linkDate(b.near)]).toEqual(["2026-12-14", "2027-01-05"]);
   });
+  it("leaves recordings and pictures alone", () => {
+    const at = (href: string) => linksOf(`<a href="${href}">Dec 2 agenda</a>`, "https://x.gov/").length;
+    expect([at("/files/Dec%202%20Charter%20Review.MP3"), at("/files/a.mp4?t=1"), at("/files/a.jpg")]).toEqual([0, 0, 0]);
+    expect([at("/files/a.pdf"), at("/files/agenda")]).toEqual([1, 1]);
+  });
   it("obeys the page's own <base>", () => {
     expect(linksOf(`<base href="https://x.gov/"><a href="gov/a.pdf">Agenda</a>`, "https://x.gov/gov/board.php")[0].url).toBe("https://x.gov/gov/a.pdf");
     expect(linksOf(`<a href="a.pdf">Agenda</a>`, "https://x.gov/gov/board.php")[0].url).toBe("https://x.gov/gov/a.pdf");

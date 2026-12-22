@@ -771,7 +771,7 @@ before building, against the 36 places with a recorded vote since May:
 | Any town's own website | First pass, 450 places: 295 had a website and no agenda system we know. 62 of those posted dated agendas a script may open, 120 did not, and 113 did not answer. |
 | State-run notice sites (NV, UT, DE, RI) | Open and searchable, but none of the 36 votes was in those states. Not built. |
 | Newspaper associations' public-notice sites | Closed to us: Washington's terms forbid any automated search, and alerts cost up to $145 a year per state. |
-| CivicBand (1,243 places, full text) | Their free API key passes their bot check; without one, scripts are refused. Needs an account. 11 of 60 places with a past or pending vote. |
+| CivicBand (1,243 places, full text) | Finds places, too late for a vote. Searched signed in on 2026-12-22: 19 places with kratom since August 24, 7 of them unknown to us, but nothing after October 19, though Whatcom County, which they cover, discussed kratom in December. The owner's account has a saved search that emails the owner new hits. The API takes one town at a time, and their server still refused our new key that day (`CIVICBAND_API_KEY`; their page says "last used: never"), so no script uses it yet. |
 
 So: the news net rings, and the reading zooms in on that place and its neighbors.
 

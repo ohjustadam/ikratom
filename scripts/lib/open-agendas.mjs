@@ -192,12 +192,16 @@ export async function fetchDoc(url, accept = "text/html,application/pdf") {
 }
 
 let PDFParse = null;
-/** Plain text of a fetched page, PDF or text file; "" when a PDF is only a scan. */
+/** Sound, pictures, zipped Word files. Their bytes read as text can spell anything. */
+export const isBinary = (body) => body.subarray(0, 65_536).includes(0);
+/** Plain text of a fetched page, PDF or text file; "" when a PDF is only a scan, or the file is not text at all. */
 export async function docText(res) {
   if (/pdf/i.test(res.type) || res.body.subarray(0, 5).toString("latin1") === "%PDF-") {
     PDFParse ??= createRequire(import.meta.url)("pdf-parse").PDFParse;
     try { return (await new PDFParse({ data: new Uint8Array(res.body) }).getText()).text ?? ""; } catch { return ""; }
   }
+  // A Sullivan County NY meeting recording (MP3) held the bytes "7OH" and read as a kratom agenda.
+  if (/^(?:audio|video|image)\//i.test(res.type) || isBinary(res.body)) return "";
   const s = res.body.toString("utf8");
   return /html/i.test(res.type) ? strip(s) : s;
 }
