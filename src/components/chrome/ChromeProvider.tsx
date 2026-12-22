@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ChromeMe } from "@/app/api/me/route";
+import { mergeAccountClosedNotices } from "@/components/notices/closed-store";
 import { hasSupabaseAuthCookie, localeFromCookie } from "@/lib/chrome-cookies";
 
 /**
@@ -44,6 +45,7 @@ const ANON: ChromeMe = {
   unreadLounge: 0,
   inviteCode: null,
   tourDue: false,
+  closedNotices: [],
   ui: { theme: null, accent: null, accentHex: null, mode: null },
 };
 
@@ -125,7 +127,10 @@ export function ChromeProvider({ children }: { children: React.ReactNode }) {
         const me = (await res.json()) as ChromeMe;
         if (!alive) return;
         setState({ me, loading: false });
-        if (me.userId) applyUiPrefs(me.ui);
+        if (me.userId) {
+          applyUiPrefs(me.ui);
+          mergeAccountClosedNotices(me.closedNotices);
+        }
       } catch {
         // Offline / aborted — render as signed-out rather than hanging the
         // chrome in a permanent skeleton.
