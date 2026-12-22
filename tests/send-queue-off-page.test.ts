@@ -227,6 +227,17 @@ describe("server: a started send keeps going from any page", () => {
     expect(lease?.count).toBe(0);
   });
 
+  it("a letter still waiting for someone who has left office is not sent", async () => {
+    (h.db.tables.legislators[3] as Record<string, unknown>).active = false;
+    const gone = (h.db.tables.legislators[3] as { email: string }).email;
+    let last: QueueReply | null = null;
+    for (let i = 0; i < 5 && last?.status !== "idle"; i++) last = (await (await call()).json()) as QueueReply;
+    expect(h.sent).toHaveLength(24);
+    expect(h.sent.map((x) => x.to)).not.toContain(gone);
+    expect(h.db.tables.campaign_send_batch_items[3]).toMatchObject({ status: "skipped", error: "No longer in office" });
+    expect(batchRow().status).toBe("complete");
+  });
+
   it("refuses a call without the header, and anyone signed out", async () => {
     expect((await call({})).status).toBe(400);
     h.signedIn = null;

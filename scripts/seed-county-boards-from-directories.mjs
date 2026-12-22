@@ -24,6 +24,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { COUNTY_DIRECTORIES, boardOnly, emailOrNull, nameKey } from "./lib/county-directories.mjs";
+import { confirmSeen } from "./lib/official-due.mjs";
 
 const DRY = process.argv.includes("--dry-run");
 const stAt = process.argv.indexOf("--state");
@@ -68,6 +69,7 @@ for (const [state, cfg] of Object.entries(COUNTY_DIRECTORIES)) {
   totals.states++;
   console.log(`${state}: ${people.length} board members across ${byCounty.size} counties`);
 
+  const still = [];
   for (const [county, members] of byCounty) {
     totals.counties++;
     const locality = `${county}, ${state}`;
@@ -86,6 +88,7 @@ for (const [state, cfg] of Object.entries(COUNTY_DIRECTORIES)) {
     }));
     const gone = (existing ?? []).filter((r) => !dirKeys.has(nameKey(r.full_name)));
     const ours = gone.filter((r) => String(r.verified_sources_md ?? "").includes(cfg.url));
+    still.push(...(existing ?? []).filter((r) => dirKeys.has(nameKey(r.full_name))).map((r) => r.id));
     totals.notInDirectory += gone.length - ours.length;
 
     if (rows.length || ours.length) {
@@ -113,6 +116,8 @@ for (const [state, cfg] of Object.entries(COUNTY_DIRECTORIES)) {
       await sb.rpc("notify_locality_residents", { p_state: state, p_locality: locality, p_official_names: rows.map((r) => r.full_name) });
     }
   }
+  // Still in the directory: that is their check (migration 0371).
+  if (!DRY) console.log(`  ${state}: ${await confirmSeen(sb, still, cfg.url)} confirmed in office`);
 }
 
 const summary = `${DRY ? "[dry-run] " : ""}states ${totals.states} · counties ${totals.counties} · +${totals.inserted} · −${totals.deactivated} · not-in-directory ${totals.notInDirectory} · requests closed ${totals.requestsClosed}`;

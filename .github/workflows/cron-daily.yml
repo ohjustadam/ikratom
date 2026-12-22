@@ -710,6 +710,15 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-seat-watch.mjs
+      # Last: every official whose check date has come is settled as staying,
+      # replaced, left, or not confirmed with the reason (migration 0371). It
+      # reads who the steps above saw in office, and city and county pages itself.
+      - name: Settle officials who are due a check
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/settle-officials.mjs --apply
 
   bop-html-scrape:
     needs: budget
@@ -1541,6 +1550,13 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # New finds go to the owner's phone + inbox (scripts/lib/new-finds.mjs). Unset = skipped.
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          RESEND_FROM_NAME: ${{ secrets.RESEND_FROM_NAME }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/scan-open-agendas.mjs --max-minutes 35
 
   town-sites:
@@ -1562,6 +1578,13 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # New finds go to the owner's phone + inbox (scripts/lib/new-finds.mjs). Unset = skipped.
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          RESEND_FROM_NAME: ${{ secrets.RESEND_FROM_NAME }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/scan-open-agendas.mjs --sites --max-minutes 30
       - name: Find where more places post their agendas
         if: always()

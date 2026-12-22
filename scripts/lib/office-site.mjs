@@ -37,6 +37,7 @@ const strip = (html) => String(html ?? "")
   .replace(/\s+/g, " ");
 
 const fold = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const word = (w) => new RegExp(`(^|[^a-z])${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`);
 const surnameOf = (name) => {
   const parts = String(name).replace(/,?\s+(jr|sr|ii|iii|iv)\.?$/i, "").trim().split(/\s+/);
   return parts[parts.length - 1] ?? "";
@@ -98,7 +99,11 @@ export function officeCheck({ rosterName, html, role, givenNames }) {
   const text = fold(String(html ?? ""));
   const word =(w) => new RegExp(`(^|[^a-z])${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`, "g");
   const rosterSur = surnameOf(rosterName);
-  if (rosterSur && word(rosterSur).test(text)) return { verdict: "agrees" };
+  // "titled": the page gives them the title itself. A new governor's site still mentions the last one by name.
+  if (rosterSur && word(rosterSur).test(text)) {
+    const top = givenNames?.size ? namesAfterTitle(html, role, givenNames)[0] : null;
+    return { verdict: "agrees", titled: Boolean(top) && surnameOf(top.name) === rosterSur };
+  }
   // Without a given-name set the title phrase is too noisy to act on.
   if (!givenNames?.size) return { verdict: "unknown", why: "no given-name set" };
   const named = namesAfterTitle(html, role, givenNames);
@@ -108,4 +113,20 @@ export function officeCheck({ rosterName, html, role, givenNames }) {
   const hits = text.match(word(surnameOf(top.name)))?.length ?? 0;
   if (hits < 2) return { verdict: "unknown", why: `${top.name} named once` };
   return { verdict: "names-other", name: top.name };
+}
+
+/** The office's own inbox or contact form, which stays when the person goes. "repluke@…" was hers; "lt.governor@…" is the office's. */
+export function officeAddress(email, leavingName) {
+  if (!email) return null;
+  if (/^https?:\/\//i.test(email)) return word(surnameOf(leavingName)).test(fold(email)) ? null : email;
+  const box = fold(email.split("@")[0]);
+  return /(governor|gov|attorney|general|secretary|sos|oag|constituent)/.test(box) && !box.includes(fold(surnameOf(leavingName))) ? email : null;
+}
+
+const TITLE_WORDS = { governor: /\bgov(?:ernor|\.)/i, lt_governor: /\b(?:lieutenant governor|lt\.? gov)/i, attorney_general: /\battorney general\b/i, secretary_of_state: /\bsecretary of state\b/i };
+/** Does a page say this person holds (or was sworn into) this office: the full name within a sentence or so of the title. */
+export function pageNamesHolder(html, role, name) {
+  const text = strip(html), want = fold(name), low = fold(text);
+  for (let i = low.indexOf(want); i >= 0; i = low.indexOf(want, i + 1)) if (TITLE_WORDS[role]?.test(text.slice(Math.max(0, i - 160), i + want.length + 160))) return true;
+  return false;
 }

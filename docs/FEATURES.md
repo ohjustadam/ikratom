@@ -165,14 +165,36 @@ order:
 
 | Step | Script | Rule |
 |---|---|---|
-| Roster diffs | `sync-state-roster-diff.mjs`, `sync-congress-roster-diff.mjs` | exact openstates / bioguide ids |
+| Roster diffs | `sync-state-roster-diff.mjs`, `sync-congress-roster-diff.mjs` | exact openstates / bioguide ids. A person who changes chamber gets a record for the new seat and their ids move to it (`lib/seat-moves.mjs`); the old record keeps its votes and letters. A seat already full here takes nobody new from openstates: a second spelling of the sitting member is folded into one record. In Congress, the seat and the name are compared too, and leaving before the term's end takes a second word: the House Clerk's vacancies page, the Senate's own list, or a stated end date three days old |
 | State contacts | `sync-state-legislator-contacts.mjs` | email / phone / office address of sitting members from openstates/people; never clears, never steps an official email down to a personal one; **over 25 changed rows it holds** for the owner's yes (`--allow-bulk`) |
 | Roster emails (weekly) | `check-legislator-rosters.mjs` | each chamber's own member list beats openstates/people (MI Fairbairn bounced off the upstream spelling). Swaps only when the page lists ≥90% of the chamber and exactly one address carries the member's own name; 60-90% pages and anything else are reported, never cleared. Most chambers show emails only on detail pages, so ~19 of 100 can be checked. Over 25 swaps hold |
-| Official rosters | `check-official-rosters.mjs` (daily; `--discover` weekly) | each state chamber's OWN member list (migrations 0339, 0340). A page counts only when it lists 85% of the members we expect to stay. A seat past its handover whose winner is listed and whose outgoing member is not gets `official-roster:<day>`, plus the address the chamber prints. Members missing from a vouched list go in `official_roster_checks` (review only, never retired). After 7 reads in a row missing, a `seat_elections` row of kind `vacancy`, status `vacancy_review` (migration 0342) lands in the /admin turnover list; it closes itself when they are listed again or leave our roster. Vacancy rows are not public (RLS) and never show on a profile. Pages that work are remembered in `official_roster_pages`; the weekly run crawls home pages for chambers it can't read, so a moved site or a new session's URL is re-found. 57 of 100 chambers readable (2026-11-27) |
+| Official rosters | `check-official-rosters.mjs` (daily; `--discover` weekly) | each state chamber's OWN member list (migrations 0339, 0340), read **seat by seat** since 2026-12-22 (`lib/official-list.mjs`): official data files first (`lib/official-feeds.mjs`: New Hampshire's `Members.txt` and 40-odd more), then pages. It learns which column is the district, name and address from the members we are sure of, then says who was re-elected, who took a seat, who changed district, and which addresses differ. A list that still shows the people who left, already shows next term's winners, or misses a tenth of the seats is not acted on. A page counts only when it lists 85% of the members we expect to stay; a seat past its handover with no stored winner is left out of that test. A seat past its handover whose winner is listed and whose outgoing member is not gets `official-roster:<day>`, plus the address the chamber prints. Members missing from a vouched list go in `official_roster_checks` (review only, never retired). After 7 reads in a row missing, a `seat_elections` row of kind `vacancy`, status `vacancy_review` (migration 0342) lands in the /admin turnover list; it closes itself when they are listed again or leave our roster. Vacancy rows are not public (RLS) and never show on a profile. Pages that work are remembered in `official_roster_pages`; the weekly run crawls home pages for chambers it can't read, so a moved site or a new session's URL is re-found. 88 of 98 chambers readable (2026-12-22; Nevada is never read) |
 | Swap on the handover day | `turnover-swap.mjs` | retires the incumbent only when openstates/people, congress-legislators or the chamber's own list (above) shows the successor **in office**; the record is kept. Confirmed by the chamber's list alone, the successor's row is added from the seat and the roster diff links it to openstates/people later. A special or runoff has no handover day: it is due from its election day |
 | Newcomer emails | `fill-newcomer-emails.mjs` | a member the swap added without an address gets the one the chamber's list or the member's own profile page prints (same site or .gov/.us, carries their name, unique, nobody else's). Never guessed; writes only empty emails; over 40 holds. 2026-11-28: 11 of the 108 added 11-27 (DE 10, TN 1). The rest print none: FL, SC and IN use contact forms, so they wait for openstates/people |
 | Election results | `ingest-election-results.mjs` | every election held in the last 100 days (the even-year general, an odd-year one, a special, a runoff; outlasts the Jan 13-20 handovers). Specials and runoffs on their own day are read from Wikipedia's state legislative elections list, keyed by the day that decided them; a winner lands only when a **later day's** reading names the same person. Called seats are re-read daily: a changed winner goes back to review, over 40 in one run is held as a parser fault. `--audit` lists called seats the sources no longer support, read-only |
 | Seat watch | `sync-seat-watch.mjs` (every 3 days) | `term_calendar` + `seat_elections` (migrations 0277, 0342) for this year's and next year's cycle, plus the specials and runoffs on Wikipedia's "<year> United States state legislative elections" list (a runoff is a closed first-round row plus a `runoff` row; a TBD race gets no row until it has a date). A race that drops off the list goes to review, never cancelled |
+| Settle who is due | `settle-officials.mjs` (last; migration 0371) | everyone whose `verify_by` has come is settled as staying (next check date, and a new end date after a term ends), replaced, left, or not confirmed with the reason in `official_followups`. Reads city and county pages itself. Never drops anyone for being unconfirmed |
+
+**A check date on everyone (2026-12-22, migration 0371).** `legislators.verify_by`
+is 30 days before the term ends, or 90 days after `last_confirmed_at` when there
+is no end date (most city and county officials). A trigger keeps it filled
+whoever writes the row. Each reader above stamps who it saw in office
+(`lib/official-due.mjs` `confirmSeen`), and writes only for people who are due or
+not stamped for 30 days. The rules worth knowing:
+- Inside the last 30 days one confirmation from any source carries them to the
+  end date. **From the end date on, only an own list or office page counts**:
+  openstates/people can still show last term's members.
+- Past the end date and unconfirmed: still listed, the profile says "We're
+  confirming this seat", and they are read again every day.
+- A city or county official comes off only after their own page, naming at least
+  60% of their colleagues, has not named them on 3 reads over 7 days. Over 25 at
+  once is held. The place goes back in the roster queue (20 a day).
+- People who left come off committees, letters still waiting, and saved letter
+  lists. On a list of 41 or more (a whole legislature) the seat's new holder takes
+  the place; a shorter one is a committee or a hand-picked few, so the name only
+  comes off.
+- A new official's gaps stay on the retry list for 30 days. Address and phone
+  come from the two contact jobs, so their 25- and 40-row holds still apply.
 
 Where the facts come from, all free and keyless:
 - **Seats up:** NCSL's per-chamber table. For staggered chambers, the Wikipedia
@@ -219,6 +241,19 @@ not list yet. The same day the reader learned Pennsylvania's table
 (one candidate per row, a bare "Reelected"): 212 first readings, and the
 re-check caught PA Senate 36, called for James Malone off a stale box, which
 Tom Jones won.
+**2026-12-22: why officials were stale, and the exceptions.** 109 letters to
+New Hampshire hit 11 dead addresses. The causes, all fixed that day: races with
+no stored winner blocked a whole chamber's 85% test; people who changed chamber
+were never re-added (11 empty Maine seats); re-elected members kept last term's
+end date (2,573 rolled forward); a hidden "Y" beside Wikipedia's winners hid 38
+West Virginia results; and an executive's office vanished from openstates on
+the day the term ended, so Alaska's old governor stayed. The state executives
+job now reads the office's own website for any office the roster has dropped and
+runs nightly while anyone is past their end date. One it can't read is recorded
+by hand with `--holder`, which refuses unless two pages on different sites give
+that person the title. Seats three days past their handover with no list to
+read are settled when the state's own count and Wikipedia name the same winner.
+Backup of every row before the change: `private/backups/officials-2026-12-22/`.
 **2026-11-30: Idaho's, West Virginia's and North Dakota's own results files
 (#1232)** are read before Wikipedia, as Florida's and Minnesota's are: Idaho's
 results API, West Virginia's Clarity `sum.json` (its election id is set per
@@ -781,6 +816,7 @@ So: the news net rings, and the reading zooms in on that place and its neighbors
 | Any website | `scripts/lib/town-site.mjs` (vendor `website`, mig 0366) | Home page, the links that say agendas or notices, then files dated from 45 days back to 45 ahead. At most 12 pages and 8 files. Obeys robots.txt on every host, its crawl delay included; no answer from robots.txt counts as a no. CivicWeb portals (Everson, Sequim) are closed to every script, so those two are read by hand. |
 | Daily read | `scan-open-agendas.mjs --sites` (`town_site_scan`, verified) | Every day where kratom has come up, once a week elsewhere. To be published without a person the file must name the place, print the day, say which body meets, read like an agenda, and list kratom on the docket (`agendaDoubt`). Anything less waits for review. |
 | Old votes | `oldRecordStarts` in `open-agendas.mjs`, every reader | A packet carries the last meeting's minutes, and those repeat its agenda. On the first run Bannock County, ID looked like a vote that day; it had adopted the ban a week before. Kratom found only in such a record is noted, never filed. |
+| New finds | `scripts/lib/new-finds.mjs`, both daily scans | Kratom in a document of a meeting that is over reaches no queue. If nothing on the site covers that town (no watch, meeting or approved alert), the owner gets one note per run with the quote and the link. Never filed as an alert: the queue can approve one on its own, and members would hear of a vote that is over. |
 | Sightings | `agenda_sources.last_kratom_on` | The newest dated document naming kratom, past ones included. It makes the place hot before any news story does. |
 
 **A meeting's date and hour print where it is held** (`src/lib/meeting-time.ts`,

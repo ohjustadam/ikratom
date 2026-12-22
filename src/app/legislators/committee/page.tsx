@@ -71,6 +71,7 @@ export default async function CommitteeMembersPage({
   const { data: legs } = await supabase
     .from("legislators")
     .select("id, full_name, party, district, role, state, email, phone, website")
+    .eq("active", true)
     .in("id", legIds);
 
   type Member = {
