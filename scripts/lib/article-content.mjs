@@ -132,30 +132,53 @@ function collectVideoObjects(node, out, depth = 0) {
   }
 }
 
+const youtubeItem = (id) => ({ type: "youtube", video_id: id, embed_url: `https://www.youtube-nocookie.com/embed/${id}`, url: `https://www.youtube.com/watch?v=${id}` });
+
+// A story whose own link is a YouTube video: youtube.com/watch, /shorts, /live
+// or youtu.be, on any host form, with or without tracking parameters.
+const YT_PAGE_RE = /^https?:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i;
+
+/** The video id when `url` is a YouTube video page, else null. */
+export function youtubePageVideoId(url) {
+  return typeof url === "string" ? url.match(YT_PAGE_RE)?.[1] ?? null : null;
+}
+
 function extractMedia(html, regionHtml, base) {
+  // A YouTube page is about one video, and it lists dozens of suggested ones
+  // around it. Scanning it saved seven strangers' videos (and would save their
+  // thumbnails) on every story that links straight to YouTube: the leaf-ratio
+  // article showed eight videos on 2026-12-21. Its media is that video alone.
+  const own = youtubePageVideoId(base);
+  if (own) return [youtubeItem(own)];
+
   const media = [];
   const push = (item) => {
     if (!item.url) return;
     if (media.some((x) => x.url === item.url || (item.embed_url && x.embed_url === item.embed_url))) return;
     media.push(item);
   };
+  // Players count anywhere in the page (iframes and JSON-LD embedUrl sit outside
+  // the article node). A plain LINK to a video counts only inside the article
+  // body: sidebars, footers and "more videos" rails link to unrelated ones, the
+  // same rule as the audio embeds below.
+  const scan = (re, text, toItem) => {
+    let m;
+    while ((m = re.exec(text ?? "")) !== null) {
+      const item = toItem(m);
+      if (item) push(item);
+      if (media.length >= MEDIA_CAP) break;
+    }
+  };
 
-  // YouTube — iframes or watch/short links anywhere in the doc.
-  const ytRe = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g;
-  let y;
-  while ((y = ytRe.exec(html)) !== null) {
-    push({ type: "youtube", video_id: y[1], embed_url: `https://www.youtube-nocookie.com/embed/${y[1]}`, url: `https://www.youtube.com/watch?v=${y[1]}` });
-    if (media.length >= MEDIA_CAP) break;
-  }
+  // YouTube. "videoseries" is a playlist player, not an 11-character video id.
+  const yt = (m) => (m[1] === "videoseries" ? null : youtubeItem(m[1]));
+  scan(/youtube(?:-nocookie)?\.com\/(?:embed\/|v\/)([A-Za-z0-9_-]{11})/g, html, yt);
+  scan(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g, regionHtml, yt);
 
   // Vimeo
-  const vRe = /player\.vimeo\.com\/video\/(\d+)|vimeo\.com\/(\d+)/g;
-  let v;
-  while ((v = vRe.exec(html)) !== null) {
-    const id = v[1] || v[2];
-    push({ type: "vimeo", video_id: id, embed_url: `https://player.vimeo.com/video/${id}`, url: `https://vimeo.com/${id}` });
-    if (media.length >= MEDIA_CAP) break;
-  }
+  const vimeo = (m) => ({ type: "vimeo", video_id: m[1], embed_url: `https://player.vimeo.com/video/${m[1]}`, url: `https://vimeo.com/${m[1]}` });
+  scan(/player\.vimeo\.com\/video\/(\d+)/g, html, vimeo);
+  scan(/(?<!player\.)vimeo\.com\/(\d+)/g, regionHtml, vimeo);
 
   // ── Audio embeds (podcasts / clips) ──────────────────────────────
   // Scanned from the FULL html (Readability strips <iframe> from the cleaned
