@@ -28,6 +28,10 @@
  * Options: --backup <path> (default: <main checkout>/private/backups/
  * news-dedupe-resolved-<mode>-<stamp>.json), --sample N (groups to print).
  *
+ * A deleted row leaves its address in news_deleted_urls (0370), or the feeds
+ * would add it back within minutes: they list old links for months. --restore
+ * clears those addresses first, because the database skips them on insert.
+ *
  * After --apply, VACUUM FULL news_items in a quiet hour (owner's yes) to hand
  * the space back; a plain delete only marks it reusable.
  *
@@ -38,6 +42,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { newsIdsInLink, planResolvedDedupe, rewriteNewsLink } from "./lib/news-resolved-url.mjs";
@@ -97,6 +102,9 @@ if (RESTORE) {
   const undo = JSON.parse(readFileSync(resolve(RESTORE), "utf8"));
   console.log(`Restoring ${undo.kind} from ${RESTORE} (${undo.created_at})…`);
   if (undo.kind === "apply") {
+    // 0. Let these addresses in again (0370), or every insert below is skipped.
+    const hashes = undo.deleted_rows.filter((r) => r.url).map((r) => createHash("md5").update(r.url, "utf8").digest("hex"));
+    for (const c of chunks(hashes)) await must(sb.from("news_deleted_urls").delete().in("url_hash", c), "allow urls");
     // 1. Put the deleted rows back without links first (a row may point at
     //    another restored row), then set every recorded duplicate_of.
     for (const c of chunks(undo.deleted_rows)) {
