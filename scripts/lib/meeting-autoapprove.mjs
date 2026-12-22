@@ -50,6 +50,7 @@ export const VERIFIED_VIA = Object.freeze({
   legistar_fetch: "structured Legistar agenda record, no model",
   legistar_scan: "clerk's own agenda record (Legistar, NYC, Chicago eLMS), no model",
   open_agenda_scan: "clerk's own agenda record (CivicPlus, CivicClerk, PrimeGov), no model",
+  town_site_scan: "agenda file on the town's own website; it must name the place, the day and the body, and list kratom on the docket, no model",
   granicus_fetch: "structured Granicus agenda record, no model",
   granicus_scan: "structured Granicus tenant scan, no model",
   boarddocs_fetch: "structured BoardDocs agenda record, no model",

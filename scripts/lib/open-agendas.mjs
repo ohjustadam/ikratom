@@ -17,10 +17,11 @@ import { createRequire } from "node:module";
 import { KRATOM_KEYWORD_RX } from "./kratom-keywords.mjs";
 import { kratomExcerpts } from "./legistar-events.mjs";
 import { classifyItemContext, extractDateCandidates } from "./meeting-discover.mjs";
+import { agendaDoubt, bodyOf, walkSite } from "./town-site.mjs";
 
 export const CLIENT_NAME = "iKratom Civic Data (contact@ikratom.org)";
 /** CivicPlus sites ask for 10 s between requests in robots.txt. */
-export const PAUSE = Object.freeze({ civicplus: 10_000, civicclerk: 700, primegov: 700 });
+export const PAUSE = Object.freeze({ civicplus: 10_000, civicclerk: 700, primegov: 700, website: 0 });
 /** Some clerks post one packet with every attachment (Corinth TX: over 25 MB). */
 const MAX_BYTES = 80_000_000;
 
@@ -119,20 +120,52 @@ export function timeFromAgenda(text, ymd) {
 const PACKET_CHARS = 20_000;
 const NOT_ON_DOCKET_RX = /\b(correspondence|communications received|letters? (?:from|received)|(?:public|written) comments? received|minutes of|approv\w* (?:of )?(?:the )?(?:\w+ ){0,3}minutes|attachment|appendix)\b/i;
 
+const DATE_WORDS = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d\\d)";
+const MONTH_NO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+/** Only minutes are written like this; an agenda has not happened yet. */
+const MINUTES_PROSE_RX = /\bcalled the (?:\w+ ){0,2}meeting to order\b|\b(?:the )?motion (?:passed|carried|failed|was (?:made|approved|seconded))\b|\bseconded by\b|\bsecond(?:ed)? the motion\b|\bvoted (?:unanimously|in favor)\b|\bmeeting was (?:called to order|adjourned)\b/i;
+
+/**
+ * Where another meeting's record starts inside this file, or Infinity. Packets
+ * carry the last meeting's minutes, and those repeat its agenda word for word:
+ * Bannock County ID listed a kratom ordinance "for signature" in the packet of
+ * December 22, 2026, a week after adopting it (it was the December 15 agenda,
+ * inside the draft minutes). A line that asks to approve old minutes is not one.
+ * @param {string} text
+ * @param {string|null} [ymd] the day of the meeting this file is for
+ */
+export function oldRecordStarts(text, ymd = null) {
+  const s = String(text ?? "").replace(/\s+/g, " ");
+  const at = [s.search(MINUTES_PROSE_RX)];
+  for (const m of ymd ? s.matchAll(new RegExp(DATE_WORDS, "gi")) : []) {
+    const day = `${m[3]}-${String(MONTH_NO[m[1].toLowerCase()]).padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+    if (day >= ymd) continue;
+    const before = s.slice(Math.max(0, m.index - 70), m.index), after = s.slice(m.index + m[0].length, m.index + m[0].length + 45);
+    if (/\b(?:approv\w*|certif\w*|minutes|accept\w*|introduced|continued|tabled|adopted|dated)\b[^•]*$/i.test(before)) continue;
+    if (/^[^•]{0,30}\bminutes\b/i.test(after) || /\bdate of meeting:?\s*(?:\w+day,?\s*)?$/i.test(before) || (/\b\w+day,?\s*$/i.test(before) && /^[^•]{0,15}\d{1,2}:\d\d/.test(after))) { at.push(m.index); break; }
+  }
+  return Math.min(...at.map((i) => (i < 0 ? Infinity : i)));
+}
+
 /**
  * Kratom passages of an agenda, split into items on the docket and mentions that
- * may not be: old minutes, letters from the public, attachments. Nobody should be
+ * may not be: old minutes, letters from the public, attachments, the last
+ * meeting's record at the back of the packet (oldRecordStarts). Nobody should be
  * told to turn up for those, so a meeting with only such mentions waits for a
  * person. A long file is a packet full of attachments, so there the passage must
  * read like an item (classifyItemContext, the same gate the web search uses).
- * @returns {{ onDocket: {EventItemTitle:string}[], mentions: {EventItemTitle:string}[] }}
+ * `past` is that record: it has happened, so it is not filed at all, only noted.
+ * @param {string} text
+ * @param {string|null} [ymd]
+ * @returns {{ onDocket: {EventItemTitle:string}[], mentions: {EventItemTitle:string}[], past: {EventItemTitle:string}[] }}
  */
-export function docketItems(text) {
-  const s = String(text ?? "").replace(/\s+/g, " ");
-  const out = { onDocket: [], mentions: [] };
+export function docketItems(text, ymd = null) {
+  const s = String(text ?? "").replace(/\s+/g, " "), old = oldRecordStarts(s, ymd);
+  const out = { onDocket: [], mentions: [], past: [] };
   for (const item of kratomExcerpts(s)) {
     const quote = item.EventItemTitle.replace(/^…|…$/g, "");
     const at = quote.search(KRATOM_KEYWORD_RX);
+    if (s.indexOf(quote) + at >= old) { out.past.push(item); continue; }
     const ok = s.length > PACKET_CHARS ? classifyItemContext(s, quote) === "agenda_item" : !NOT_ON_DOCKET_RX.test(quote.slice(Math.max(0, at - 130), at));
     (ok ? out.onDocket : out.mentions).push(item);
   }
@@ -197,28 +230,56 @@ const LISTS = {
   primegov: (client) => listJson(`https://${client}.primegov.com/api/v2/PublicPortal/ListUpcomingMeetings`, (j) => parsePrimeGov(j, client)),
 };
 
+const LOOK_BACK_DAYS = 45;
+/**
+ * A place with no agenda system: walk its own website (lib/town-site.mjs). One
+ * event per meeting day and body, the documents read once and kept, and
+ * `sighting`: the newest dated document that names kratom, past ones included.
+ */
+async function websiteMeetings(host, { from, until, place, stop }) {
+  const back = new Date(Date.parse(from) - LOOK_BACK_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const r = await walkSite(`https://${host}/`, { get: fetchDoc, read: docText, from: back, until, stop });
+  if (r.status !== "ok") return { fail: r.status === "refused" ? `refused (${r.why})` : r.status };
+  const events = new Map();
+  let sighting = null;
+  for (const d of [...r.docs, ...r.pages]) {
+    if (!d.date || d.date < back || d.date > until) continue;
+    const { onDocket, mentions, past } = docketItems(d.text, d.date), body = bodyOf(d.label, d.text);
+    if (onDocket.length + mentions.length + past.length && !(sighting?.on >= d.date)) sighting = { on: d.date, url: d.url };
+    if (d.date < from) continue;
+    const doubt = agendaDoubt(d.text, { place, date: d.date, body }), rank = (onDocket.length && !doubt ? 4 : 0) + (onDocket.length ? 2 : 0) + (mentions.length ? 1 : 0);
+    const key = `${d.date}|${body ?? ""}`;
+    if (events.has(key) && events.get(key).rank >= rank) continue;
+    events.set(key, { EventId: d.url, EventBodyName: body, EventDate: d.date, EventTime: null, EventLocation: null, EventInSiteURL: null, EventAgendaFile: d.url, EventOff: OFF_RX.test(d.label), doc: d.url, text: d.text, doubt, rank });
+  }
+  return { data: [...events.values()], sighting, unread: r.unread, latest: r.latest };
+}
+
 /** @returns {{ pause:number, label:string, meetings:(w:{from:string,until:string})=>Promise<any>, items:(e:any)=>Promise<any> } | null} */
-export function openReader(vendor, client) {
-  if (!Object.hasOwn(LISTS, vendor)) return null;
+export function openReader(vendor, client, place = null) {
+  if (vendor !== "website" && !Object.hasOwn(LISTS, vendor)) return null;
   return {
     pause: PAUSE[vendor],
-    label: { civicplus: `${client} Agenda Center`, civicclerk: `CivicClerk (${client})`, primegov: `PrimeGov (${client})` }[vendor],
-    async meetings({ from, until }) {
-      const r = await LISTS[vendor](client, { from, until });
+    label: { civicplus: `${client} Agenda Center`, civicclerk: `CivicClerk (${client})`, primegov: `PrimeGov (${client})`, website: client }[vendor],
+    async meetings({ from, until, stop }) {
+      const r = await (vendor === "website" ? websiteMeetings(client, { from, until, place, stop }) : LISTS[vendor](client, { from, until }));
       if (r.fail) return r;
       const seen = new Set();
       const data = r.data.filter((e) => e.EventDate >= from && e.EventDate <= until && !seen.has(e.EventId) && seen.add(e.EventId))
         .sort((a, b) => Number(LAWMAKER_RX.test(b.EventBodyName ?? "")) - Number(LAWMAKER_RX.test(a.EventBodyName ?? "")) || a.EventDate.localeCompare(b.EventDate));
-      return { data, listed: r.data.length };
+      return { ...r, data, listed: r.data.length };
     },
     async items(e) {
       if (!e.doc) return { pending: true };
-      const r = await fetchDoc(e.doc);
-      if (r.fail) return r;
-      const text = await docText(r);
+      let text = e.text;
+      if (!text) {
+        const r = await fetchDoc(e.doc);
+        if (r.fail) return r;
+        text = await docText(r);
+      }
       if (text.trim().length < 40) return { fail: "no-text" };
-      const { onDocket, mentions } = docketItems(text);
-      return { data: onDocket, mentions, time: e.EventTime ?? timeFromAgenda(text, e.EventDate), off: OFF_RX.test(text.slice(0, 600)) };
+      const { onDocket, mentions } = docketItems(text, e.EventDate);
+      return { data: e.doubt ? [] : onDocket, mentions: e.doubt ? [...onDocket, ...mentions] : mentions, doubt: e.doubt, time: e.EventTime ?? timeFromAgenda(text, e.EventDate), off: OFF_RX.test(text.slice(0, 600)) };
     },
   };
 }

@@ -1542,12 +1542,33 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/scan-open-agendas.mjs --max-minutes 35
-      - name: Find the agenda system of more places
+
+  town-sites:
+    needs: budget
+    if: needs.budget.outputs.run == 'true'
+    # Towns with no agenda system: read their own websites, starting where kratom
+    # has come up and then their neighbors (lib/hot-places.mjs). Mostly waiting:
+    # one page at a time per site, at the pace its robots.txt asks for.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Read towns' own websites for kratom items
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/scan-open-agendas.mjs --sites --max-minutes 30
+      - name: Find where more places post their agendas
         if: always()
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node --import=./scripts/lib/egress-meter.mjs scripts/discover-agenda-sources.mjs --limit 60 --max-minutes 8
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/discover-agenda-sources.mjs --limit 500 --max-minutes 22
 
   scan-granicus-tenants:
     needs: budget

@@ -70,7 +70,7 @@ export const REGISTRY = [
       "refresh_local_rosters",
       "scan_legistar_tenants","scan_granicus_tenants","sync_research_pubmed",
       // Smaller cities' own agendas, and the daily look for start times still TBA.
-      "scan_open_agendas","check_meeting_times","discover_agenda_sources",
+      "scan_open_agendas","scan_town_sites","check_meeting_times","discover_agenda_sources",
       "align_bills_to_research",
       "openstates","detect_bill_clusters",
       "classify_bill_substance",
