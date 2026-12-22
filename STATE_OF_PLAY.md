@@ -130,7 +130,10 @@ which defers deferrable cron jobs rather than failing them.
 databases).** 2026-11-18: 337 MB after a reindex took back 29 MB of dead index
 entries. Since 2026-11-19, `scripts/db-reindex.mjs` runs weekly
 (cron-weekly). The nightly `prune-retention.mjs` drops expired rate-limit
-windows. Deleting rows frees space for reuse but does not lower the number;
+windows, bot run records after 35 days, and AI-call and auto-approval records
+after 90 (0367). Never set the run records below 31 days: two budgets count
+runs back to the start of the month. Hidden news rows keep search words for
+their title only (0368). Deleting rows frees space for reuse but does not lower the number;
 only a rebuild (REINDEX, VACUUM FULL) does. **What grows with members is
 `notifications`:** every broadcast writes one row per member, ~74 per member
 per month, 94% never read. That is ~1 GB a month at 30,000 members, so no
