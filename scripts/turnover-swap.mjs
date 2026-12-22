@@ -28,6 +28,32 @@
  *   /admin/local-rep-requests. The incumbent stays active: a wrong departure
  *   is worse than a late one, and the roster diffs still catch it.
  *
+ * PEOPLE WHO CHANGE CHAMBERS (2026-12-22). A House member who wins a Senate seat
+ * already has a record, so every "find the newcomer" step answered "we have
+ * them" and stopped: 11 Maine seats stood empty for three weeks.
+ * lib/seat-moves.mjs gives them a new record for the new seat, hands it their
+ * ids, party and portrait, and retires the old one.
+ *
+ * CHANGES OUTSIDE AN ELECTION come as seat_elections rows of kind 'vacancy'
+ * from check-official-rosters.mjs: a successor or a newcomer on the chamber's
+ * own list, or a seat it prints as vacant (tag official-vacant:<day>), whose
+ * member is retired with no successor.
+ *
+ * TERM ENDS. Everyone whose term day passed and who holds the seat (re-elected,
+ * or just sworn in) gets the day their new term ends, from the state's own
+ * term-start rule (termEnd). Someone past their day whom nothing confirms keeps
+ * the old date, so the next check starts with them.
+ *
+ * A CHAMBER NOBODY HAS UPDATED. Three days past the handover, with openstates
+ * and the chamber's own page both still on last term, the winner is seated when
+ * the state's own count and the election's Wikipedia article both name them
+ * (West Virginia, December 2026: 42 seats).
+ *
+ * SEATS NOBODY READ A RESULT FOR. Past its day, a seat with no stored winner is
+ * settled by who is in it: its old member gone and a new one seated → swapped;
+ * openstates showing this term's newcomers in the chamber and still listing the
+ * old member → re-elected.
+ *
  * Statewide executive seats are left to sync-state-executives.mjs; a stuck one
  * is surfaced for review a week after its handover.
  *
@@ -38,8 +64,11 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import yaml from "js-yaml";
-import { PEOPLE_TARBALL, collectFromTarball, currentRole } from "./lib/openstates-people.mjs";
+import { PEOPLE_TARBALL, collectFromTarball, currentRole, toIsoDay } from "./lib/openstates-people.mjs";
 import { normalizeDistrict, samePerson, addDays } from "./lib/term-calendar.mjs";
+import { retire, seatPerson, termEnd } from "./lib/seat-moves.mjs";
+import { winnersOf, VACANT_TAG } from "./lib/official-seats.mjs";
+import { countedTwice } from "./lib/state-results.mjs";
 
 // --probe ST:office:district:Winner Name — a synthetic seat due today, to
 // exercise the second-source check against the live rosters. Always dry.
@@ -76,23 +105,40 @@ async function readAll(build) {
   }
 }
 
-// Re-elected: the term that ended on the handover day is cleared, so a sitting
-// legislator never shows a term end in the past. The next cycle's seat watch
-// sets the new one from the seat, never from handover + term length.
-const kept = PROBE ? [] : await readAll(() => sb.from("seat_elections").select("id, incumbent_id, handover_date")
-  .eq("status", "incumbent_reelected").in("office", ["state_senate", "state_house"]).lte("handover_date", today));
-let termsCleared = 0;
-const keptByDay = new Map();
-for (const s of kept) if (s.incumbent_id) (keptByDay.get(s.handover_date) ?? keptByDay.set(s.handover_date, []).get(s.handover_date)).push(s.incumbent_id);
-for (const [day, ids] of keptByDay) {
-  for (let i = 0; i < ids.length; i += 200) {
-    let q = sb.from("legislators").update({ term_end_date: null }, { count: "exact" }).in("id", ids.slice(i, i + 200)).eq("term_end_date", day);
-    if (DRY) q = sb.from("legislators").select("id", { count: "exact", head: true }).in("id", ids.slice(i, i + 200)).eq("term_end_date", day);
-    const { count, error: e } = await q;
-    if (!e) termsCleared += count ?? 0;
-  }
+// Term ends. Re-elected, or sworn in with no end on record: the day the new
+// term ends. Until 2026-12-22 this only cleared the old date, which left 2,700
+// legislators with no end at all and nothing to bring them up for a check.
+const LEGISLATURE = ["state_senate", "state_house"];
+const { data: calendar, error: calErr } = await sb.from("term_calendar").select("state, office, cycle_year, term_years, total_seats, seats_up, term_start_rule, new_term_starts");
+if (calErr) { await telemetry("error", `read calendar: ${calErr.message}`); throw calErr; }
+const dkey = (d) => normalizeDistrict(d) ?? String(d ?? "").toLowerCase();
+const ballots = new Set(), settledOn = new Map(), pending = new Set();
+for (const s of PROBE ? [] : await readAll(() => sb.from("seat_elections").select("id, state, office, district, election_date, handover_date, status, incumbent_id, winner_id").eq("kind", "regular").in("office", LEGISLATURE))) {
+  ballots.add(`${s.state}|${s.office}|${dkey(s.district)}|${s.election_date.slice(0, 4)}`);
+  if (!s.handover_date || s.handover_date > today) continue;
+  if (s.status === "incumbent_reelected") settledOn.set(s.incumbent_id, s.handover_date);
+  else if (s.status !== "swapped" && s.status !== "cancelled") pending.add(s.incumbent_id);
 }
-if (termsCleared) console.log(`  re-elected: ${termsCleared} ended term(s) cleared`);
+const endOf = (p) => (LEGISLATURE.includes(p.office) ? termEnd(p, calendar, (y) => ballots.has(`${p.state}|${p.office}|${dkey(p.district)}|${y}`), today) : null);
+let termsSet = 0, termsUnknown = 0;
+{
+  const open = PROBE ? [] : await readAll(() => sb.from("legislators").select("id, state, role, district, term_end_date").eq("level", "state").in("role", LEGISLATURE).eq("active", true).or(`term_end_date.is.null,term_end_date.lte.${today}`));
+  const byEnd = new Map();
+  for (const r of open) {
+    // Past their day, and nothing says they hold the seat: the old date stays.
+    if (r.term_end_date && !settledOn.has(r.id)) continue;
+    if (pending.has(r.id)) continue;
+    const end = endOf({ state: r.state, office: r.role, district: r.district });
+    if (!end) { termsUnknown++; if (!r.term_end_date) continue; }
+    (byEnd.get(end) ?? byEnd.set(end, []).get(end)).push(r.id);
+  }
+  for (const [end, ids] of byEnd) for (let i = 0; i < ids.length; i += 200) {
+    if (DRY) { termsSet += ids.slice(i, i + 200).length; continue; }
+    const { count, error: e } = await sb.from("legislators").update({ term_end_date: end }, { count: "exact" }).in("id", ids.slice(i, i + 200)).eq("active", true);
+    if (e) console.log(`  ! term ends ${end}: ${e.message}`); else termsSet += count ?? 0;
+  }
+  if (termsSet) console.log(`  term ends: ${termsSet} rolled forward (${[...byEnd].map(([d, x]) => `${d ?? "cleared"} ${x.length}`).sort().join(", ")}) · ${termsUnknown} in states with no proven rule`);
+}
 
 const due = await readAll(() => sb.from("seat_elections")
   .select("id, state, office, district, kind, election_date, handover_date, incumbent_id, incumbent_name, winner_name, winner_id, winner_email, winner_source_url, result_sources, status")
@@ -100,18 +146,23 @@ const due = await readAll(() => sb.from("seat_elections")
   .or(`handover_date.lte.${today},and(handover_date.is.null,kind.in.(special,runoff))`));
 // A special election's or runoff's winner takes office on certification: no fixed day.
 const CERTIFIED = new Set(["special", "runoff"]);
+// Seats the chamber's own list prints as vacant, or whose member it prints as resigned or deceased.
+const emptied = PROBE ? [] : (await readAll(() => sb.from("seat_elections").select("id, state, office, district, incumbent_id, incumbent_name, winner_source_url, result_sources, review_reason, sources_md").eq("kind", "vacancy").eq("status", "vacancy_review")))
+  .filter((s) => (s.result_sources ?? []).some((t) => { const d = VACANT_TAG.exec(t)?.[1]; return d && addDays(d, 3) >= today; }));
+const unread = PROBE ? [] : await readAll(() => sb.from("seat_elections").select("id, state, office, district, election_date, handover_date, incumbent_id, incumbent_name, result_sources, sources_md, status")
+  .eq("kind", "regular").in("office", LEGISLATURE).in("status", ["on_ballot", "needs_review"]).is("winner_name", null).lte("handover_date", today));
 const ready = PROBE
   ? [(([state, office, district, winner]) => ({ id: "probe", state, office, district, kind: "regular", election_date: today, handover_date: today, incumbent_id: null, incumbent_name: "(probe)", winner_name: winner, result_sources: ["probe"], status: "successor_elected" }))(PROBE.split(":"))]
   : due.filter((s) => (s.handover_date ? s.handover_date <= today : CERTIFIED.has(s.kind))
     && (s.status === "successor_elected" || (s.result_sources ?? []).length >= 2));
-if (ready.length === 0) {
-  console.log(`no seat changes hands today${termsCleared ? ` · ${termsCleared} re-elected term ends cleared` : ""}`);
-  await telemetry(termsCleared ? "success" : "empty", `nothing due · re-elected term ends cleared ${termsCleared}`, termsCleared);
+if (ready.length === 0 && emptied.length === 0 && unread.length === 0) {
+  console.log(`no seat changes hands today · ${termsSet} term ends rolled forward`);
+  await telemetry(termsSet ? "success" : "empty", `nothing due · term ends rolled forward ${termsSet}`, termsSet);
   process.exit(0);
 }
 
 // ── Second sources, fetched only when something needs them ────────────────
-const needState = ready.some((s) => CHAMBER[s.office]);
+const needState = unread.length > 0 || ready.some((s) => CHAMBER[s.office]);
 const needFed = ready.some((s) => s.office === "us_house" || s.office === "us_senate");
 const osCurrent = []; // { state, chamber, district, name, id }
 if (needState) {
@@ -120,7 +171,7 @@ if (needState) {
   for (const [p, txt] of files) {
     let doc; try { doc = yaml.load(txt); } catch { continue; }
     const role = currentRole(doc, new Set(["upper", "lower", "legislature"]), today);
-    if (role) osCurrent.push({ state: p.match(RE)[1].toUpperCase(), type: role.type, district: String(role.district ?? ""), name: doc.name, id: doc.id });
+    if (role) osCurrent.push({ state: p.match(RE)[1].toUpperCase(), type: role.type, start: toIsoDay(role.start_date), district: String(role.district ?? ""), name: doc.name, id: doc.id, email: doc.email ?? null, phone: (doc.offices ?? []).find((o) => o.classification === "capitol")?.voice ?? null, party: Array.isArray(doc.party) ? doc.party.find((p) => !p.end_date)?.name ?? doc.party[0]?.name ?? null : null });
   }
 }
 const fedCurrent = [];
@@ -131,7 +182,6 @@ if (needFed) {
     if (t && t.start <= today) fedCurrent.push({ state: t.state, type: t.type, district: t.type === "rep" ? String(t.district ?? 0) : "", names: [m.name.official_full, `${m.name.first} ${m.name.last}`].filter(Boolean), bioguide: m.id.bioguide });
   }
 }
-const dkey = (d) => normalizeDistrict(d) ?? String(d ?? "").toLowerCase();
 // The chamber's own member list, read on or after the handover day (a
 // special's or runoff's: on or after the election, since it has no fixed day).
 const officialRoster = (seat) => (seat.result_sources ?? []).some((t) => {
@@ -140,30 +190,21 @@ const officialRoster = (seat) => (seat.result_sources ?? []).some((t) => {
   return day && from && day >= from;
 });
 
-function confirm(seat) {
-  const names = String(seat.winner_name).split(/,\s*/);
+function confirm(seat, names = winnersOf(seat)) {
   if (CHAMBER[seat.office]) {
     const hit = osCurrent.find((p) => p.state === seat.state && CHAMBER[seat.office].has(p.type) && dkey(p.district) === dkey(seat.district) && names.some((n) => samePerson(n, p.name)));
-    if (hit) return { source: "openstates", openstates_id: hit.id };
+    if (hit) return { source: "openstates", ids: { openstates_id: hit.id }, person: hit };
     return officialRoster(seat) ? { source: "official-roster" } : null;
   }
   if (seat.office === "us_house" || seat.office === "us_senate") {
     const type = seat.office === "us_house" ? "rep" : "sen";
     const hit = fedCurrent.find((m) => m.state === seat.state && m.type === type && (type === "sen" || m.district === String(seat.district)) && names.some((n) => m.names.some((x) => samePerson(n, x))));
-    return hit ? { source: "congress-legislators", bioguide_id: hit.bioguide } : null;
+    return hit ? { source: "congress-legislators", ids: { bioguide_id: hit.bioguide }, person: { name: hit.names[0] } } : null;
   }
   return undefined; // statewide executive: not this job's to confirm
 }
 
-let swapped = 0, retiredOnly = 0, flagged = 0, failed = 0, added = 0;
-
-// An active row already holding the seat in the winner's name (added by hand,
-// or by an earlier run): never a second one.
-async function sameSeatRow(seat) {
-  const { data } = await sb.from("legislators").select("id, full_name, district")
-    .eq("state", seat.state).eq("role", seat.office).eq("active", true).neq("id", seat.incumbent_id ?? "00000000-0000-0000-0000-000000000000");
-  return (data ?? []).find((r) => dkey(r.district) === dkey(seat.district) && samePerson(seat.winner_name, r.full_name))?.id ?? null;
-}
+let swapped = 0, retiredOnly = 0, flagged = 0, failed = 0, added = 0, moved = 0, vacated = 0;
 
 // A district that elects two (North Dakota's House, Vermont's) names both
 // winners on each of its rows, "A, B". Each outgoing member's row takes the
@@ -182,7 +223,7 @@ async function pickWinner(seat) {
   const sitting = new Set(mine.map((r) => r.incumbent_id).filter(Boolean));
   const successors = new Set(mine.map((r) => r.winner_id).filter(Boolean));
   const here = (active ?? []).filter((r) => dkey(r.district) === dkey(seat.district) && r.id !== seat.incumbent_id);
-  for (const name of String(seat.winner_name).split(/,\s*/).filter(Boolean)) {
+  for (const name of winnersOf(seat)) {
     if (taken.has(takenKey(seat, name))) continue;
     const row = here.find((r) => samePerson(name, r.full_name));
     if (!row) return { name, id: null };
@@ -192,9 +233,11 @@ async function pickWinner(seat) {
 }
 const plan = [];
 for (const seat of ready) {
-  const c = confirm(seat);
-  if (c) { plan.push({ seat, c }); continue; }
+  let c = confirm(seat);
   const grace = c === undefined ? EXEC_GRACE_DAYS : GRACE_DAYS;
+  // The term began days ago and neither roster has caught up: the state's own count and a second, unrelated source settle it.
+  if (c === null && seat.handover_date && addDays(seat.handover_date, GRACE_DAYS) < today && winnersOf(seat).length === 1 && await countedTwice(seat)) c = { source: "state-count+wikipedia" };
+  if (c) { plan.push({ seat, c }); continue; }
   if (seat.status === "successor_elected" && seat.handover_date && addDays(seat.handover_date, grace) < today) {
     flagged++;
     console.log(`  ? ${seat.state} ${seat.office} ${seat.district}: ${seat.winner_name} not yet in office in a second source`);
@@ -211,59 +254,96 @@ if (plan.length > MAX_SWAPS) {
   throw new Error("too many swaps in one run, held for review");
 }
 
-for (const { seat, c } of plan) {
-  let successor = null, pick = null;
-  const several = String(seat.winner_name).includes(",");
-  if (c.source === "official-roster" && several) {
-    pick = seat.winner_id ? null : await pickWinner(seat);
-    successor = seat.winner_id ?? pick?.id ?? null;
-    if (pick) taken.add(takenKey(seat, pick.name));
-  } else if (c.source === "official-roster") successor = seat.winner_id ?? await sameSeatRow(seat);
-  else {
-    const col = c.openstates_id ? "openstates_id" : "bioguide_id";
-    const { data: s } = await sb.from("legislators").select("id").eq(col, c.openstates_id ?? c.bioguide_id).eq("active", true).maybeSingle();
-    successor = s?.id ?? null;
-  }
-  const newName = several ? pick?.name : seat.winner_name;
-  const add = c.source === "official-roster" && !successor && Boolean(newName);
-  console.log(`  ⇄ ${seat.state} ${seat.office} ${seat.district}: ${seat.incumbent_name} → ${pick?.name ?? seat.winner_name} (${c.source}${successor ? "" : add ? ", adding their record" : ", successor row pending"})`);
-  if (DRY) { successor || add ? swapped++ : retiredOnly++; if (add) added++; continue; }
-
-  if (seat.incumbent_id) {
-    const { data: inc } = await sb.from("legislators").select("verified_sources_md, active").eq("id", seat.incumbent_id).maybeSingle();
-    if (inc?.active) {
-      const line = `- Left office ${seat.handover_date ?? today}: ${seat.winner_name} won the seat on ${seat.election_date} (${[...(seat.result_sources ?? []), c.source].join(", ")}). Retired by turnover-swap ${today}; record kept.`;
-      const { error: e } = await sb.from("legislators").update({
-        active: false, last_synced_at: new Date().toISOString(),
-        verified_sources_md: [inc.verified_sources_md, line].filter(Boolean).join("\n"),
-      }).eq("id", seat.incumbent_id).eq("active", true);
-      if (e) { failed++; continue; }
-    }
-  }
-  if (add) {
-    const { data: inc } = seat.incumbent_id ? await sb.from("legislators").select("district").eq("id", seat.incumbent_id).maybeSingle() : { data: null };
-    const { data: row, error: e3 } = await sb.from("legislators").insert({
-      state: seat.state, level: "state", role: seat.office, district: inc?.district ?? seat.district,
-      full_name: newName, email: several ? null : seat.winner_email ?? null, active: true,
-      term_start_date: seat.handover_date, last_synced_at: new Date().toISOString(),
-      verified_sources_md: [
-        `- Source: ${seat.winner_source_url ?? "the chamber's official member list"} (the chamber's own member list, ${today})`,
-        `- Added by turnover-swap ${today}: won ${seat.office === "state_senate" ? "Senate" : "House"} district ${seat.district} on ${seat.election_date} (${(seat.result_sources ?? []).join(", ")}).`,
-        ...(seat.winner_email ? [`- Email printed on that list: ${seat.winner_email}`] : []),
-      ].join("\n"),
-    }).select("id").single();
-    if (e3) { failed++; console.log(`  ! ${seat.state} ${seat.district} ${seat.winner_name}: ${e3.message}`); }
-    else { successor = row.id; added++; }
-  }
-  const { error: e2 } = await sb.from("seat_elections").update({
-    status: successor ? "swapped" : "successor_elected", winner_id: successor, updated_at: new Date().toISOString(),
-    result_sources: [...new Set([...(seat.result_sources ?? []), c.source])],
-    review_reason: successor ? null : "incumbent retired; waiting for the successor's record (the roster diff adds it)",
-  }).eq("id", seat.id);
-  if (e2) failed++; else if (successor) swapped++; else retiredOnly++;
+for (const seat of emptied) {
+  console.log(`  ∅ ${seat.state} ${seat.office} ${seat.district}: ${seat.incumbent_name} left, seat empty (${seat.review_reason})`);
+  vacated++;
+  if (DRY) continue;
+  try {
+    const day = (seat.result_sources ?? []).map((t) => VACANT_TAG.exec(t)?.[1]).filter(Boolean).at(-1);
+    if (seat.incumbent_id) await retire(sb, seat.incumbent_id, { day, why: `${seat.review_reason} at ${seat.winner_source_url}`, by: "turnover-swap", today });
+    const { error: e } = await sb.from("seat_elections").update({
+      status: "cancelled", review_reason: null, updated_at: new Date().toISOString(),
+      sources_md: [seat.sources_md, `- Closed ${today}: ${seat.incumbent_name} retired, the seat is empty until the chamber lists someone.`].filter(Boolean).join("\n"),
+    }).eq("id", seat.id).eq("status", "vacancy_review");
+    if (e) throw e;
+  } catch (e) { failed++; console.log(`  ! ${seat.state} ${seat.district} ${seat.incumbent_name}: ${e.message}`); }
 }
 
-const summary = `${DRY ? "DRY " : ""}due ${ready.length} · swapped ${swapped} (new records ${added}) · incumbent retired, successor pending ${retiredOnly} · needs review ${flagged} · re-elected term ends cleared ${termsCleared} · failed ${failed}`;
+for (const { seat, c: first } of plan) {
+  const several = winnersOf(seat).length > 1;
+  const pick = seat.winner_id ? { name: winnersOf(seat)[0], id: seat.winner_id } : several ? await pickWinner(seat) : { name: seat.winner_name, id: null };
+  if (several && pick) taken.add(takenKey(seat, pick.name));
+  // A district with several winners was confirmed by any one of them: this one needs their own proof.
+  const c = several && pick && !pick.id ? confirm(seat, [pick.name]) : first;
+  const outside = seat.kind === "vacancy";
+  const how = pick ? "" : ", every winner already seated";
+  console.log(`  ⇄ ${seat.state} ${seat.office} ${seat.district}: ${seat.incumbent_name ?? "(nobody)"} → ${pick?.name ?? "(nobody more)"} (${c?.source ?? "successor not confirmed yet"}${how})`);
+  if (DRY) { if (pick && c) swapped++; else retiredOnly++; continue; }
+  try {
+    const gone = outside
+      ? `the chamber's own list has ${seat.winner_name} in the seat (${seat.winner_source_url})`
+      : `${seat.winner_name} won the seat on ${seat.election_date} (${[...(seat.result_sources ?? []), first.source].join(", ")})`;
+    // The newcomer first: if their record fails, the seat keeps its old member and the row stays due.
+    let successor = pick?.id ?? null;
+    if (pick && c && !successor) {
+      const { data: inc } = seat.incumbent_id ? await sb.from("legislators").select("district").eq("id", seat.incumbent_id).maybeSingle() : { data: null };
+      const district = seat.office === "us_senate" ? null : inc?.district ?? seat.district, federal = seat.office.startsWith("us_");
+      const start = seat.handover_date ?? today;
+      const got = await seatPerson(sb, {
+        state: seat.state, level: federal ? "federal" : "state", office: seat.office, district,
+        name: c.person?.name ?? pick.name, names: [...new Set([pick.name, c.person?.name].filter(Boolean))], ids: c.ids,
+        email: (several ? null : seat.winner_email) ?? c.person?.email ?? null, phone: c.person?.phone ?? null, party: c.person?.party ?? null,
+        start, end: endOf({ state: seat.state, office: seat.office, district }),
+        source: c.source === "official-roster" ? `${seat.winner_source_url ?? "the chamber's official member list"} (the chamber's own member list, ${today})` : c.ids ? `${c.source} (${Object.values(c.ids)[0]})` : `the state's election results and the chamber's ${seat.election_date.slice(0, 4)} election article, both naming them, for a term that began ${start}`,
+        note: outside ? `listed in the seat by the chamber on ${seat.handover_date}` : `won ${/senate/.test(seat.office) ? "Senate" : "House"} district ${seat.district} on ${seat.election_date} (${(seat.result_sources ?? []).join(", ")})`,
+        by: "turnover-swap", today, since: addDays(today, -150),
+      });
+      successor = got.id;
+      if (got.how === "moved") moved++; else if (got.how !== "already") added++;
+      if (got.how !== "already") console.log(`      ${got.how}: ${pick.name}`);
+    }
+    if (seat.incumbent_id && seat.incumbent_id !== successor) await retire(sb, seat.incumbent_id, { day: seat.handover_date ?? today, why: gone, by: "turnover-swap", today });
+    const done = successor || !pick;
+    const { error: e2 } = await sb.from("seat_elections").update({
+      status: done ? "swapped" : "successor_elected", winner_id: successor, updated_at: new Date().toISOString(),
+      result_sources: [...new Set([...(seat.result_sources ?? []), (c ?? first).source])],
+      review_reason: done ? null : "incumbent retired; waiting for the successor's record (the roster diff adds it)",
+    }).eq("id", seat.id);
+    if (e2) throw e2;
+    if (successor) swapped++; else retiredOnly++;
+  } catch (e) { failed++; console.log(`  ! ${seat.state} ${seat.district} ${seat.winner_name}: ${e.message}`); }
+}
+
+// Seats nobody read a result for, after today's changes are in.
+let settled = 0;
+if (unread.length) {
+  const states = [...new Set(unread.map((s) => s.state))];
+  const roster = await readAll(() => sb.from("legislators").select("id, state, role, district, full_name, openstates_id, active, term_start_date, created_at").eq("level", "state").in("role", LEGISLATURE).in("state", states));
+  const rows = await readAll(() => sb.from("seat_elections").select("id, state, office, district, incumbent_id, winner_id, status").in("office", LEGISLATURE).in("state", states));
+  const used = new Set(rows.flatMap((r) => [r.winner_id, r.status === "incumbent_reelected" ? r.incumbent_id : null]).filter(Boolean));
+  for (const s of unread) {
+    const old = roster.find((r) => r.id === s.incumbent_id);
+    const here = (r) => r.state === s.state && r.role === s.office && dkey(r.district) === dkey(s.district);
+    let patch = null;
+    if (old && !old.active) {
+      const next = roster.find((r) => r.active && here(r) && !used.has(r.id) && r.id !== old.id && (r.term_start_date ?? r.created_at.slice(0, 10)) >= s.election_date);
+      if (next) { used.add(next.id); patch = { status: "swapped", winner_id: next.id, winner_name: next.full_name, tag: "openstates", line: `${next.full_name} is in the seat; ${old.full_name} left it` }; }
+    } else if (old?.openstates_id) {
+      const chamber = osCurrent.filter((p) => p.state === s.state && CHAMBER[s.office].has(p.type));
+      const fresh = chamber.filter((p) => p.start && p.start >= addDays(s.election_date, -1)).length;
+      if (fresh >= 3 && chamber.some((p) => p.id === old.openstates_id && dkey(p.district) === dkey(s.district))) patch = { status: "incumbent_reelected", winner_id: old.id, winner_name: old.full_name, tag: `openstates:${today}`, line: `openstates/people shows ${fresh} members who began this term, and ${old.full_name} still in the seat` };
+    }
+    if (!patch) continue;
+    settled++;
+    console.log(`  ✓ ${s.state} ${s.office} ${s.district}: ${patch.line}`);
+    if (DRY) continue;
+    const { tag, line, ...set } = patch;
+    const { error: e } = await sb.from("seat_elections").update({ ...set, review_reason: null, result_sources: [...new Set([...(s.result_sources ?? []), tag])], sources_md: [s.sources_md, `- Settled ${today}: ${line}.`].filter(Boolean).join("\n"), updated_at: new Date().toISOString() }).eq("id", s.id).eq("status", s.status);
+    if (e) { failed++; console.log(`  ! ${s.state} ${s.district}: ${e.message}`); }
+  }
+}
+
+const summary = `${DRY ? "DRY " : ""}due ${ready.length} · swapped ${swapped} (new records ${added}, changed chambers ${moved}) · incumbent retired, successor pending or none ${retiredOnly} · seats emptied ${vacated} · unread seats settled ${settled} of ${unread.length} · needs review ${flagged} · term ends rolled forward ${termsSet} · failed ${failed}`;
 console.log(summary);
-await telemetry(failed ? "error" : swapped + retiredOnly + flagged + termsCleared ? "success" : "empty", summary, swapped + retiredOnly + termsCleared);
+await telemetry(failed ? "error" : swapped + retiredOnly + flagged + termsSet + vacated + settled ? "success" : "empty", summary, swapped + retiredOnly + termsSet + vacated);
 if (failed) process.exit(1);

@@ -86,6 +86,15 @@ describe("election results: winners", () => {
   });
 });
 
+describe("election results: Wikipedia's green tick", () => {
+  // The tick's hidden "Y" sits against the name; it hid 38 West Virginia winners until 2026-12-22.
+  const row = (d: string, name: string) => `<tr><td>${d}</td><td>Old ${d}er Member</td><td><ul><li>▌<span style="display:none">Y</span>${name} (Republican)</li><li>▌Someone Else (Democratic)</li></ul></td></tr>`;
+  const m = parseWikiResults(`<table class="wikitable"><tr><th>District</th><th>Incumbent</th><th>Candidates</th></tr>${[row("8th", "Derek Ennis"), row("21st", "C. D. Caldwell"), row("22nd", "Yvonne Young")].join("")}</table>`);
+  it("reads the name behind it, initials included", () => {
+    expect(["8", "21", "22"].map((d) => m.get(d)?.[0].winners)).toEqual([["Derek Ennis"], ["C. D. Caldwell"], ["Yvonne Young"]]);
+  });
+});
+
 describe("election results: single-race infobox (statewide offices)", () => {
   const box = (rows: string) => `<table class="infobox"><tr><td>${rows}</td></tr></table>`;
 

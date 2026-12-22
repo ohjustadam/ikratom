@@ -40,6 +40,9 @@ export function tableGrid(table) {
     while (i < cells.length || carry[col]?.rows > 0) {
       if (carry[col]?.rows > 0) { row[col] = carry[col].cell; carry[col].rows--; col++; continue; }
       const c = cells[i++];
+      // The green tick's hidden "Y" sits against the name ("YDerek Ennis"), which hid
+      // the winner of 38 West Virginia House seats until 2026-12-22.
+      for (const h of c.querySelectorAll('span[style*="display:none"]')) if (h.textContent.trim() === "Y") h.textContent = " Y ";
       const cs = Math.min(Number(c.getAttribute("colspan")) || 1, 50);
       const rs = Math.min(Number(c.getAttribute("rowspan")) || 1, 500);
       const cell = { text: clean(c.textContent), th: c.tagName === "TH" };
@@ -72,7 +75,8 @@ export function columnRoles(grid) {
   };
 }
 
-const NAME_OK = (s) => /[a-z]{2,}.*\s+.*[a-z]{2,}/i.test(s) && !/^(none|vacant|tbd|tba|new (seat|district))\b/i.test(s);
+// Two words, or initials and a surname ("C. D. Caldwell").
+const NAME_OK = (s) => (/[a-z]{2,}.*\s+.*[a-z]{2,}/i.test(s) || /^(?:[A-Z]\.\s?){1,3}\s*[A-Z][a-z]{2,}/.test(s)) && !/^(none|vacant|tbd|tba|new (seat|district))\b/i.test(s);
 const tidy = (s) => clean(s).replace(/[†‡*]/g, "").replace(/^(?:Sen|Rep|Del|Hon)\.\s+/, "").replace(/^Y\s+(?=[A-Z])/, "")
   .replace(/\s*\((?:incumbent|retiring|[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\)\s*$/gi, "")
   .replace(/(?:\s+|(?<=[a-z]))(Redistricted|Retiring|Elected|Eliminated)\b.*$/, "").trim();

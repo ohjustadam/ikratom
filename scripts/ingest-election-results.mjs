@@ -32,7 +32,8 @@
  * after two matching readings, 2026-11). One whose source now names someone
  * else goes back to needs_review with today's reading, and confirms on the
  * next day that agrees; a corrected spelling only updates the winner's name,
- * which turnover-swap matches on. Seats reviewed by hand are left alone. More
+ * which turnover-swap matches on. Seats reviewed by hand, or
+ * settled from the chamber's own list after the handover, are left alone. More
  * than MAX_REFILE changes in one run is a parser fault, so none are filed.
  *
  * Runs daily (cron-daily roster-diff job), all year: it reads whichever
@@ -51,7 +52,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { STATE_NAMES } from "./lib/us-states.mjs";
 import { electionDay, normalizeDistrict, wikiTitles, sameSurname, nearlySamePerson } from "./lib/term-calendar.mjs";
-import { parseWikiResults, parseInfoboxResult, parseFloridaResults, parseMinnesotaResults, parseIdahoResults, parseClarityResults, parseNorthDakotaResults, districtKey, decideSeat, sameWinners } from "./lib/election-results.mjs";
+import { OFFICIAL } from "./lib/state-results.mjs";
+import { parseWikiResults, parseInfoboxResult, districtKey, decideSeat, sameWinners } from "./lib/election-results.mjs";
 import { parseSpecialElections, specialReadings, specialKey, specialsPageTitle } from "./lib/special-elections.mjs";
 
 const args = process.argv.slice(2);
@@ -88,58 +90,6 @@ const STATE_RACE_PAGE = {
   attorney_general: (y, s) => `${y} ${s} Attorney General election`,
   secretary_of_state: (y, s) => `${y} ${s} Secretary of State election`,
 };
-// States that publish a results file anyone can read. Others sit behind apps or
-// bot walls, so they wait for Wikipedia. U.S. House seats stay on Wikipedia: it
-// lists the incumbent, and our roster shortens some names.
-// Each is read only for a November general, named by its day (ISO, "2026-11-03").
-// `load` fetches the files when their addresses depend on a first answer;
-// `specials` means the file tells unexpired-term races apart ("-special" keys).
-const compact = (day) => day.replaceAll("-", "");
-const LEGISLATURE = ["state_house", "state_senate"];
-// West Virginia's Clarity id for each general election, from the results link on
-// sos.wv.gov/elections (Clarity's own elections.json lists none). Add the next one there.
-const WV_CLARITY = { 2026: 127496 };
-const ND_API = "https://api.resultsnd.sos.nd.gov";
-const OFFICIAL = {
-  FL: {
-    source: "fl-doe", parse: (files) => parseFloridaResults(files.join("\n")), offices: [...LEGISLATURE, "us_senate"],
-    urls: (day) => [`https://flelectionfiles.floridados.gov/enightfilespublic/${compact(day)}_ElecResultsFL.txt`],
-  },
-  MN: {
-    source: "mn-sos", parse: (files) => parseMinnesotaResults(files.join("\n")), offices: LEGISLATURE,
-    urls: (day) => [`https://electionresultsfiles.sos.mn.gov/${compact(day)}/stsenate.txt`, `https://electionresultsfiles.sos.mn.gov/${compact(day)}/LegislativeByDistrict.txt`],
-  },
-  ID: {
-    source: "id-sos", parse: parseIdahoResults, offices: LEGISLATURE,
-    load: async (get, day) => {
-      const base = `https://results.voteidaho.gov/results/public/api/elections/id/nov${day.slice(0, 4)}`;
-      const election = await get(base);
-      if (JSON.parse(election)?.electionDate !== day) throw new Error("not this general election");
-      return [election, await get(`${base}/ballot-items`)];
-    },
-  },
-  WV: {
-    source: "wv-sos", parse: ([sum]) => parseClarityResults(sum), offices: LEGISLATURE, specials: true,
-    load: async (get, day) => {
-      const cycle = Number(day.slice(0, 4));
-      if (!WV_CLARITY[cycle]) throw new Error(`no Clarity id for ${cycle}`);
-      const base = `https://results.enr.clarityelections.com/WV/${WV_CLARITY[cycle]}`;
-      const version = (await get(`${base}/current_ver.txt`)).trim();
-      if (!/^\d+$/.test(version)) throw new Error("no version");
-      return [await get(`${base}/${version}/json/sum.json`)];
-    },
-  },
-  ND: {
-    source: "nd-sos", parse: parseNorthDakotaResults, offices: LEGISLATURE, specials: true,
-    load: async (get, day) => {
-      const list = JSON.parse(await get(`${ND_API}/Election/GetElectionList?cid=north-dakota`));
-      const id = list.find((e) => String(e.electionDate).startsWith(day) && /general/i.test(e.electionName))?.electionID;
-      if (!/^\d+$/.test(String(id))) throw new Error("not listed");
-      return Promise.all([`Contest/GetContestSearchList?cid=north-dakota&electionID=${id}`, `Contest/GetContestResults?cId=north-dakota&electionID=${id}&contestType=LEG`]
-        .map((p) => get(`${ND_API}/${p}`)));
-    },
-  },
-};
 const READING = new RegExp(`^(?:wikipedia|${Object.values(OFFICIAL).map((o) => o.source).join("|")}):`);
 const readings = (sources) => (sources ?? []).filter((s) => READING.test(s));
 const wikiDays = (sources) => new Set(readings(sources).map((s) => s.split(":")[1]));
@@ -161,6 +111,8 @@ const opens = new Date(Date.parse(`${today}T00:00:00Z`) - WINDOW_DAYS * 86_400_0
 const yearOf = (seat) => Number(String(seat.election_date).slice(0, 4));
 const isGeneral = (seat) => seat.election_date === electionDay(yearOf(seat));
 
+// Settled by who is in the seat after its day (the chamber's own list, or openstates): a results page no longer has a say.
+const bySeat = (s) => (s.result_sources ?? []).some((x) => /^(official-roster|openstates):/.test(x));
 const byHand = (s) => (s.result_sources ?? []).some((x) => x.startsWith("reviewed:"));
 
 /** The result a seat stands on: its status, or for a seat held for the swap, the call it was held with. */
@@ -183,7 +135,7 @@ for (let from = 0; ; from += 1000) {
   // morning and empty the admin queue the swap just filled.
   // Open seats, plus called ones to re-check. A needs_review row held for the
   // swap counts as called, so the open path never flips it back each morning.
-  seats.push(...data.filter((s) => AUDIT ? calledAs(s) : calledAs(s) ? !byHand(s) : OPEN.includes(s.status)));
+  seats.push(...data.filter((s) => AUDIT ? calledAs(s) : calledAs(s) ? !byHand(s) && !bySeat(s) : OPEN.includes(s.status)));
   everyone.push(...data);
   if (data.length < 1000) break;
 }
