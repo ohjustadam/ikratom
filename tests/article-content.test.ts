@@ -22,7 +22,7 @@ describe("Akamai 'Access Denied' block pages are never saved as the story", () =
   it("recognises the block page in both forms and extracts nothing", () => {
     for (const html of [fetched, rendered]) {
       expect(isAkamaiBlockPage(html)).toBe(true);
-      expect(extractArticleContent(html, "https://www.king5.com/article/x")).toEqual({ paragraphs: [], media: [] });
+      expect(extractArticleContent(html, "https://www.king5.com/article/x")).toEqual({ paragraphs: [], media: [], videos: [], text: "" });
     }
   });
 
@@ -105,8 +105,8 @@ describe("extractArticleContent — publisher media embeds", () => {
       `<iframe src="https://www.youtube.com/embed/abcdefghij0"></iframe>` +
       `<a href="https://open.spotify.com/show/BAREfollowlink">Follow us on Spotify</a>`,
   );
-  const { media } = extractArticleContent(html, "https://pub.com/s");
-  const byType = (t: string) => media.filter((m: { type: string }) => m.type === t);
+  const { videos } = extractArticleContent(html, "https://pub.com/s");
+  const byType = (t: string) => videos.filter((m: { type: string }) => m.type === t);
 
   it("extracts Spotify / SoundCloud / Apple Podcasts embeds + keeps YouTube", () => {
     expect(byType("spotify")[0]?.embed_url).toBe("https://open.spotify.com/embed/episode/4abcDEF12345");
@@ -146,11 +146,24 @@ describe("extractArticleContent — self-hosted publisher video", () => {
       ldVideo("https://d1l66zlxaqpl1u.cloudfront.net/wp-gray/x/file_1280x720.mp4", "https://gtv-cdn.com/thumb.jpg"),
       para(1) + para(2),
     );
-    const { media } = extractArticleContent(html, "https://www.kwch.com/2026/06/13/story/");
-    const vf = media.filter((m: { type: string }) => m.type === "video_file");
+    const { videos } = extractArticleContent(html, "https://www.kwch.com/2026/06/13/story/");
+    const vf = videos.filter((m: { type: string }) => m.type === "video_file");
     expect(vf.length).toBe(1);
     expect(vf[0].url).toContain(".mp4");
     expect(vf[0].poster).toBe("https://gtv-cdn.com/thumb.jpg");
+  });
+
+  it("reads the clip's own name, and never puts a video among the images", () => {
+    const html = page(ldVideo("https://cdn.pub.com/v.mp4", "https://cdn.pub.com/t.jpg"), para(1) + para(2));
+    const { media, videos } = extractArticleContent(html, "https://pub.com/s");
+    expect(videos[0]).toMatchObject({ via: "data", name: "Kratom banned in Kansas starting July 1" });
+    expect(media.every((m: { type: string }) => m.type === "image")).toBe(true);
+  });
+
+  it("finds a Fox station's clip, which has no <video> tag until their script runs", () => {
+    const html = page("", `<div contentUrlMp4="https://static-clips.fox.com/x/44855801484_syndication.mp4" posterUrl="x"></div>` + para(1) + para(2));
+    const { videos } = extractArticleContent(html, "https://www.fox9.com/news/s");
+    expect(videos).toMatchObject([{ type: "video_file", via: "embed", url: "https://static-clips.fox.com/x/44855801484_syndication.mp4" }]);
   });
 
   it("extracts an og:video:secure_url MP4 (both meta orders)", () => {
@@ -158,8 +171,8 @@ describe("extractArticleContent — self-hosted publisher video", () => {
       `<meta property="og:video:secure_url" content="https://cdn.pub.com/clip.mp4">`,
       para(1) + para(2),
     );
-    const { media } = extractArticleContent(html, "https://pub.com/s");
-    expect(media.filter((m: { type: string }) => m.type === "video_file").length).toBe(1);
+    const { videos } = extractArticleContent(html, "https://pub.com/s");
+    expect(videos.filter((m: { type: string }) => m.type === "video_file").length).toBe(1);
   });
 
   it("ignores HLS (.m3u8) and non-https — native <video> can't play them reliably", () => {
@@ -168,8 +181,8 @@ describe("extractArticleContent — self-hosted publisher video", () => {
         `<meta property="og:video" content="http://insecure.pub.com/clip.mp4">`,
       para(1) + para(2),
     );
-    const { media } = extractArticleContent(html, "https://pub.com/s");
-    expect(media.filter((m: { type: string }) => m.type === "video_file").length).toBe(0);
+    const { videos } = extractArticleContent(html, "https://pub.com/s");
+    expect(videos.filter((m: { type: string }) => m.type === "video_file").length).toBe(0);
   });
 
   it("does NOT emit a video_file when og:video is a YouTube embed URL", () => {
@@ -177,8 +190,8 @@ describe("extractArticleContent — self-hosted publisher video", () => {
       `<meta property="og:video" content="https://www.youtube.com/embed/abcdefghij0">`,
       para(1) + para(2),
     );
-    const { media } = extractArticleContent(html, "https://pub.com/s");
-    expect(media.filter((m: { type: string }) => m.type === "video_file").length).toBe(0);
+    const { videos } = extractArticleContent(html, "https://pub.com/s");
+    expect(videos.filter((m: { type: string }) => m.type === "video_file").length).toBe(0);
   });
 
   it("extracts an inline WordPress core/video block (<video src>) from the body", () => {
@@ -188,8 +201,8 @@ describe("extractArticleContent — self-hosted publisher video", () => {
         `<figure class="wp-block-video"><video controls poster="https://cdn.pub.com/p.jpg" src="https://cdn.pub.com/clip.mp4"></video></figure>` +
         para(2),
     );
-    const { media } = extractArticleContent(html, "https://pub.com/s");
-    const vf = media.filter((m: { type: string }) => m.type === "video_file");
+    const { videos } = extractArticleContent(html, "https://pub.com/s");
+    const vf = videos.filter((m: { type: string }) => m.type === "video_file");
     expect(vf.length).toBe(1);
     expect(vf[0].url).toBe("https://cdn.pub.com/clip.mp4");
     expect(vf[0].poster).toBe("https://cdn.pub.com/p.jpg");
@@ -202,8 +215,8 @@ describe("extractArticleContent — self-hosted publisher video", () => {
         `<video controls><source src="https://cdn.pub.com/a.webm" type="video/webm"><source src="https://cdn.pub.com/a.mp4" type="video/mp4"></video>` +
         para(2),
     );
-    const { media } = extractArticleContent(html, "https://pub.com/s");
-    expect(media.filter((m: { type: string }) => m.type === "video_file").length).toBe(1);
+    const { videos } = extractArticleContent(html, "https://pub.com/s");
+    expect(videos.filter((m: { type: string }) => m.type === "video_file").length).toBe(1);
   });
 
   it("survives pathologically deep JSON-LD without throwing (stack-guard)", () => {
@@ -225,13 +238,13 @@ describe("videos: a story shows its own video, never a page's suggestions (2026-
     `<iframe src="https://www.youtube.com/embed/uEJ67ctpTdU"></iframe></article><aside>` +
     ids.map((id) => `<a href="https://www.youtube.com/watch?v=${id}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg"></a>`).join("") +
     `</aside></body></html>`;
-  const videoIds = (media: Array<{ type: string; video_id?: string }>) => media.filter((m) => m.type === "youtube").map((m) => m.video_id);
+  const videoIds = (list: Array<{ type: string; video_id?: string }>) => list.filter((m) => m.type === "youtube").map((m) => m.video_id);
 
   it("keeps only the page's own video when the story links straight to YouTube", () => {
     for (const url of ["https://youtu.be/uEJ67ctpTdU", "https://youtu.be/uEJ67ctpTdU?si=DjFp_DJIFwOGtSWb", "https://www.youtube.com/watch?v=uEJ67ctpTdU&t=42s"]) {
-      const { media } = extractArticleContent(watchPage, url);
-      expect(media).toHaveLength(1); // no suggested videos, and none of their thumbnails
-      expect(videoIds(media)).toEqual(["uEJ67ctpTdU"]);
+      const { media, videos } = extractArticleContent(watchPage, url);
+      expect([...media, ...videos]).toHaveLength(1); // no suggested videos, and none of their thumbnails
+      expect(videoIds(videos)).toEqual(["uEJ67ctpTdU"]);
     }
   });
 
@@ -252,9 +265,9 @@ describe("videos: a story shows its own video, never a page's suggestions (2026-
       `<aside>More videos: ${ids.slice(0, 4).map((id) => `<a href="https://youtu.be/${id}">clip</a>`).join(" ")}` +
       `<a href="https://vimeo.com/123456">our reel</a></aside>` +
       `<iframe src="https://www.youtube.com/embed/videoseries?list=PL123"></iframe></body></html>`;
-    const { media } = extractArticleContent(html, "https://pub.com/hearing");
-    expect(videoIds(media).sort()).toEqual(["abcdefghij0", "abcdefghij1"]);
-    expect(media.some((m: { type: string }) => m.type === "vimeo")).toBe(false);
+    const { videos } = extractArticleContent(html, "https://pub.com/hearing");
+    expect(videoIds(videos).sort()).toEqual(["abcdefghij0", "abcdefghij1"]);
+    expect(videos.some((m: { type: string }) => m.type === "vimeo")).toBe(false);
   });
 
   it("the news reader never re-reads a story finished by hand", () => {

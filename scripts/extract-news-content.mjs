@@ -33,8 +33,8 @@
  * the Internet Archive's existing copy instead (lib/wayback.mjs).
  */
 import { createClient } from "@supabase/supabase-js";
-import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure, MEDIA_CAP, youtubeItem, youtubePageVideoId } from "./lib/article-content.mjs";
-import { linkedVideoIds, relatedVideoIds } from "./lib/related-videos.mjs";
+import { extractArticleContent, isAkamaiBlockPage, isLastingFetchFailure, MEDIA_CAP, youtubePageVideoId } from "./lib/article-content.mjs";
+import { storyVideos } from "./lib/story-videos.mjs";
 import { renderPage, closeHeadless } from "./lib/headless-render.mjs";
 import { fetchMsnArticleHtml } from "./lib/msn-content.mjs";
 import { newsStateFromBody, newsStatesMentioned } from "./lib/news-state.mjs";
@@ -132,7 +132,7 @@ for (const item of items) {
   }
 
   let page = html; // the copy of the page the article was read from
-  let { paragraphs, media } = html ? extractArticleContent(html, target) : { paragraphs: [], media: [] };
+  let got = extractArticleContent(html, target);
 
   // Headless fallback (PR-B): MSN-class pages serve a JS shell to plain
   // fetch — zero paragraphs. Real Chromium renders the article; degrades to
@@ -142,12 +142,12 @@ for (const item of items) {
   // definite empty answer, not a transient fetch failure: count it toward
   // RETRY_CAP so a blocked source stops retrying instead of looping forever.
   let blocked = isAkamaiBlockPage(html);
-  if (paragraphs.length === 0) {
+  if (got.paragraphs.length === 0) {
     const r = await renderPage(target);
     if (r?.html) {
-      ({ paragraphs, media } = extractArticleContent(r.html, target));
-      rendered = paragraphs.length > 0;
-      if (rendered) page = r.html;
+      got = extractArticleContent(r.html, target);
+      rendered = got.paragraphs.length > 0;
+      page = r.html;
       blocked ||= isAkamaiBlockPage(r.html);
     }
   }
@@ -155,12 +155,12 @@ for (const item of items) {
   // The publisher refused us or gave nothing readable: read the Internet
   // Archive's existing copy, if it has one. Never a disguised reader.
   let archived = false;
-  if (paragraphs.length === 0 && (blocked || !html || fetchErr)) {
+  if (got.paragraphs.length === 0 && (blocked || !html || fetchErr)) {
     const snap = await fetchSnapshotHtml(target);
     if (snap?.html && !isAkamaiBlockPage(snap.html)) {
-      const got = extractArticleContent(snap.html, target);
-      if (got.paragraphs.length > 0) {
-        ({ paragraphs, media } = got);
+      const saved = extractArticleContent(snap.html, target);
+      if (saved.paragraphs.length > 0) {
+        got = saved;
         archived = true;
         page = snap.html;
         blocked = false;
@@ -179,13 +179,10 @@ for (const item of items) {
     failed++;
     continue; // don't stamp — transient; retry
   }
-  // A clip linked outside the article body is the story's own on some sites and a
-  // stranger's on others; its title decides (lib/related-videos.mjs). A YouTube
-  // story already has its one video.
-  if (paragraphs.length > 0 && youtubePageVideoId(target) === null) {
-    const ids = await relatedVideoIds(linkedVideoIds(page, media), { title: item.title, outlet: item.source_name });
-    if (ids.length) media = [...ids.map(youtubeItem), ...media].slice(0, MEDIA_CAP);
-  }
+  // The page's videos are only candidates: storyVideos keeps the story's own.
+  const { paragraphs } = got;
+  const videos = await storyVideos({ html: page, ...got }, { title: item.title, outlet: item.source_name });
+  const media = [...videos, ...got.media].slice(0, MEDIA_CAP);
   const nVideos = media.filter((m) => m.type !== "image").length;
   const nImages = media.filter((m) => m.type === "image").length;
   if (paragraphs.length > 0) withBody++;
