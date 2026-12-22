@@ -20,6 +20,14 @@ describe("findUseAdmissions", () => {
       "I'm a daily kratom consumer.",
       "As a kratom user, I ask you to reconsider.",
       "My daily kratom use is responsible.",
+      "I take plain leaf kratom in the mornings before work.",
+      "I use natural-leaf kratom.",
+      "I always drink kratom tea before a shift.",
+      "I'm currently taking whole leaf kratom.",
+      "Kratom tea helps me work a full shift.",
+      "I sell kratom to adults only.",
+      "Our shop still carries plain leaf kratom.",
+      "My regulars buy kratom leaf from me.",
     ]) expect(findUseAdmissions(s), s).not.toEqual([]);
   });
 
@@ -30,6 +38,11 @@ describe("findUseAdmissions", () => {
       "I used kratom before the ban.",
       "Kratom keeps being targeted by bad bills.",
       "Many people rely on kratom to manage pain.",
+      "I used plain leaf kratom for four years.",
+      "I take no position on kratom extracts.",
+      "I drink coffee, and I see no reason to treat plain leaf kratom worse.",
+      "Shops that sell kratom should check ID.",
+      "Adults buy kratom from licensed stores in most states.",
     ]) expect(findUseAdmissions(s), s).toEqual([]);
   });
 });
@@ -43,11 +56,21 @@ describe("rewordUseAdmissions", () => {
     expect(rewordUseAdmissions("Kratom lets me work.")).toBe("Kratom let me work.");
     expect(rewordUseAdmissions("I'm a daily kratom consumer.")).toBe("I was a daily kratom consumer.");
     expect(rewordUseAdmissions("As a kratom user, I ask")).toBe("As a former kratom user, I ask");
+    expect(rewordUseAdmissions("I take plain leaf kratom before work.")).toBe("I took plain leaf kratom before work.");
+    expect(rewordUseAdmissions("I still drink kratom tea.")).toBe("I drank kratom tea.");
+    expect(rewordUseAdmissions("I'm currently using whole-leaf kratom.")).toBe("I used whole-leaf kratom.");
   });
 
   it("leaves nothing it can reword still flagged", () => {
     const fixed = rewordUseAdmissions("I use kratom. Kratom helps me. I am a kratom consumer.");
     expect(findUseAdmissions(fixed)).toEqual([]);
+  });
+
+  it("flags selling but leaves the wording to the member", () => {
+    for (const t of ["I sell kratom.", "My regulars buy kratom leaf from me."]) {
+      expect(rewordUseAdmissions(t)).toBe(t);
+      expect(findUseAdmissions(t)).not.toEqual([]);
+    }
   });
 
   it("flags but cannot safely reword 'my kratom use'", () => {

@@ -274,9 +274,20 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 
 **Waves (2026-10-27):** `fireDueWaves` sends with nobody watching, so it applies the same two rules itself (`src/modules/waves/safe-mode.ts`): out-of-state officials get no home, and current-use lines are put in the past tense. A line `rewordUseAdmissions` can't fix (for example "my daily kratom use") **stops that member's copy** (`skipped`, `safe_mode_use_admission`) instead of warning, because there is no member to decide at fire time. If `state_status` can't be read, nothing fires that tick. The admin wave form and the join panel say so.
 
-**The two letters the AI writes from scratch (2026-12-22):** the letter to a single official, council or committee (`compose/actions.ts`) and the alert response (`rebuttal-actions.ts`) follow the same two rules through `src/modules/compose/letter-safety.ts`. The AI is told, its reply is reworded, and a draft that still says the member uses or sells kratom now, dates their use by the ban, or names their home to another state is **replaced by the plain letter**. That is stricter than the composer's warning because the words are the AI's, not the member's: they can still type what they like. A letter about a national alert, or to an official whose state we don't know, counts as outside their state. The plain letters and the ready-made ones leave the home out too, and the form doesn't ask for it.
+**The two letters the AI writes from scratch (2026-12-22):** the letter to a single official, council or committee (`compose/actions.ts`) and the alert response (`rebuttal-actions.ts`) follow the same two rules through `src/modules/compose/letter-safety.ts`. The AI reads the member's story with those parts already taken out, its reply is reworded, and a sentence that still says the member uses or sells kratom now, dates their use by the ban, or names their home to another state is **taken out** (see "Keep the letter personal" below). That is stricter than the composer's warning because the words are the AI's, not the member's: they can still type what they like. A letter about a national alert, or to an official whose state we don't know, counts as outside their state. The plain letters and the ready-made ones leave the home out too, and the form doesn't ask for it.
 
 **Don't** hide city/state on letters to the member's own legislators: staff discard mail they can't tie to a district, and those legislators are the only ones who can lift the ban. **Don't** turn the warning into a block; the member decides what they sign.
+
+## Keep the letter personal when the AI breaks a rule (2026-12-22)
+
+**Decision (owner):** members should not end up with the plain letter more often than not because the AI broke a rule. The letter has to show who is writing and why they care. So in all three AI letters (Personalize, one official or council, alert response) a rule break costs **the sentence, not the letter** (`src/modules/compose/letter-repair.ts`):
+1. the first bad sentence about the member is swapped for one or two sentences from their own story (or what they picked on their profile), and any other bad sentence is dropped;
+2. the whole letter is checked again. If it is too short, lost its request, or still breaks a rule, the plain letter goes out with the member's own words in it. Personalize keeps the member's letter as it was;
+3. there is never a second AI call.
+
+**Why:** in the first live check 3 of 5 drafts were thrown away, each for one or two sentences. Groq allows about 100 calls a day for the whole site, so asking again isn't an option.
+
+**Don't** borrow a sentence with a health claim or a private trouble (pain, recovery, arrests) in it: `ownWords()` skips those, because the member didn't choose to put them in this letter. **Don't** add borrowed words to the letter that opens before anyone presses the AI button.
 
 ## State-news pushes: one per story, one per state per day (2026-10-23)
 

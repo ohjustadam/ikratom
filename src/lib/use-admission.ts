@@ -1,5 +1,5 @@
 /**
- * Lines in a letter that say the writer uses kratom NOW.
+ * Lines in a letter that say the writer uses, or sells, kratom NOW.
  *
  * Asking lawmakers to change a law is protected speech; a written statement
  * that you currently use a substance your state has scheduled is something
@@ -14,15 +14,21 @@
 type Rule = { re: RegExp; fix: ((match: string, ...groups: string[]) => string) | null };
 
 const PAST: Record<string, string> = {
-  use: "used", take: "took", consume: "consumed", buy: "bought", purchase: "purchased",
+  use: "used", take: "took", drink: "drank", consume: "consumed", buy: "bought", purchase: "purchased",
+  order: "ordered", brew: "brewed", need: "needed",
   "depend on": "depended on", "rely on": "relied on",
-  using: "used", taking: "took", "relying on": "relied on", "depending on": "depended on",
-  used: "used", taken: "took",
-  helps: "helped", keeps: "kept", allows: "allowed", lets: "let", gives: "gave",
+  using: "used", taking: "took", drinking: "drank", consuming: "consumed", buying: "bought",
+  "relying on": "relied on", "depending on": "depended on",
+  used: "used", taken: "took", drunk: "drank",
+  uses: "used", takes: "took", drinks: "drank", consumes: "consumed", buys: "bought", needs: "needed",
+  "relies on": "relied on", "depends on": "depended on",
+  helps: "helped", keeps: "kept", allows: "allowed", lets: "let", gives: "gave", gets: "got", makes: "made",
   relies: "relied", rely: "relied", depends: "depended", depend: "depended",
 };
-const past = (verb: string) => PAST[verb.toLowerCase().replace(/\s+/g, " ")] ?? verb;
-const LEAF = "(?:natural |leaf |plain |powdered )?";
+export const past = (verb: string) => PAST[verb.toLowerCase().replace(/\s+/g, " ")] ?? verb;
+// "kratom", "plain leaf kratom", "whole-leaf kratom": people describe it, so any
+// few of these words may come first (one word was allowed until 2026-12-22).
+const LEAF = "(?:(?:natural|plain|pure|whole|raw|loose|ground|powdered|leaf|natural-leaf|plain-leaf|whole-leaf)[ -]){0,4}";
 const ADJ = "((?:daily |regular |long-?time |responsible )?)";
 
 const RULES: Rule[] = [
@@ -36,28 +42,36 @@ const RULES: Rule[] = [
     re: new RegExp(`\\b(as) an? ${ADJ}kratom (user|consumer)\\b`, "gi"),
     fix: (_m, as, adj, noun) => `${as} a former ${adj}kratom ${noun}`,
   },
-  // "I use kratom" / "I still take natural kratom" / "I rely on kratom"
+  // "I use kratom" / "I still take natural kratom" / "I always drink plain leaf kratom tea"
   {
-    re: new RegExp(`\\bI (?:currently |still |now )?(use|take|consume|buy|purchase|depend on|rely on) ${LEAF}kratom\\b`, "gi"),
+    re: new RegExp(`\\bI (?:currently |still |now )?(?:(?:also|often|always|usually|regularly|mostly|only) )?(use|take|drink|consume|buy|purchase|depend on|rely on) ${LEAF}kratom\\b`, "gi"),
     fix: (m, verb) => m.replace(/^I (?:currently |still |now )?/i, "I ").replace(verb, past(verb)),
   },
   // "I've been using kratom" / "I have used kratom for six years"
   {
-    re: new RegExp(`\\bI(?:'ve|’ve| have) (?:been )?(using|taking|relying on|depending on|used|taken) ${LEAF}kratom\\b`, "gi"),
+    re: new RegExp(`\\bI(?:'ve|’ve| have) (?:been )?(using|taking|drinking|buying|relying on|depending on|used|taken|drunk) ${LEAF}kratom\\b`, "gi"),
     fix: (m, verb) => m.replace(/^I(?:'ve|’ve| have) (?:been )?/i, "I ").replace(verb, past(verb)),
   },
-  // "kratom helps me" / "Kratom lets me work"
+  // "I'm using kratom" / "I am currently taking leaf kratom"
   {
-    re: /\bkratom (helps|keeps|allows|lets|gives) me\b/gi,
+    re: new RegExp(`\\bI(?:'m|’m| am) (?:currently |still |now )?(using|taking|drinking|buying|relying on|depending on) ${LEAF}kratom\\b`, "gi"),
+    fix: (m, verb) => m.replace(/^I(?:'m|’m| am) (?:currently |still |now )?/i, "I ").replace(verb, past(verb)),
+  },
+  // "kratom helps me" / "Kratom tea lets me work"
+  {
+    re: /\bkratom (?:leaf |tea )?(helps|keeps|allows|lets|gives) me\b/gi,
     fix: (m, verb) => m.replace(verb, past(verb)),
   },
   // "a resident who relies on kratom"
   {
-    re: /\b(who|that) (relies|rely|depends|depend) on kratom\b/gi,
+    re: new RegExp(`\\b(who|that) (relies|rely|depends|depend) on ${LEAF}kratom\\b`, "gi"),
     fix: (m, _who, verb) => m.replace(verb, past(verb)),
   },
   // "my daily kratom use": no safe automatic wording, so flag only.
   { re: /\bmy (?:daily |regular )?kratom (?:use|routine|dose|regimen)\b/gi, fix: null },
+  // Selling it is an admission too, and "sold" would be a different claim: flag only.
+  { re: new RegExp(`\\b(?:I|we|(?:my|our) (?:shop|store|business)) (?:currently |still |now |also |only )?(?:sells?|stocks?|carry|carries) ${LEAF}kratom\\b`, "gi"), fix: null },
+  { re: new RegExp(`\\b(?:buys?|gets?|orders?) ${LEAF}kratom (?:\\w+ ){0,3}(?:from|at|in) (?:me|us|(?:my|our) (?:shop|store|business))\\b`, "gi"), fix: null },
 ];
 
 /** The phrases that admit current use, in the order they appear. */

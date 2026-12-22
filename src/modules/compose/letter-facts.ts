@@ -13,7 +13,7 @@ import { inventsAboutMember, tidyDraft } from "./draft-check";
 
 // What they picked on their profile, as a plain fact. "consumer" and "other"
 // are left out: the model pads them into a history of use.
-const PICKED: Record<string, string> = {
+export const PICKED: Record<string, string> = {
   shop_owner: "I own a shop.",
   medical_pro: "I am a medical professional.",
   family: "Someone in my family uses kratom.",

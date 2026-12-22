@@ -6,6 +6,8 @@ import { rewordUseAdmissions, dropBanTiming } from "@/lib/use-admission";
 import { dropSynthAsKratom } from "@/lib/kratom-conflation";
 import { tidyDraft } from "@/modules/compose/draft-check";
 import { inventsInLetter, toldByMember } from "@/modules/compose/letter-facts";
+import { cutSentences, ownWords, tellable } from "@/modules/compose/letter-repair";
+import { admitsUse } from "@/modules/compose/letter-safety";
 import { getSafeMode } from "./safe-mode";
 
 /**
@@ -24,8 +26,9 @@ import { getSafeMode } from "./safe-mode";
  *
  * Rate-limited 8/hour per user to keep costs predictable.
  *
- * If Groq can't answer, or its letter says something about the member they
- * never told us (letter-facts.ts), the member keeps their original letter.
+ * A sentence that says something about the member they never told us
+ * (letter-facts.ts) is swapped for their own words (letter-repair.ts). If Groq
+ * can't answer, or the rest doesn't hold up, the member keeps their original letter.
  */
 
 const SYSTEM_PROMPT = `You rewrite advocacy emails to sound like the real person sending them.
@@ -77,7 +80,7 @@ export async function personalizeCampaignBody(input: {
   // Pull the user's character fields
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, state, kratom_story, kratom_years, advocate_type, lose_if_banned, banned_state_safe_mode")
+    .select("full_name, city, state, kratom_story, kratom_years, advocate_type, lose_if_banned, banned_state_safe_mode")
     .eq("id", user.id)
     .single();
 
@@ -85,6 +88,8 @@ export async function personalizeCampaignBody(input: {
   // Banned-state safe mode (0275): the letter must not say they use kratom now.
   const safeMode = await getSafeMode(supabase, profile.state, profile.banned_state_safe_mode);
   const banned = safeMode?.active ? safeMode.stateName : null;
+  // The AI never sees their home here; the campaign letter carries its own place names.
+  const safety = banned ? { hideHome: true, city: profile.city, state: profile.state } : null;
 
   const story = (profile as { kratom_story?: string | null }).kratom_story ?? "";
   if (!story.trim() || story.length < 80) {
@@ -113,11 +118,11 @@ export async function personalizeCampaignBody(input: {
       ? `  Years used kratom (in the past): ${profile.kratom_years ?? "(not provided)"}`
       : `  Years using kratom: ${profile.kratom_years ?? "(not provided)"}`,
     `  Advocate type: ${profile.advocate_type ?? "(not provided)"}`,
-    `  What's at stake if banned: ${(profile as { lose_if_banned?: string | null }).lose_if_banned ?? "(not provided)"}`,
+    `  What's at stake if banned: ${tellable(profile.lose_if_banned, safety) || "(not provided)"}`,
     "",
     `User's kratom story (authentic voice source):`,
     "---",
-    storyExcerpt(story, take),
+    storyExcerpt(tellable(story, safety) || "(not provided)", take),
     "---",
     "",
     // A reroll sends back the letter it already wrote, and at the router's low
@@ -184,13 +189,17 @@ export async function personalizeCampaignBody(input: {
     }
     // The rule in the prompt isn't enough: on 2026-12-21 it still added "for years"
     // and "for relief" to stories that said neither.
-    if (inventsInLetter(letter, { told: toldByMember(profile), own })) {
+    const facts = { told: toldByMember(profile), own };
+    const bad = (text: string) => inventsInLetter(text, facts) || (!!banned && !own.includes(text) && admitsUse(text));
+    const mended = bad(letter) ? cutSentences(letter, bad, ownWords(profile, safety)) : null;
+    letter = mended ?? letter;
+    if (inventsInLetter(letter, facts)) {
       return { error: "The AI writer added something your story doesn't say, so we threw that draft away. Your letter is unchanged: tap Personalize again, or add a line about yourself and send it." };
     }
     return {
       ok: true,
       personalized_body: letter,
-      what_changed: whatChanged ?? "Tailored to your voice.",
+      what_changed: mended ? "Added a line or two in your own words." : whatChanged ?? "Tailored to your voice.",
       provider: r.provider,
     };
   } catch (e) {

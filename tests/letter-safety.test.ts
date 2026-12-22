@@ -5,7 +5,8 @@
  */
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { admitsUse, letterSafety, namesHome, safeDraft, safetyPrompt } from "../src/modules/compose/letter-safety";
+import { cutSentences, mendDraft, ownWords, tellable } from "../src/modules/compose/letter-repair";
+import { admitsUse, letterSafety, namesHome, plainPast, safetyPrompt, unsafe } from "../src/modules/compose/letter-safety";
 import { LETTER_TEMPLATES, placeholdersIn, withoutHome } from "../src/modules/compose/letter-templates";
 
 const HOME = { city: "Lafayette", state: "LA" };
@@ -60,14 +61,84 @@ describe("who gets it", () => {
     expect(letterSafety(null, HOME, "MS")).toBeNull();
     expect(letterSafety({ ...ON, active: false }, HOME, "MS")).toBeNull();
     expect(safetyPrompt(null)).toBe("");
+    // The model copies the example, so it can't hold a number of years.
+    expect(safetyPrompt(letterSafety(ON, HOME, "MS"))).not.toMatch(/\byears?\b/);
   });
   it("hides the home from everyone but their own state's officials", () => {
     expect(letterSafety(ON, HOME, "LA")?.hideHome).toBe(false);
     for (const elsewhere of ["MS", "ALL", "FED", null, undefined]) expect(letterSafety(ON, HOME, elsewhere)?.hideHome).toBe(true);
   });
   it("changes nothing in a draft when safe mode is off", () => {
-    const draft = { subject: "s", body: "I use kratom in Lafayette, LA." };
-    expect(safeDraft(draft, null)).toBe(draft);
+    const said = "I use kratom in Lafayette, LA.";
+    expect(plainPast(said, null)).toBe(said);
+    expect(unsafe(said, null)).toBe(false);
+    expect(tellable(said, null)).toBe(said);
+  });
+});
+
+const AWAY = { hideHome: true, ...HOME };
+const LOCALLY = { hideHome: false, ...HOME };
+
+describe("the member's own line, made safe", () => {
+  it.each([
+    ["I take plain leaf kratom in the mornings.", "I took plain leaf kratom in the mornings."],
+    ["I still buy it from a shop I trust.", "I bought it from a shop I trust."],
+    ["I've been drinking the tea since college.", "I drank the tea since college."],
+    ["I use kratom every morning before work and have for four years.", "I used kratom every morning before work for four years."],
+    ["I used kratom for four years in Lafayette.", "I used kratom for four years."],
+    ["I'm writing from Lafayette, LA about kratom policy.", "I'm writing about kratom policy."],
+    ["Jordan Sample, Lafayette, LA", "Jordan Sample"],
+  ])("%s", (line, safe) => {
+    expect(plainPast(line, AWAY)).toBe(safe);
+    expect(unsafe(safe, AWAY)).toBe(false);
+  });
+  it.each([
+    "I live in Lafayette.", "Kratom is banned in Louisiana.", "I write as a constituent.", "I sell kratom in Lafayette.",
+  ])("can't be fixed, so it goes: %s", (line) => expect(unsafe(plainPast(line, AWAY), AWAY)).toBe(true));
+  it("doesn't touch other people or other sentences", () => {
+    for (const line of ["Many adults use kratom.", "I take issue with this leaf rule.", "I ask that you vote no."]) expect(plainPast(line, AWAY)).toBe(line);
+  });
+  it("the AI only reads the safe part of a story", () => {
+    const story = "I use kratom before work. I live in Lafayette with my kids. I sell kratom on weekends. I want fair rules.";
+    expect(tellable(story, AWAY)).toBe("I used kratom before work. I want fair rules.");
+    expect(tellable(story, LOCALLY)).toContain("I live in Lafayette");
+  });
+});
+
+describe("the words we borrow from a member's story", () => {
+  const STORY = "My name is Jordan. I use kratom every morning before work. It cured my back pain. I was arrested once. My coworkers are good people. I want lawmakers to hear from people like me.";
+  it("one line about them, one about why they care", () => {
+    expect(ownWords({ kratom_story: STORY }, LOCALLY)).toBe("I used kratom every morning before work. I want lawmakers to hear from people like me.");
+    expect(ownWords({ kratom_story: STORY }, null)).toBe("I use kratom every morning before work. I want lawmakers to hear from people like me.");
+  });
+  it.each([
+    "It took away my pain.", "Kratom saved my life after pills.", "I was arrested over it last year.", "I have a doctor who knows about it.",
+    "Call me at 555-123-4567 to talk about it.", "i dont really write much but its good", "I sell kratom to adults in my shop.",
+  ])("never a health claim, a private trouble or half a sentence: %s", (story) => expect(ownWords({ kratom_story: story }, AWAY)).toBe(""));
+  it("falls back to what they picked on their profile", () => {
+    expect(ownWords({ advocate_type: "veteran", kratom_years: 4 }, null)).toBe("I am a veteran. I have used kratom for 4 years.");
+    expect(ownWords({ advocate_type: "shop_owner", kratom_years: 1 }, AWAY)).toBe("I used kratom for 1 year.");
+    expect(ownWords({ advocate_type: "consumer" }, null)).toBe("");
+  });
+});
+
+describe("cutting a bad sentence", () => {
+  const rest = "Kratom is the leaf of a tree. Please tell me where you stand on a clear, evidence-based law.";
+  const bad = (s: string) => /BAD/.test(s);
+  it("puts the member's words where the first one about them was", () => {
+    expect(cutSentences(`Dear Rep. Example,\n\nI am BAD. It was hard. I was BAD too. ${rest}`, bad, "I want fair rules.")).toBe(`Dear Rep. Example,\n\nI want fair rules. ${rest}`);
+  });
+  it("doesn't say the same thing twice", () => {
+    const own = "I drank kratom tea before every shift. I want lawmakers to hear from people like me.";
+    expect(cutSentences(`I drank kratom tea before every night shift. I am BAD. ${rest}`, bad, own)).toBe(`I drank kratom tea before every night shift. I want lawmakers to hear from people like me. ${rest}`);
+  });
+  it("gives up when the request goes, or a line is broken in the middle", () => {
+    expect(cutSentences(`${"Kratom is the leaf of a tree. ".repeat(4)}Please be BAD.`, bad)).toBeNull();
+    expect(cutSentences(`I am a person who has been BAD for a very long time and would like\nto say so. ${rest}`, bad)).toBeNull();
+  });
+  it("uses the spare subject line when the AI's own is bad", () => {
+    const o = { safety: null, invents: bad, words: "", spareSubject: "Kratom policy" };
+    expect(mendDraft({ subject: "BAD", body: rest }, o)).toEqual({ subject: "Kratom policy", body: rest });
   });
 });
 
@@ -167,18 +238,27 @@ describe("the letter to a single official", () => {
     expect(sent[0]).toContain("CONSTITUENT=false");
     expect(sent[0]).toContain("Do NOT say where they live");
   });
+  const WORDS = "I used kratom every morning before work for four years. I want it kept legal for people like me.";
   it.each([
-    ["a use it can't reword", "LA", "I take plain leaf kratom in the mornings before work."],
-    ["the home, to another state", "MS", "I used kratom for four years in Lafayette."],
-    ["the home, to an official we can't place", null, "I used kratom for four years in Louisiana."],
-    ["something they never told us", "LA", "I have used kratom for four years."],
-    ["something they never told us, in the past", "LA", "I was a kratom consumer."],
-  ])("gives the plain letter when the AI writes %s", async (why, state, line) => {
-    if (why.startsWith("something")) site.profile = { full_name: "Jordan Sample", ...HOME, advocate_type: "veteran" };
-    const r = await press(state, `${line} ${ASK}`);
-    expect(r.provider).toBe("template");
-    expect(r.body).not.toMatch(USE_NOW);
-    expect(PLACE.test(r.body)).toBe(state === "LA");
+    ["a use it can reword", "LA", "I take plain leaf kratom in the mornings before work.", "I took plain leaf kratom in the mornings before work."],
+    ["a home it can take out", "MS", "I used kratom for four years in Lafayette.", "I used kratom for four years."],
+    ["their home, to another state", "MS", "I live in Lafayette with my family.", WORDS],
+    ["their home, to an official we can't place", null, "As a Louisianan, I care about this.", WORDS],
+    ["that they sell it", "LA", "I sell kratom to adults only.", WORDS],
+  ])("keeps the AI's letter, still personal, when it writes %s", async (_why, state, line, instead) => {
+    const r = await press(state, `Dear Senator Example,\n\n${line} ${ASK}\n\nSincerely,\nJordan Sample`);
+    expect(r).toMatchObject({ provider: "groq", body: `Dear Senator Example,\n\n${instead} ${ASK}\n\nSincerely,\nJordan Sample` });
+  });
+  it.each(["I have used kratom for four years.", "I was a kratom consumer."])("swaps what they never told us for what they did: %s", async (line) => {
+    site.profile = { full_name: "Jordan Sample", ...HOME, advocate_type: "veteran" };
+    expect(await press("LA", `${line} ${ASK}`)).toMatchObject({ provider: "groq", body: `I am a veteran. ${ASK}` });
+  });
+  it("the plain letter carries their own words when the AI's can't be saved", async () => {
+    const r = await press("MS", "I sell kratom.");
+    expect(r.provider).toBe("own_words");
+    expect(r.body).toContain(`about kratom policy.\n\n${WORDS}\n\n`);
+    expect(r.body).not.toMatch(PLACE);
+    expect(admitsUse(r.body)).toBe(false);
   });
   it("the plain letter names their home only to their own officials", async () => {
     const own = await prefill("LA");
@@ -234,18 +314,25 @@ describe("the alert response letter", () => {
     }
   });
   it.each([
-    ["a use it can't reword", "LA", "I take plain leaf kratom in the mornings before work."],
-    ["the home, for another state", "MS", "I used kratom for four years in Lafayette."],
+    ["a use it can reword", "LA", "I take plain leaf kratom in the mornings before work."],
+    ["the home, for another state", "MS", "I live in Lafayette with my family."],
     ["the home, for a national alert", "FED", "I used kratom for four years in Louisiana."],
     ["something they never told us", "LA", "I served in the Army for four years."],
-  ])("gives the plain letter when the AI writes %s", async (_why, locality, line) => {
+  ])("keeps the AI's letter, still personal, when it writes %s", async (_why, locality, line) => {
     const r = await press(locality, `${line} ${ASK}`);
-    expect(r.provider).toBe("template");
+    expect(r.provider).toBe("groq");
+    expect(r.body).toMatch(/^I (?:used|took) .*work|^I used kratom for four years\. /);
+    expect(r.body).toContain(ASK);
     expect(r.body).not.toMatch(USE_NOW);
-    expect(PLACE.test(`${r.subject}\n${r.body}`)).toBe(locality === "LA");
+    expect(`${r.subject}\n${r.body}`).not.toMatch(/Lafayette|Louisiana|Army/);
+  });
+  it("the plain letter carries their own words when the AI's can't be saved", async () => {
+    const r = await press("MS", "I sell kratom.");
+    expect(r.provider).toBe("own_words");
+    expect(r.body).toContain('kratom rules".\n\nI used kratom every morning before work for four years. I want it kept legal');
   });
   it("checks the subject line too", async () => {
-    expect((await press("MS", ASK, "A Louisiana advocate on kratom")).provider).toBe("template");
+    expect((await press("MS", ASK, "A Louisiana advocate on kratom")).subject).toBe("Comment on: A committee takes up kratom rules");
     expect((await press("LA", ASK, "I use kratom: please listen")).subject).toBe("I used kratom: please listen");
   });
   it.each(["LA", "MS", "ALL"])("the plain letter with nothing on the profile, alert for %s", async (locality) => {
@@ -265,5 +352,28 @@ describe("the alert response letter", () => {
     expect(await press("MS", written)).toMatchObject({ provider: "groq", body: written });
     expect(sent[0]).not.toContain("SAFETY");
     expect(sent[0]).toContain("Has used kratom for: 4 years");
+  });
+});
+
+// What the site's model really wrote on 2026-12-22 for made-up Louisiana
+// members, told not to. Each of these used to be thrown away whole.
+describe("the three real drafts we threw away", () => {
+  const USER = "I take plain leaf kratom in the mornings before work. I tried a lot of other things first and this is what I stuck with. I buy it from a shop that tests every batch and I want it kept that way.";
+  const SHOP = "I run a small tea and herb shop on Main Street. A lot of my regulars buy kratom leaf from me, and they are polite, working people. I check ID for everyone at the counter. When the city talked about a ban, three of them asked me where they were supposed to go.";
+  const mend = (story: string, body: string) => mendDraft({ subject: "Kratom policy", body }, {
+    safety: AWAY, words: ownWords({ kratom_story: story }, AWAY), spareSubject: "x", invents: () => false,
+  })?.body ?? "";
+  it.each([
+    [USER, "Dear Pat Example,\n\nI used plain leaf kratom for four years, taking it in the mornings before work in Lafayette. I tried many other options first and settled on leaf because I buy it from a shop that tests every batch. I understand that kratom leaf and lab-made 7-OH are distinct products, even when sold as kratom.\n\nPlease let me know where you stand on this issue.\n\nSincerely,\nJordan Sample",
+      ["Dear Pat Example,\n\nI used plain leaf kratom for four years, taking it in the mornings before work. I tried many", "because I bought it from a shop"]],
+    [SHOP, "Dear Pat Example,\n\nI run a small tea and herb shop on Main Street in Lafayette. A lot of my regulars buy kratom leaf from me, and they are polite, working people. I check ID for everyone at the counter.\n\nI respectfully ask for a clear, evidence-based law that specifies which products it covers and the evidence behind it.\n\nSincerely,\nJordan Sample",
+      ["I run a small tea and herb shop on Main Street. I check ID for everyone at the counter."]],
+    [USER, "I used kratom for four years. I take plain leaf kratom in the mornings before work here in Lafayette. I tried a lot of other things first and this is what I stuck with. I bought it from a shop that tested every batch and I want it kept that way.\n\nDoes the permit apply to all kratom products, including leaf, extracts, and 7-OH, or only to certain forms?\n\nSincerely,\nJordan Sample",
+      ["I used kratom for four years. I took plain leaf kratom in the mornings before work. I tried a lot"]],
+  ])("now goes out, personal and safe (%#)", (story, draft, says) => {
+    const body = mend(story, draft);
+    for (const s of says) expect(body).toContain(s);
+    expect(unsafe(body, AWAY)).toBe(false);
+    expect(body.endsWith("Sincerely,\nJordan Sample")).toBe(true);
   });
 });
