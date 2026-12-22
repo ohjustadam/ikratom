@@ -835,6 +835,19 @@ counts 7-OH concentrates, pseudoindoxyl or synthetic analogues as kratom
 past tense ("I used kratom for four years") and strips "before the ban"
 phrasing (`dropBanTiming()` in `src/lib/use-admission.ts`).
 
+**Nothing made up about the member.** Personalize and the alert response letter
+(`rebuttal-actions.ts`) go through `inventsInLetter()` in
+`src/modules/compose/letter-facts.ts` (2026-12-21). It compares the AI's lines
+with the member's own story, stakes, years and advocate type, and refuses kratom
+use, a length of time, a health reason, family, a job or military service they
+never mentioned, plus any bill number or statistic nobody gave it. The campaign's
+own wording never counts against a draft. Refused: Personalize leaves the letter
+as it was and says so; the alert page gives the plain letter, which says only
+where the member lives. With no story, years or telling advocate type, the alert
+page doesn't ask the AI at all. Why code and not only the prompt: told "never
+fabricate", the model still turned "advocate type: veteran" into twelve years in
+the Army and chronic pain.
+
 **Setup pop-up.** `SetupRefresher` (in the root layout) shows members who
 aren't set up, or who come back after 7+ days, a three-step card: connect your
 email, how Personalize works, proofread. At most weekly, with "Don't show

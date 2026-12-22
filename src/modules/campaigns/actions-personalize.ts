@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { rewordUseAdmissions, dropBanTiming } from "@/lib/use-admission";
 import { dropSynthAsKratom } from "@/lib/kratom-conflation";
+import { tidyDraft } from "@/modules/compose/draft-check";
+import { inventsInLetter, toldByMember } from "@/modules/compose/letter-facts";
 import { getSafeMode } from "./safe-mode";
 
 /**
@@ -22,7 +24,8 @@ import { getSafeMode } from "./safe-mode";
  *
  * Rate-limited 8/hour per user to keep costs predictable.
  *
- * If Groq can't answer, the member keeps their original letter.
+ * If Groq can't answer, or its letter says something about the member they
+ * never told us (letter-facts.ts), the member keeps their original letter.
  */
 
 const SYSTEM_PROMPT = `You rewrite advocacy emails to sound like the real person sending them.
@@ -34,11 +37,14 @@ Input:
 Your job:
   1. Keep the substantive policy arguments (KCPA framework, distinction between natural-leaf and 7-OH, etc.) intact
   2. Replace generic phrases with the user's authentic voice from their story
-  3. Add ONE specific personal detail near the top — something only this person would say
+  3. Add ONE personal detail near the top, taken from their story and no stronger than they put it
   4. Keep length similar to original (do not bloat)
   5. Preserve template placeholders ({{recipient_title}}, {{recipient_last_name}}, etc.) as-is
   6. Match the user's tone — if their story is clinical, stay clinical; if heartfelt, stay heartfelt
-  7. NEVER fabricate facts. Only use what the user wrote.
+  7. This goes to an official under the user's real name, so it must be TRUE. Only use what the user wrote.
+     Never add that they, or someone they know, use kratom, for how long, or what it does for them; a job,
+     family, health or relief; a bill, a number or an event. "(not provided)" means say nothing about it.
+     Someone else's story stays theirs. If the story is thin, change little.
   8. NEVER mention you're an AI or that this is rewritten
   9. "Kratom" means the natural leaf. NEVER write that kratom includes, covers or means 7-OH products,
      concentrates, pseudoindoxyl, or synthetic or semi-synthetic analogues: those are different products,
@@ -106,7 +112,7 @@ export async function personalizeCampaignBody(input: {
     banned
       ? `  Years used kratom (in the past): ${profile.kratom_years ?? "(not provided)"}`
       : `  Years using kratom: ${profile.kratom_years ?? "(not provided)"}`,
-    `  Advocate type: ${profile.advocate_type ?? "(consumer)"}`,
+    `  Advocate type: ${profile.advocate_type ?? "(not provided)"}`,
     `  What's at stake if banned: ${(profile as { lose_if_banned?: string | null }).lose_if_banned ?? "(not provided)"}`,
     "",
     `User's kratom story (authentic voice source):`,
@@ -126,8 +132,8 @@ export async function personalizeCampaignBody(input: {
       : []),
     ...(banned
       ? [
-          `SAFETY: kratom is banned in ${banned}, where this user lives. Write about their kratom use ONLY in plain`,
-          "past tense, e.g. \"I used kratom for four years\". Do NOT tie their use to the ban: never write \"before the",
+          `SAFETY: kratom is banned in ${banned}, where this user lives. If they wrote about using kratom, say it ONLY`,
+          "in plain past tense, e.g. \"I used kratom\". Do NOT tie their use to the ban: never write \"before the",
           "ban\", \"until the ban\" or \"before it was banned\". Never say or imply they use, buy or have kratom now.",
           "Do NOT add where the user lives (no state, city or region), even if their story mentions it. Keep any",
           "place names already in the template exactly as they are.",
@@ -161,18 +167,25 @@ export async function personalizeCampaignBody(input: {
       }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("PERSONALIZE_TIMEOUT")), 9_000)),
     ]);
-    const personalized = r.parsed?.personalized_body;
+    const raw = r.parsed?.personalized_body;
+    const personalized = typeof raw === "string" ? tidyDraft(raw) : "";
+    const own = tidyDraft(input.campaignBody);
     const whatChanged = r.parsed?.what_changed;
-    if (typeof personalized !== "string" || personalized.length < 100) {
+    if (personalized.length < 100) {
       return { error: "The AI writer sent back an incomplete letter. Your letter is unchanged: tap Personalize again." };
     }
     // Belt and braces: models don't always obey. Lines counting synthetics as
     // kratom go (PJ round 5, bug 6); in safe mode, current use is reworded and
     // "before the ban" comes off (bug 7). The campaign's own wording stays.
-    let letter = dropSynthAsKratom(personalized, input.campaignBody);
-    if (banned) letter = dropBanTiming(rewordUseAdmissions(letter), input.campaignBody);
+    let letter = dropSynthAsKratom(personalized, own);
+    if (banned) letter = dropBanTiming(rewordUseAdmissions(letter), own);
     if (letter.length < 100) {
       return { error: "The AI writer sent back an incomplete letter. Your letter is unchanged: tap Personalize again." };
+    }
+    // The rule in the prompt isn't enough: on 2026-12-21 it still added "for years"
+    // and "for relief" to stories that said neither.
+    if (inventsInLetter(letter, { told: toldByMember(profile), own })) {
+      return { error: "The AI writer added something your story doesn't say, so we threw that draft away. Your letter is unchanged: tap Personalize again, or add a line about yourself and send it." };
     }
     return {
       ok: true,
