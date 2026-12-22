@@ -249,7 +249,7 @@ async function websiteMeetings(host, { from, until, place, stop }) {
   for (const d of [...r.docs, ...r.pages]) {
     if (!d.date || d.date < back || d.date > until) continue;
     const { onDocket, mentions, past } = docketItems(d.text, d.date), body = bodyOf(d.label, d.text);
-    if (onDocket.length + mentions.length + past.length && !(sighting?.on >= d.date)) sighting = { on: d.date, url: d.url };
+    if (onDocket.length + mentions.length + past.length && !(sighting?.on >= d.date)) sighting = { on: d.date, url: d.url, quote: [...onDocket, ...mentions, ...past][0].EventItemTitle };
     if (d.date < from) continue;
     const doubt = agendaDoubt(d.text, { place, date: d.date, body }), rank = (onDocket.length && !doubt ? 4 : 0) + (onDocket.length ? 2 : 0) + (mentions.length ? 1 : 0);
     const key = `${d.date}|${body ?? ""}`;
