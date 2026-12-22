@@ -43,6 +43,7 @@ import { groundedGenerate } from "./lib/grounded-ai.mjs";
 import { searxngConfigured, searxngSearchDetailed } from "./lib/searxng.mjs";
 import { resolveLocality, STATE_NAMES } from "./lib/geo-resolver.mjs";
 import { placeNameOf } from "./lib/ban-verify.mjs";
+import { staleMeeting } from "./lib/vote-watch.mjs";
 import {
   discoverMeetings,
   globalPortalQueries,
@@ -234,13 +235,15 @@ async function loadWarmSeeds() {
   // gives the date; the agenda page does, and a verified hit here is what lets
   // the vote publish with reminders (two sources, meeting-autoapprove.mjs).
   try {
-    const { data } = await sb.from("local_vote_watches")
-      .select("state, place")
+    const { data, error } = await sb.from("local_vote_watches")
+      .select("state, place, municipal_meetings(meeting_at, moderation_status)")
       .eq("status", "pending")
-      .is("meeting_id", null)
       .order("last_seen_at", { ascending: false })
-      .limit(12);
-    for (const r of data ?? []) add(r.state, `${r.place}, ${r.state}`);
+      .limit(100);
+    if (error) console.log(`  ⚠ pending votes not read: ${error.message.slice(0, 100)}`);
+    // A meeting that was rejected or has passed does not answer "when is the vote?".
+    const undated = (data ?? []).filter((r) => staleMeeting(r.municipal_meetings)).slice(0, 12);
+    for (const r of undated) add(r.state, `${r.place}, ${r.state}`);
   } catch { /* an optional lane must never sink the run */ }
 
   // Then, so WARM_SEED_LIMIT can never squeeze them out: towns named by a

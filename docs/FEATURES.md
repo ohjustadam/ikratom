@@ -734,7 +734,7 @@ What runs now:
 |---|---|---|
 | Watcher | `scripts/watch-pending-votes.mjs`, hourly, before auto-approve | Reads each approved local alert once (`policy_alerts.vote_watch_checked_at`), asks the free router whether a vote is still pending, opens a `local_vote_watches` row (mig 0341). Reads SOURCE text only, never the classifier's summary. |
 | Heads-up | same script | In-state members, kind `vote_watch` (category `meetings`, so the meeting mute applies), only when the story's own text proves the state (`state_pinned`, mig 0343), the story is ≤7 days old and at most 5 per run. |
-| Date search | `discover-municipal-meetings.mjs` warm lane | Open watches without a meeting are searched first. |
+| Date search | `discover-municipal-meetings.mjs` warm lane | Open watches without an upcoming meeting are searched first. A rejected or passed meeting does not count (`staleMeeting`, 2026-12-22): Whatcom County, WA stayed tied to its December 1 session and its January 12 hearing had to be added by hand. |
 | Two sources | `lib/meeting-autoapprove.mjs` + `auto-approve-meetings.mjs` | A code-verified agenda row at 0.75 publishes when a pending watch has the same state and strict place (`placeKey` keeps "County"). Nothing under 0.75, nothing model-scored. Then the existing new-hearing notice and 7/3/1-day reminders fire. |
 | Louder review | `alert-pending-meetings.mjs` | Within 5 days of a held meeting, every admin is paged, not only the owner. |
 | Scoreboard | `scripts/score-before-the-vote.mjs`, daily | One `scraper_runs` row (`score_before_the_vote`) on /admin/automation: "had the date" and "heard it was coming", each 3+ days ahead. |

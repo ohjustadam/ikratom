@@ -178,6 +178,28 @@ export function corroboratingWatch(m, watches) {
 }
 
 /**
+ * Why the meeting a watch points at does not answer "when is the vote?", or
+ * null if it does. A watch with a good meeting is left out of the priority date
+ * search and sends no heads-up, so counting a rejected row or last month's
+ * session as good hides the next vote. Whatcom County, WA stayed tied to its December 1 session while the
+ * council set a January 12 hearing (2026-12-22). A day's grace, because a
+ * meeting with no known start time is stored at local noon.
+ */
+export function staleMeeting(meeting, now = new Date()) {
+  if (!meeting) return "gone";
+  if (meeting.moderation_status === "rejected") return "rejected";
+  if (Date.parse(meeting.meeting_at) < now.getTime() - DAY) return "past";
+  return null;
+}
+
+/** The soonest upcoming meeting in the watch's own state and strict place. */
+export function nextMeetingFor(watch, meetings) {
+  return (meetings ?? [])
+    .filter((m) => m.state === watch.state && placeKey(m.locality) === watch.place_key)
+    .sort((a, b) => Date.parse(a.meeting_at) - Date.parse(b.meeting_at))[0] ?? null;
+}
+
+/**
  * The scoreboard. For each ban that passed, two questions:
  *   heard: did anything reach members naming the place 3+ days before the vote?
  *   dated: did members have the DATE 3+ days before (an approved meeting or a

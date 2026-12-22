@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import {
   placeKey, coreKey, coreKeys, stateSuffix, cleanPlace, isLocalStory,
-  readVerdict, pinState, corroboratingWatch, scoreWarnings, CORROBORATED_FLOOR,
+  readVerdict, pinState, corroboratingWatch, scoreWarnings, staleMeeting, nextMeetingFor, CORROBORATED_FLOOR,
 } from "../scripts/lib/vote-watch.mjs";
 import { isAutoApprovable } from "../scripts/lib/meeting-autoapprove.mjs";
 
@@ -116,5 +116,34 @@ describe("scoreWarnings", () => {
     expect(s.rows.map((r) => r.leadDays)).toEqual([6, 1, null]);
     expect(s.rows.map((r) => r.datedLeadDays)).toEqual([6, null, null]);
     expect(s).toMatchObject({ total: 3, heard: 1, dated: 1, heardPct: 33, datedPct: 33 });
+  });
+});
+
+describe("staleMeeting and nextMeetingFor", () => {
+  const now = new Date("2026-12-22T15:00:00Z");
+  const at = (meeting_at: string, moderation_status = "approved") => ({ meeting_at, moderation_status });
+
+  it("does not count a rejected, passed or deleted meeting", () => {
+    expect(staleMeeting(at("2027-04-06T12:00:00Z", "rejected"), now)).toBe("rejected"); // Joplin's hotel tax question
+    expect(staleMeeting(at("2026-12-01T08:00:00Z"), now)).toBe("past"); // Whatcom's December session
+    expect(staleMeeting(undefined, now)).toBe("gone");
+  });
+
+  it("keeps an upcoming meeting, one waiting for review, and one held today", () => {
+    expect(staleMeeting(at("2027-01-13T02:00:00Z"), now)).toBeNull();
+    expect(staleMeeting(at("2027-01-25T18:00:00Z", "pending_review"), now)).toBeNull();
+    expect(staleMeeting(at("2026-12-22T14:00:00Z"), now)).toBeNull();
+  });
+
+  it("picks the soonest meeting in the same state and strict place", () => {
+    const watch = { state: "WA", place_key: placeKey("Whatcom County") };
+    const meetings = [
+      { id: "later", state: "WA", locality: "Whatcom County, WA", meeting_at: "2027-01-27T02:00:00Z" },
+      { id: "next", state: "WA", locality: "Whatcom County, WA", meeting_at: "2027-01-13T02:00:00Z" },
+      { id: "other-state", state: "OR", locality: "Whatcom County, OR", meeting_at: "2027-01-02T02:00:00Z" },
+      { id: "other-place", state: "WA", locality: "Everett, WA", meeting_at: "2027-01-07T02:30:00Z" },
+    ];
+    expect(nextMeetingFor(watch, meetings)?.id).toBe("next");
+    expect(nextMeetingFor({ state: "WA", place_key: placeKey("Sequim") }, meetings)).toBeNull();
   });
 });
