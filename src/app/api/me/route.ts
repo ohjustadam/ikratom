@@ -4,6 +4,7 @@ import { getCachedAuthProfile } from "@/lib/supabase/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { readLocale } from "@/modules/auth/actions-locale";
 import { hasSupabaseAuthCookie, localeFromCookie } from "@/lib/chrome-cookies";
+import { MAX_CLOSED_NOTICES } from "@/lib/closed-notices";
 import { tourDue } from "@/modules/tutorials/tour-steps";
 
 /**
@@ -51,6 +52,8 @@ export type ChromeMe = {
   inviteCode: string | null;
   // Has a guided tour they haven't seen yet (src/modules/tutorials/tour-steps.ts).
   tourDue: boolean;
+  // Site-wide notices closed on any of their devices (hidden_items, 0369).
+  closedNotices: string[];
   ui: {
     theme: string | null;
     accent: string | null;
@@ -79,6 +82,7 @@ const ANON: ChromeMe = {
   unreadLounge: 0,
   inviteCode: null,
   tourDue: false,
+  closedNotices: [],
   ui: { theme: null, accent: null, accentHex: null, mode: null },
 };
 
@@ -149,7 +153,7 @@ export async function GET() {
     // because a server action is callable from the browser and must not take
     // a user id as an argument.
     const sb = await (await import("@/lib/supabase/server")).createClient();
-    const [notifications, dms, invite, integ, lounge] = await Promise.all([
+    const [notifications, dms, invite, integ, lounge, closed] = await Promise.all([
       Promise.resolve(
         sb.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null),
       ).then((r) => r.count ?? 0).catch(() => 0),
@@ -165,6 +169,10 @@ export async function GET() {
       Promise.resolve(sb.rpc("lounge_unread_count"))
         .then((r) => (typeof r.data === "number" ? r.data : 0))
         .catch(() => 0),
+      Promise.resolve(
+        sb.from("hidden_items").select("item_key").eq("user_id", userId).like("item_key", "notice:%")
+          .order("hidden_at", { ascending: false }).limit(MAX_CLOSED_NOTICES),
+      ).then((r) => (r.data ?? []).map((n) => n.item_key as string).reverse()).catch(() => []),
     ]);
 
     const me: ChromeMe = {
@@ -187,6 +195,7 @@ export async function GET() {
       unreadLounge: lounge,
       inviteCode: invite?.invite_code ?? null,
       tourDue: tourDue(profile.tour_seen),
+      closedNotices: closed,
       ui: {
         theme: profile.ui_theme ?? null,
         accent: profile.ui_accent ?? null,

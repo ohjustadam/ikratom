@@ -2,17 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "@/components/Link";
-import { liveStatus, showInBar } from "@/lib/live-events";
+import { CloseNoticeButton } from "@/components/notices/CloseNoticeButton";
+import { useClosedNotices } from "@/components/notices/closed-store";
+import { pickLiveNotice } from "@/lib/closed-notices";
+import { showInBar } from "@/lib/live-events";
 import type { LiveBarEvent } from "@/lib/live-events-data";
 
 /**
  * Site-wide bar for a hearing we stream: "LIVE NOW" while it runs, a heads-up
  * the day before, and the replay for as long as the row's feature_until says.
  * Decided by the visitor's clock (re-checked each minute), because the layout
- * around it is cached for up to 15 minutes.
+ * around it is cached for up to 15 minutes. That also means a closed one is
+ * never drawn: by the first render that shows anything, the list of closed
+ * notices has been read.
  */
 export function LiveNowBarClient({ events }: { events: LiveBarEvent[] }) {
   const [now, setNow] = useState<number | null>(null);
+  const closed = useClosedNotices();
   useEffect(() => {
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 60_000);
@@ -20,14 +26,9 @@ export function LiveNowBarClient({ events }: { events: LiveBarEvent[] }) {
   }, []);
   if (now === null) return null;
 
-  const shown = events.filter((e) => showInBar(e, now));
-  if (shown.length === 0) return null;
-  // A live one wins; then the next upcoming; then the latest replay.
-  const pick =
-    shown.find((e) => liveStatus(e, now) === "live") ??
-    shown.find((e) => liveStatus(e, now) === "upcoming") ??
-    shown[shown.length - 1];
-  const status = liveStatus(pick, now);
+  const notice = pickLiveNotice(events.filter((e) => showInBar(e, now)), closed, now);
+  if (!notice) return null;
+  const { event: pick, status } = notice;
 
   const tone =
     status === "live"
@@ -40,8 +41,8 @@ export function LiveNowBarClient({ events }: { events: LiveBarEvent[] }) {
 
   return (
     <div className={`border-b-2 ${tone}`}>
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
-        <p className="min-w-0 text-sm">
+      <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 sm:gap-3 sm:px-6 lg:px-8">
+        <p className="min-w-0 flex-1 text-sm">
           <span className="mr-2 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest">
             {status === "live" && <span className="h-2 w-2 animate-pulse rounded-full bg-red-400" aria-hidden="true" />}
             {label}
@@ -54,6 +55,7 @@ export function LiveNowBarClient({ events }: { events: LiveBarEvent[] }) {
         >
           {cta}
         </Link>
+        <CloseNoticeButton noticeKey={notice.key} title={pick.title} className="-mr-2" />
       </div>
     </div>
   );

@@ -44,6 +44,8 @@ export type PublicEmergencyBanner = {
   ctaLabel: string | null;
   ctaHref: string | null;
   severity: "info" | "urgent" | "critical";
+  /** When this notice was switched on (0369): part of what "closed" remembers. */
+  startedAt: string | null;
 };
 
 const EMPTY: PublicEmergencyBanner = {
@@ -53,6 +55,7 @@ const EMPTY: PublicEmergencyBanner = {
   ctaLabel: null,
   ctaHref: null,
   severity: "urgent",
+  startedAt: null,
 };
 
 export const getPublicEmergencyBanner = unstable_cache(
@@ -68,7 +71,7 @@ export const getPublicEmergencyBanner = unstable_cache(
       const { data } = await sb
         .from("site_config")
         .select(
-          "emergency_mode, emergency_title, emergency_body, emergency_cta_label, emergency_cta_href, emergency_severity"
+          "emergency_mode, emergency_title, emergency_body, emergency_cta_label, emergency_cta_href, emergency_severity, emergency_started_at"
         )
         .eq("id", true)
         .maybeSingle();
@@ -80,6 +83,7 @@ export const getPublicEmergencyBanner = unstable_cache(
         emergency_cta_label: string | null;
         emergency_cta_href: string | null;
         emergency_severity: "info" | "urgent" | "critical" | null;
+        emergency_started_at: string | null;
       } | null;
 
       if (!row) return EMPTY;
@@ -90,6 +94,7 @@ export const getPublicEmergencyBanner = unstable_cache(
         ctaLabel: row.emergency_cta_label,
         ctaHref: row.emergency_cta_href,
         severity: row.emergency_severity ?? "urgent",
+        startedAt: row.emergency_started_at,
       };
     } catch {
       return EMPTY;
