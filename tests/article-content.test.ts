@@ -166,6 +166,11 @@ describe("extractArticleContent — self-hosted publisher video", () => {
     expect(videos).toMatchObject([{ type: "video_file", via: "embed", url: "https://static-clips.fox.com/x/44855801484_syndication.mp4" }]);
   });
 
+  it.each(["&amp;", "&amp;amp;"])("unescapes a picture address written with %s", (amp) => {
+    const html = `<html><head><meta property="og:image" content="https://gray-kvly-prod.gtv-cdn.com/resizer/v2/A.jpg?auth=8f${amp}width=1200"></head><body><article>${para(1)}${para(2)}</article></body></html>`;
+    expect(extractArticleContent(html, "https://www.valleynewslive.com/s").media[0].url).toBe("https://gray-kvly-prod.gtv-cdn.com/resizer/v2/A.jpg?auth=8f&width=1200");
+  });
+
   it("skips a signed link that stops working within hours", () => {
     const html = page(ldVideo("https://fastly-signed-us-east-1-prod.brightcovecdn.com/x/main.mp4", "https://cdn.pub.com/t.jpg"), para(1) + para(2));
     expect(extractArticleContent(html, "https://pub.com/s").videos).toEqual([]);

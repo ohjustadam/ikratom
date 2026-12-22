@@ -108,8 +108,12 @@ export function isInsideStory(html, key, text) {
   });
 }
 
-/** { title } when readable, { gone: true } when deleted or private, {} when unknown.
- *  A 403 on a file is "unknown": some stations refuse servers, not visitors. */
+/**
+ * { title } when readable, { gone: true } when deleted or private, {} when unknown.
+ * A 403 on a file is "unknown": some stations refuse servers, not visitors.
+ * @param {any} item
+ * @returns {Promise<{ title?: string | null, gone?: boolean }>}
+ */
 export async function lookupVideo(item) {
   if (item.type === "video_file") {
     try {

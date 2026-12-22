@@ -98,7 +98,9 @@ function extractParagraphs(regionHtml) {
 }
 
 function abs(url, base) {
-  try { return new URL(url, base).href; } catch { return null; }
+  // An "&amp;" left in an address is a 400 at many picture servers (1,409
+  // broken pictures, 2026-12-21). Some sites escape theirs twice.
+  try { return new URL(String(url).replace(/&(?:amp;)+/g, "&"), base).href; } catch { return null; }
 }
 
 const IMG_SKIP = /\b(sprite|spacer|pixel|tracking|1x1|avatar|logo|icon|favicon|ad[-_]|doubleclick|gravatar|emoji)\b/i;

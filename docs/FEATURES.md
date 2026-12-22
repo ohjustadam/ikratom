@@ -67,6 +67,12 @@ How each feature works and why. Moved word for word from `STATE_OF_PLAY.md` on 2
   Since 2026-11-06 a story with no text shows its headline as its summary,
   because AI summaries of a headline alone invented facts. `summarize-news`
   waits for extraction to finish, and `enrich-news` only scores stories.
+- **Which videos a story shows (2026-12-21, #1311).** `article-content.mjs` only
+  lists a page's videos as candidates; `storyVideos()` in
+  `scripts/lib/story-videos.mjs` decides, for every type. A clip stays when its
+  own title fits the story or the publisher put the player inside the text.
+  Newscasts, promos and dead links go. To redo one story's media:
+  `extract-news-content.mjs --id <uuid> --media-only`.
 - **News twins (2026-11-24, migration 0330).** One story arrives under several
   Google News URLs and only collapses once `resolve-news-urls` fills
   `resolved_url`. The insert-time dedupe never saw it, so 7,511 twin rows
