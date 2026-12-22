@@ -24,6 +24,20 @@ describe("an AI draft can't make things up about the member", () => {
     const theirs = ["6 years using kratom", "I started taking kratom after my surgery."];
     expect(inventsAboutMember("I have used kratom for six years.", theirs)).toBe(false);
   });
+  it("knows somebody else's use from the writer's own", () => {
+    const brother = ["My brother takes kratom and I worry he will lose it if it is banned."];
+    // A real draft the first version threw out by mistake.
+    expect(inventsAboutMember("I am a resident of Tulsa and a family member of someone who uses kratom. My brother takes kratom and I worry he will lose access if it is banned.", brother)).toBe(false);
+    expect(inventsAboutMember("I use kratom, and so does my brother.", brother)).toBe(true);
+    const nurse = ["I am a nurse and I see patients who are afraid to talk about kratom with their doctors."];
+    expect(inventsAboutMember("I am a nurse and I see patients who use kratom every day.", nurse)).toBe(false);
+    expect(inventsAboutMember("As a nurse, I have used kratom myself.", nurse)).toBe(true);
+  });
+  it.each([
+    "Been using it since 2019.", "Kratom gave me my life back.", "I started drinking kratom tea after a back injury.", "It works for me. Kratom is how I get through a shift, and I've relied on it.",
+  ])("lets a member's own use through when their story says it: %s", (story) => {
+    expect(inventsAboutMember("I am a constituent who has used kratom, and I rely on it.", [story])).toBe(false);
+  });
   it("still catches a made-up number of years when only use was shared", () => {
     expect(inventsAboutMember("I have used it for ten years.", ["I use kratom tea."])).toBe(true);
   });
