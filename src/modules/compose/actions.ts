@@ -319,16 +319,15 @@ Write the email now.`;
         // Low effort: at 900 tokens the model often spent them all thinking.
         { maxTokens: 900, temperature: 0.5, extra: { reasoning_effort: "low" } },
       );
-      const draft = {
-        subject: tidyDraft(r.data?.subject ?? "").slice(0, 200),
-        body: tidyDraft(r.data?.body ?? "").slice(0, 4000),
-      };
-      const letter = safeDraft(draft, safety);
-      // Checked as written and as reworded: "I'm a kratom consumer" becomes "I
-      // was one", and either way they have to have told us.
-      const invented = [draft, letter].some((d) => d && inventsAboutMember(`${d.subject}\n${d.body}`, told));
+      const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200);
+      const body = tidyDraft(r.data?.body ?? "").slice(0, 4000);
+      const letter = safeDraft({ subject, body }, safety);
+      // Checked as written and as reworded: either way they have to have told us.
+      const invented = inventsAboutMember(`${subject}\n${body}`, told)
+        || (!!letter && inventsAboutMember(`${letter.subject}\n${letter.body}`, told));
       if (!letter?.subject || letter.body.length < 80 || invented) {
-        return { ok: true, ...fallback(), provider: "template" };
+        const fb = fallback();
+        return { ok: true, ...fb, provider: "template" };
       }
       return { ok: true, ...letter, provider: r.provider };
     } catch {
