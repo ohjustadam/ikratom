@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { draftOfficialEmail, getComposePrefill, logOfficialContact } from "./actions";
 import { buildDefaultLetter, officialGreeting } from "./default-letter";
-import { fillGroupTemplate } from "./letter-templates";
+import { fillGroupTemplate, withoutHome } from "./letter-templates";
 import {
   buildGmailComposeUrl,
   preferGmailAppOnAndroid,
@@ -91,8 +91,9 @@ export function ComposeModal({
         if (cancelled) return;
         if (template) {
           const known = templateValues(official, r.sender);
-          setSubject(fillGroupTemplate(template.subject, known) || r.subject);
-          setBody(fillGroupTemplate(template.body, known));
+          const adapt = (t: string) => (r.sender.hideHome ? withoutHome(t) : t);
+          setSubject(fillGroupTemplate(adapt(template.subject), known) || r.subject);
+          setBody(fillGroupTemplate(adapt(template.body), known));
         } else {
           setSubject(r.subject);
           setBody(r.body);

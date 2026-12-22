@@ -154,7 +154,7 @@ export function DraftResponsePanel({
 
       {pending && (
         <p className="mt-3 text-sm text-zinc-300">
-          ⏳ Drafting your letter via AI router… (Groq → Ollama → Gemini fallback)
+          ⏳ Drafting your letter… The AI is Groq, with our own Ollama as the backup. Your details go to no other AI.
         </p>
       )}
 

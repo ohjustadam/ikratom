@@ -4,12 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { completeStructured } from "@/lib/ai";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanRecordNonce } from "@/lib/send-record";
+import { getSafeMode } from "@/modules/campaigns/safe-mode";
 import {
   buildDefaultLetter,
   type LetterContext,
   type OfficialLite,
 } from "./default-letter";
 import { inventsAboutMember, tidyDraft } from "./draft-check";
+import { letterSafety, safeDraft, safetyPrompt } from "./letter-safety";
 import { productPosition, type ProductPrefs } from "./product-position";
 
 /**
@@ -20,6 +22,10 @@ import { productPosition, type ProductPrefs } from "./product-position";
  * PRIVACY: the AI prompt gets name + city/state + story fields only — never
  * street or ZIP (same rule as actions-personalize.ts). Signatures are
  * name + city/state.
+ *
+ * BANNED STATES: a member whose state bans kratom gets letter-safety.ts, unless
+ * they turned safe mode off: no line says they use it now, and a letter to
+ * another state's official doesn't say where they live.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,7 +99,11 @@ export async function getComposePrefill(input: {
   hasStory: boolean;
   /** The viewer's own details, for filling template {{placeholders}} client-side.
    *  Private to the viewer (it is their own profile); never rendered to others. */
-  sender: { name: string | null; city: string | null; state: string | null };
+  sender: {
+    name: string | null; city: string | null; state: string | null;
+    /** Banned-state safe mode: this letter must not say, or ask, where they live. */
+    hideHome: boolean;
+  };
 }> {
   try {
     const sb = await createClient();
@@ -101,10 +111,11 @@ export async function getComposePrefill(input: {
 
     let sender: { fullName?: string | null; city?: string | null; state?: string | null } & ProductPrefs = {};
     let hasStory = false;
+    let safeModePref: boolean | null = null;
     if (user) {
       const { data: p } = await sb
         .from("profiles")
-        .select("full_name, city, state, kratom_story, seven_oh_stance, kratom_focus")
+        .select("full_name, city, state, kratom_story, banned_state_safe_mode, seven_oh_stance, kratom_focus")
         .eq("id", user.id)
         .single();
       sender = {
@@ -112,12 +123,16 @@ export async function getComposePrefill(input: {
         sevenOhStance: p?.seven_oh_stance, kratomFocus: p?.kratom_focus,
       };
       hasStory = !!p?.kratom_story && p.kratom_story.trim().length >= 80;
+      safeModePref = p?.banned_state_safe_mode ?? null;
     }
 
-    const [official, bill] = await Promise.all([
+    const [official, bill, safeMode] = await Promise.all([
       resolveOfficial(sb, input.official),
       resolveBill(sb, input.billId),
+      getSafeMode(sb, sender.state, safeModePref),
     ]);
+    const hideHome = !!letterSafety(safeMode, sender, official.state)?.hideHome;
+    if (hideHome) sender = { ...sender, city: null, state: null };
 
     const letter = buildDefaultLetter({
       official,
@@ -132,7 +147,7 @@ export async function getComposePrefill(input: {
     });
     return {
       ...letter, signedIn: !!user, hasStory,
-      sender: { name: sender.fullName ?? null, city: sender.city ?? null, state: sender.state ?? null },
+      sender: { name: sender.fullName ?? null, city: sender.city ?? null, state: sender.state ?? null, hideHome },
     };
   } catch {
     // Never throw to the route error boundary — hand back a generic letter,
@@ -150,7 +165,7 @@ export async function getComposePrefill(input: {
         ? { kind: input.kind, stance: input.stance ?? null, ask: clean(input.ask, 300) }
         : null,
     });
-    return { ...letter, signedIn: false, hasStory: false, sender: { name: null, city: null, state: null } };
+    return { ...letter, signedIn: false, hasStory: false, sender: { name: null, city: null, state: null, hideHome: false } };
   }
 }
 
@@ -218,15 +233,20 @@ export async function draftOfficialEmail(input: {
 
     const [{ data: p }, official, bill] = await Promise.all([
       sb.from("profiles")
-        .select("full_name, city, state, advocate_type, kratom_story, kratom_years, lose_if_banned, seven_oh_stance, kratom_focus")
+        .select("full_name, city, state, advocate_type, kratom_story, kratom_years, lose_if_banned, banned_state_safe_mode, seven_oh_stance, kratom_focus")
         .eq("id", user.id)
         .single(),
       resolveOfficial(sb, input.official),
       resolveBill(sb, input.billId),
     ]);
 
+    const safety = letterSafety(
+      await getSafeMode(sb, p?.state, p?.banned_state_safe_mode), { city: p?.city, state: p?.state }, official.state,
+    );
     const sender = {
-      fullName: p?.full_name, city: p?.city, state: p?.state,
+      fullName: p?.full_name,
+      city: safety?.hideHome ? null : p?.city,
+      state: safety?.hideHome ? null : p?.state,
       sevenOhStance: p?.seven_oh_stance, kratomFocus: p?.kratom_focus,
     };
     const askHint = clean(input.ask, 300);
@@ -241,14 +261,14 @@ export async function draftOfficialEmail(input: {
 
     const isConstituent = !!p?.state && !!official.state && p.state === official.state;
     const tone = input.tone ?? "personal";
-    const cityState = [p?.city, p?.state].filter(Boolean).join(", ");
+    const cityState = [sender.city, sender.state].filter(Boolean).join(", ");
     const personal: string[] = [];
     // "consumer" and "other" say nothing usable, and the model pads them out
     // ("a long-time consumer of kratom leaf"), so only the telling ones go in.
     if (p?.advocate_type && !["consumer", "other"].includes(p.advocate_type)) {
       personal.push(`Advocate type: ${p.advocate_type}`);
     }
-    if (p?.kratom_years) personal.push(`Years using kratom: ${p.kratom_years}`);
+    if (p?.kratom_years) personal.push(`${safety ? "Years they used kratom (in the past)" : "Years using kratom"}: ${p.kratom_years}`);
     if (p?.lose_if_banned) personal.push(`What's at stake if banned: ${String(p.lose_if_banned).slice(0, 300)}`);
     if (p?.kratom_story) personal.push(`Personal story (use ONE sentence if relevant): "${p.kratom_story.slice(0, 400)}"`);
 
@@ -275,7 +295,7 @@ THE ADVOCATE writing:
   ${personal.join("\n  ")}
 
 TONE: ${tone}
-
+${safetyPrompt(safety)}
 Write the email now.`;
 
     const schema = {
@@ -299,13 +319,18 @@ Write the email now.`;
         // Low effort: at 900 tokens the model often spent them all thinking.
         { maxTokens: 900, temperature: 0.5, extra: { reasoning_effort: "low" } },
       );
-      const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200);
-      const body = tidyDraft(r.data?.body ?? "").slice(0, 4000);
-      if (!subject || !body || body.length < 80 || inventsAboutMember(`${subject}\n${body}`, told)) {
-        const fb = fallback();
-        return { ok: true, ...fb, provider: "template" };
+      const draft = {
+        subject: tidyDraft(r.data?.subject ?? "").slice(0, 200),
+        body: tidyDraft(r.data?.body ?? "").slice(0, 4000),
+      };
+      const letter = safeDraft(draft, safety);
+      // Checked as written and as reworded: "I'm a kratom consumer" becomes "I
+      // was one", and either way they have to have told us.
+      const invented = [draft, letter].some((d) => d && inventsAboutMember(`${d.subject}\n${d.body}`, told));
+      if (!letter?.subject || letter.body.length < 80 || invented) {
+        return { ok: true, ...fallback(), provider: "template" };
       }
-      return { ok: true, subject, body, provider: r.provider };
+      return { ok: true, ...letter, provider: r.provider };
     } catch {
       const fb = fallback();
       return { ok: true, ...fb, provider: "template" };
