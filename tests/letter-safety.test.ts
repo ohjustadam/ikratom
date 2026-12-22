@@ -172,6 +172,7 @@ describe("the letter to a single official", () => {
     ["the home, to another state", "MS", "I used kratom for four years in Lafayette."],
     ["the home, to an official we can't place", null, "I used kratom for four years in Louisiana."],
     ["something they never told us", "LA", "I have used kratom for four years."],
+    ["something they never told us, in the past", "LA", "I was a kratom consumer."],
   ])("gives the plain letter when the AI writes %s", async (why, state, line) => {
     if (why.startsWith("something")) site.profile = { full_name: "Jordan Sample", ...HOME, advocate_type: "veteran" };
     const r = await press(state, `${line} ${ASK}`);
