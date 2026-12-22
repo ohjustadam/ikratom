@@ -12,14 +12,14 @@ import { isMailbox } from "@/lib/mailbox";
  * Inline "draft my response" UI on /alerts/[id].
  *
  * Mission: equalize against astroturf form-letter campaigns. AI drafts
- * a personalized public-comment / opposition letter using the user's
- * profile (name, state, advocate type, kratom story). User reviews,
+ * a personalized letter or public comment using the user's profile (name,
+ * state, advocate type, kratom story, what they prefer). User reviews,
  * tweaks, then copies to clipboard / opens email client / submits to
  * agency portal.
  *
- * Each draft is individually written — different prompt outputs → no
- * two letters look the same. That's the whole point: 500 polished
- * individual comments beats 500 form letters during a BoP rule window.
+ * A member with a story gets an individually written draft; one without gets
+ * the plain letter (alert-letter.ts) to add their own words to. 500 individual
+ * comments beat 500 form letters during a BoP rule window.
  *
  * The email links BCC a send-record copy (B9) unless the member opts out. Copy
  * does not: it is mostly pasted into an agency portal, which has no BCC.
@@ -115,20 +115,20 @@ export function DraftResponsePanel({
           ✍ Draft your response
         </h2>
         <span className="text-[11px] text-zinc-500">
-          AI-drafts a personalized letter you edit + send. ~10 seconds.
+          A letter in your name that you edit + send. ~10 seconds.
         </span>
       </div>
 
       {!draft && !pending && (
         <div className="mt-3 space-y-3">
           <p className="text-sm text-zinc-300">
-            One click. The AI uses your profile (name, state, your kratom story
-            if you&apos;ve set one) to draft an individually-written letter
-            opposing this. You review, tweak, copy — or send via your email.
+            One click. If your profile has your kratom story, the AI writes it
+            into a letter about this. If not, you get a short plain letter to
+            add your own words to. You review, tweak, copy, or send via your email.
           </p>
           <p className="text-[11px] text-zinc-500">
-            Each draft is unique. Astroturf groups submit form letters; we
-            submit 500 individually-written ones. That&apos;s the lever.
+            The letter doesn&apos;t take a side on leaf, extracts or 7-OH unless
+            your profile or your story does.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -259,9 +259,8 @@ export function DraftResponsePanel({
             </p>
           )}
           <p className="text-[11px] text-zinc-500">
-            💡 Personalize the letter before submitting — agencies count
-            duplicate text as one comment. Yours is already unique; tweaks
-            make it even harder to discount. Headline: {alertTitle.slice(0, 60)}…
+            💡 Add a line of your own before you send it. Agencies often count
+            letters with the same text as one comment. Headline: {alertTitle.slice(0, 60)}…
           </p>
         </div>
       )}

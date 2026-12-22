@@ -21,6 +21,17 @@ export type ProductPrefs = {
   kratomFocus?: string | null;
 };
 
+/** What every AI letter prompt is told about products. It goes with a "POSITION:"
+ *  line holding productPosition(), or "(none given)". */
+export const PRODUCT_RULE = `"Kratom" is the leaf of a tree. Concentrated or lab-made 7-OH is a
+     different product, even when it is sold as kratom. Say so in one plain
+     sentence. If POSITION is given, ask for that and nothing beyond it. If it
+     isn't, but their own story asks for something (such as keeping leaf,
+     extracts or 7-OH available), ask for that. Otherwise stay neutral: don't
+     say or hint that leaf, extracts or 7-OH should be allowed, protected or
+     restricted, or that one is safer than another. Ask only for a clear,
+     evidence-based law.`;
+
 export function productPosition({ sevenOhStance, kratomFocus }: ProductPrefs = {}): string | null {
   const lines: string[] = [];
   if (kratomFocus === "leaf") {

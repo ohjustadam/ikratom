@@ -124,7 +124,7 @@ export function buildActionPlan(stance: Stance, sig: LeverageSignal): ActionPlan
         alt_channels: ["constituent_meeting", "email"],
         talking_points: [
           "Frame as a CONSTITUENT-PROTECTION issue, not a substance-rights debate.",
-          "Distinguish natural leaf (the consumer product) from 7-OH-enriched / synthetic (the real concern).",
+          "Explain that the kratom leaf and concentrated 7-OH are different products, and that a law should say which one it means.",
           "Cite specific district businesses that depend on legal kratom (retailers, herbal shops).",
           "Cite mainstream usage stats: ~2M Americans use it, primarily for pain / wellness.",
           "Request a one-on-one meeting with their healthcare/judiciary aide — staffers shape the position.",
@@ -147,8 +147,8 @@ export function buildActionPlan(stance: Stance, sig: LeverageSignal): ActionPlan
         talking_points: [
           "DO call, not just email — phone-call volume to a hostile rep's office shows up in their daily tally.",
           "Lead with: 'I'm a constituent who uses kratom for [specific personal reason].' Names + stories > stats.",
-          "Distinguish leaf from 7-OH IMMEDIATELY — many hostile reps don't realize the distinction exists.",
-          "Ask: 'Will you commit to amending this bill to exempt natural-leaf kratom?'",
+          "Say early that the leaf and concentrated 7-OH are different products — many hostile reps don't realize it.",
+          "Ask: 'Which products does this bill cover, and what is the evidence on each one?' If you want the leaf, extracts or 7-OH kept available, ask for that by name.",
           "If they've taken pharma / alcohol / tobacco donations, raise the conflict directly but respectfully.",
         ],
         watch_outs: [
@@ -167,8 +167,8 @@ export function buildActionPlan(stance: Stance, sig: LeverageSignal): ActionPlan
         primary_channel: "letter",
         alt_channels: ["email", "constituent_meeting"],
         talking_points: [
-          "Send a CONSTITUENT LETTER asking explicitly: 'What is your position on natural-leaf kratom for adult consumer use?'",
-          "Include a single concrete ask: 'If a bill to ban kratom comes to your desk, will you commit to supporting an exemption for natural leaf?'",
+          "Send a CONSTITUENT LETTER asking explicitly: 'What is your position on kratom, and on concentrated 7-OH?'",
+          "Include a single concrete ask: 'If a kratom bill comes to your desk, will you make sure it says which products it covers and shows the evidence for it?'",
           "Mention you'll be watching their public statements + sponsorship list — accountability framing.",
           "Don't dump every kratom argument on them — they haven't asked. One question, one reply.",
         ],
