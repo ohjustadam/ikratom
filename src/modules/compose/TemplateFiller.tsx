@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { fillTemplate, missingRequired, placeholdersIn, PLACEHOLDER_PROMPTS, templatesFor } from "./letter-templates";
+import { fillTemplate, missingRequired, placeholdersIn, PLACEHOLDER_PROMPTS, templatesFor, withoutHome } from "./letter-templates";
 
 /**
  * "Start from a template": pick a pre-written letter, see every blank it needs,
@@ -10,16 +10,21 @@ import { fillTemplate, missingRequired, placeholdersIn, PLACEHOLDER_PROMPTS, tem
  * letters complete"). Applying replaces the subject/body, which stay editable.
  */
 export function TemplateFiller({
-  kind, known, onApply,
+  kind, known, hideHome = false, onApply,
 }: {
   kind: "local" | "bill" | "legislator";
   known: Record<string, string | null | undefined>;
+  /** Banned-state safe mode: use, and ask for, nothing about where they live. */
+  hideHome?: boolean;
   onApply: (subject: string, body: string) => void;
 }) {
   const templates = templatesFor(kind);
   const [id, setId] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
-  const tpl = templates.find((t) => t.id === id) ?? null;
+  const tpl = useMemo(() => {
+    const t = templatesFor(kind).find((x) => x.id === id);
+    return t && hideHome ? { ...t, subject: withoutHome(t.subject), body: withoutHome(t.body) } : t ?? null;
+  }, [kind, id, hideHome]);
   const names = useMemo(() => (tpl ? placeholdersIn(tpl.subject, tpl.body).filter((n) => n !== "bill_suffix") : []), [tpl]);
   const merged: Record<string, string | null | undefined> = { ...known, ...values };
   const missing = missingRequired(names, merged);
@@ -44,7 +49,7 @@ export function TemplateFiller({
                 <label className="block text-[11px] text-zinc-400" htmlFor={`ph-${n}`}>
                   {p.label}{p.optional ? " (optional)" : ""}{isMissing && <span className="text-amber-300"> · needed</span>}
                 </label>
-                {n === "my_story" ? (
+                {n === "my_story" || n === "my_position" ? (
                   <textarea id={`ph-${n}`} rows={2} value={v} placeholder={p.hint} maxLength={600}
                     onChange={(e) => setValues((s) => ({ ...s, [n]: e.target.value }))}
                     className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-100" />

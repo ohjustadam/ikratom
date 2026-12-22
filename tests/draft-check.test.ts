@@ -32,6 +32,9 @@ describe("an AI draft can't make things up about the member", () => {
     const nurse = ["I am a nurse and I see patients who are afraid to talk about kratom with their doctors."];
     expect(inventsAboutMember("I am a nurse and I see patients who use kratom every day.", nurse)).toBe(false);
     expect(inventsAboutMember("As a nurse, I have used kratom myself.", nurse)).toBe(true);
+    // "from me" once read as the shop owner's own use.
+    const shop = ["A lot of my regulars buy kratom leaf from me. My regulars say kratom helps my customers too."];
+    expect(inventsAboutMember("I use kratom myself.", shop)).toBe(true);
   });
   it.each([
     "Been using it since 2019.", "Kratom gave me my life back.", "I started drinking kratom tea after a back injury.", "It works for me. Kratom is how I get through a shift, and I've relied on it.",

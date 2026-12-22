@@ -59,7 +59,7 @@ export function GroupComposeModal({
   /** Known values for template placeholders, e.g. body_name, locality, meeting_date. */
   templateContext?: Record<string, string>;
 }) {
-  const [sender, setSender] = useState<{ name: string | null; city: string | null; state: string | null }>({ name: null, city: null, state: null });
+  const [sender, setSender] = useState({ name: null, city: null, state: null, hideHome: false } as Awaited<ReturnType<typeof getComposePrefill>>["sender"]);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(group.emailable.map((o) => o.email!).filter(Boolean)));
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -274,8 +274,9 @@ export function GroupComposeModal({
                 told people to "draft above, copy" — with nothing above. */}
             <TemplateFiller
               kind={kind}
+              hideHome={sender.hideHome}
               known={{
-                my_name: sender.name, my_city: sender.city, my_state: sender.state,
+                my_name: sender.name, my_city: sender.city, my_state: sender.state, my_position: sender.position,
                 official_greeting: group.greeting, ...templateContext,
               }}
               onApply={(s, b) => { setSubject(s); setBody(b); setDraftNote("Template filled in. Edit anything before sending."); }}
