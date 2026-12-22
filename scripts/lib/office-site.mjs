@@ -99,7 +99,11 @@ export function officeCheck({ rosterName, html, role, givenNames }) {
   const text = fold(String(html ?? ""));
   const word =(w) => new RegExp(`(^|[^a-z])${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`, "g");
   const rosterSur = surnameOf(rosterName);
-  if (rosterSur && word(rosterSur).test(text)) return { verdict: "agrees" };
+  // "titled": the page gives them the title itself. A new governor's site still mentions the last one by name.
+  if (rosterSur && word(rosterSur).test(text)) {
+    const top = givenNames?.size ? namesAfterTitle(html, role, givenNames)[0] : null;
+    return { verdict: "agrees", titled: Boolean(top) && surnameOf(top.name) === rosterSur };
+  }
   // Without a given-name set the title phrase is too noisy to act on.
   if (!givenNames?.size) return { verdict: "unknown", why: "no given-name set" };
   const named = namesAfterTitle(html, role, givenNames);

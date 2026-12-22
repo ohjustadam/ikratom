@@ -92,6 +92,7 @@ export async function loadYourRep(
       const { data: leaderProfiles } = await sb
         .from("legislators")
         .select("id, full_name, party, district")
+        .eq("active", true)
         .in("id", leaderIds);
       leadership = (leaders ?? [])
         .map((l) => {

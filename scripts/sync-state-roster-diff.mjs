@@ -37,6 +37,7 @@ import yaml from "js-yaml";
 import { PEOPLE_TARBALL, collectFromTarball, toIsoDay, currentRole } from "./lib/openstates-people.mjs";
 import { normalizeDistrict, samePerson, nearlySamePerson } from "./lib/term-calendar.mjs";
 import { foldInto, seatPerson } from "./lib/seat-moves.mjs";
+import { confirmSeen } from "./lib/official-due.mjs";
 
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
@@ -234,6 +235,8 @@ if (!DRY) {
     if (error) { failed++; if (errors.length < 5) errors.push(`${c.state} ${d.name}: ${error.message}`); } else added++;
   }
 }
+// Still listed there: good for a check date before the term's end, never past it (official-due.mjs).
+if (!DRY) console.log(`  confirmed ${await confirmSeen(sb, ours.filter((r) => r.active && current.has(r.openstates_id)).map((r) => r.id), "openstates/people")} who were due`);
 for (const e of errors) console.log(`  ! ${e}`);
 
 const summary = `${DRY ? "DRY " : ""}departed ${departed.length} (applied ${deactivated}, held states: ${[...held].join(",") || "none"}) · new ${newcomers.length} (added ${added}, linked ${linked}) · changed chambers ${switched.length} (moved ${moved}) · second records ${doubles.length} (folded ${folded}) · orphans ${orphans.length} · failed ${failed} · ${Math.round((Date.now() - t0) / 1000)}s`;

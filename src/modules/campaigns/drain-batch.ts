@@ -159,9 +159,14 @@ export async function drainBatch(
     // redirect mail the user already authorised.
     const { data: leg } = await supabase
       .from("legislators")
-      .select("id, state, role, district, full_name, party, email, level, locality, body, title")
+      .select("id, state, role, district, full_name, party, email, level, locality, body, title, active")
       .eq("id", item.legislator_id)
       .maybeSingle();
+    // Left office after the letter was queued: it is not theirs to answer.
+    if (leg?.active === false) {
+      await supabase.from("campaign_send_batch_items").update({ status: "skipped", error: "No longer in office" }).eq("id", item.id);
+      continue;
+    }
 
     try {
       const vars = buildVars(profile as never, (leg ?? null) as never, leg ? [leg as never] : []);

@@ -16,7 +16,7 @@ export type SeatElection = {
   winner_name: string | null;
 };
 
-export type SeatBanner = { tone: "ballot" | "leaving" | "reelected"; title: string; detail: string };
+export type SeatBanner = { tone: "ballot" | "leaving" | "reelected" | "confirming"; title: string; detail: string };
 
 /** Today in Eastern time as an ISO day — civic dates anchor to America/New_York. */
 export function todayEastern(now: Date = new Date()): string {
@@ -30,6 +30,16 @@ export function longDate(isoDay: string): string {
 
 const REELECTED_SHOWN_DAYS = 60;
 const plusDays = (isoDay: string, n: number) => new Date(Date.parse(`${isoDay}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Their term's last day has come and no official source has settled the seat yet (scripts/settle-officials.mjs moves the date once one has). */
+export function confirmingBanner(termEnd: string | null | undefined, officialName: string, today: string): SeatBanner | null {
+  if (!termEnd || termEnd > today) return null;
+  return {
+    tone: "confirming",
+    title: "We're confirming this seat",
+    detail: `The term we have on file for ${officialName} ended ${longDate(termEnd)}. We check official sources every day and update this page once one shows who holds the seat now.`,
+  };
+}
 
 export function seatBanner(seat: SeatElection | null | undefined, officialName: string, today: string): SeatBanner | null {
   // A vacancy row is an admin's question (missing from the chamber's own list), never a public claim.
