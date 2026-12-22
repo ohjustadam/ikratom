@@ -28,7 +28,7 @@ const { data: meetings, error } = await sb.from("municipal_meetings").select(COL
   .or("time_tba.eq.true,moderation_status.eq.approved").order("time_tba", { ascending: false }).order("meeting_at").limit(200);
 if (error) { console.error(`municipal_meetings: ${error.message}`); process.exit(1); }
 const places = [...new Set(meetings.map((m) => m.locality).filter(Boolean))];
-const { data: sources, error: se } = places.length ? await sb.from("agenda_sources").select("state, locality, vendor, client").eq("status", "live").in("locality", places) : { data: [] };
+const { data: sources, error: se } = places.length ? await sb.from("agenda_sources").select("state, locality, vendor, client").eq("status", "live").neq("vendor", "website").in("locality", places) : { data: [] };
 if (se) { console.error(`agenda_sources: ${se.message}`); process.exit(1); }
 
 /** The place's own agenda list, read once per place. */

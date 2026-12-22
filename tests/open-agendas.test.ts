@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  clientFits, docketItems, govHosts, parseAgendaCenter, parseCivicClerk, parsePrimeGov, placeKey, sameBody, timeFromAgenda, titlePlace, vendorsOnPage, wallClock,
+  clientFits, docketItems, govHosts, parseAgendaCenter, parseCivicClerk, parsePrimeGov, placeKey, sameBody, oldRecordStarts, timeFromAgenda, titlePlace, vendorsOnPage, wallClock,
 } from "../scripts/lib/open-agendas.mjs";
 import { decideFiling } from "../scripts/lib/meeting-file.mjs";
 import { buildMeetingRow } from "../scripts/lib/legistar-events.mjs";
@@ -82,7 +82,7 @@ describe("on the docket, or only mentioned", () => {
     }
   });
   it("an agenda with no kratom has neither", () => {
-    expect(docketItems("1. Call to order 2. Library budget")).toEqual({ onDocket: [], mentions: [] });
+    expect(docketItems("1. Call to order 2. Library budget")).toEqual({ onDocket: [], mentions: [], past: [] });
   });
 });
 
@@ -140,6 +140,25 @@ describe("filing a clerk's record", () => {
   it("never swaps a known hour for an unknown one, or undoes a review", () => {
     expect(decideFiling([on({ ...row, id: "m1", moderation_status: "approved" })], tba).action).toBe("dup");
     expect(decideFiling([on({ ...row, id: "m1", moderation_status: "rejected" })], row).action).toBe("dup");
+  });
+});
+
+/** Bannock County ID, 2026-12-22: the ordinance was adopted a week earlier; the packet carries the draft minutes. */
+describe("the last meeting's record at the back of a packet", () => {
+  const TODAY = "BANNOCK COUNTY COMMISSIONERS' BUSINESS MEETING Tuesday, December 22, 2026 9:00 AM Business Meeting (action items) Agenda: • Public Works, requesting approval to accept a used fogger (action item) • Minutes: Approval of and signature on certification of meeting minutes for December 15, 2026 CLAIMS AGENDA: • Payroll Report ";
+  const OLD = "DRAFT December 15, 2026, BOCC Minutes Meeting Details Date of Meeting: Tuesday, December 15, 2026 Agenda: • Consideration of and potential signature on Ordinance 2026-06 Prohibiting the Sale or Distribution of Kratom (action item) Meeting Notes 10:00 AM Hough called the meeting to order. Moser moved to go forward with Ordinance 2026-06 banning kratom. The motion passed.";
+  it("is neither an item nor something to review, in a short file or a long one", () => {
+    for (const pad of ["", "• Alcohol Licenses and Catering Permits ".repeat(600)]) {
+      const r = docketItems(TODAY + pad + OLD, "2026-12-22");
+      expect([r.onDocket, r.mentions]).toEqual([[], []]);
+      expect(r.past.length).toBeGreaterThan(0);
+    }
+  });
+  it("does not take the line that approves old minutes, or a bill's history, for one", () => {
+    const real = `${TODAY}• Second reading: Ordinance 2026-06, introduced December 15, 2026, prohibiting the sale of kratom (action item). Next meeting: Tuesday, December 29, 2026 9:00 AM`;
+    expect(oldRecordStarts(real, "2026-12-22")).toBe(Infinity);
+    expect(docketItems(real, "2026-12-22").onDocket).toHaveLength(1);
+    expect(docketItems(real + OLD, "2026-12-22").onDocket).toHaveLength(1);
   });
 });
 

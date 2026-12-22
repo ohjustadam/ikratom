@@ -755,7 +755,33 @@ CivicClerk and PrimeGov.
 | Scan | `scripts/scan-open-agendas.mjs` (`open_agenda_scan`, verified) | Files kratom items 45 days out. `lib/meeting-file.mjs` completes the news row for the same day and body instead of adding a second meeting. |
 | Start times | `scripts/check-meeting-times.mjs` | Every day until the meeting: fills in an hour still TBA, follows a changed hour, and takes a meeting the clerk called off off the calendar. |
 
-All three run in cron-daily's `open-agendas` job. No AI anywhere.
+The scan and the start times run in cron-daily's `open-agendas` job, the place
+finder in `town-sites` (below). No AI anywhere.
+
+### A wide net, then zoom in (2026-12-22)
+
+Owner: "there are too many cities and towns and counties to peg down every single
+one individually". There are about 25,700 local governments. What we measured
+before building, against the 36 places with a recorded vote since May:
+
+| Net | Result |
+|---|---|
+| News, searched by keyword nationwide (what we had) | The first story came 14+ days before the vote in 26 of 36 places, 3+ days before in 28. The widest net there is, so it stays the first alarm. |
+| Neighbors | 42% of the 173 places that lit up since July had a neighbor within 25 miles light up in the 120 days before. |
+| Any town's own website | About four in ten of the places with no agenda system we can read post dated agendas a script may open. |
+| State-run notice sites (NV, UT, DE, RI) | Open and searchable, but none of the 36 votes was in those states. Not built. |
+| Newspaper associations' public-notice sites | Closed to us: Washington's terms forbid any automated search, and alerts cost up to $145 a year per state. |
+| CivicBand (1,243 places, full text) | Their free API key passes their bot check; without one, scripts are refused. Needs an account. 11 of 60 places with a past or pending vote. |
+
+So: the news net rings, and the reading zooms in on that place and its neighbors.
+
+| Piece | Where | What it does |
+|---|---|---|
+| Which places | `scripts/lib/hot-places.mjs`, `hot-places-db.mjs` | Places where kratom came up in 120 days (a pending vote, a meeting, a story, a sighting), then every government within 25 miles, nearest and newest first. Map: `lib/geo/us-governments.json` (Census, rebuilt with `build-governments.mjs`). |
+| Any website | `scripts/lib/town-site.mjs` (vendor `website`, mig 0366) | Home page, the links that say agendas or notices, then files dated from 45 days back to 45 ahead. At most 12 pages and 8 files. Obeys robots.txt on every host, its crawl delay included; no answer from robots.txt counts as a no. CivicWeb portals (Everson, Sequim) are closed to every script, so those two are read by hand. |
+| Daily read | `scan-open-agendas.mjs --sites` (`town_site_scan`, verified) | Every day where kratom has come up, once a week elsewhere. To be published without a person the file must name the place, print the day, say which body meets, read like an agenda, and list kratom on the docket (`agendaDoubt`). Anything less waits for review. |
+| Old votes | `oldRecordStarts` in `open-agendas.mjs`, every reader | A packet carries the last meeting's minutes, and those repeat its agenda. On the first run Bannock County, ID looked like a vote that day; it had adopted the ban a week before. Kratom found only in such a record is noted, never filed. |
+| Sightings | `agenda_sources.last_kratom_on` | The newest dated document naming kratom, past ones included. It makes the place hot before any news story does. |
 
 **A meeting's date and hour print where it is held** (`src/lib/meeting-time.ts`,
 emails in `fmtMeetingTime`). Pages used the server's UTC clock, so Pocatello's

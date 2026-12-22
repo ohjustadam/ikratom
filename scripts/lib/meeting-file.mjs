@@ -24,14 +24,16 @@ const OPEN = new Set(["pending_review", "approved"]);
 export function decideFiling(rows, row) {
   const time = { meeting_at: row.meeting_at, time_tba: row.time_tba };
   // The same agenda record: only its hour or day can have changed.
-  const event = rows.find((r) => r.agenda_url && r.agenda_url === row.agenda_url && r.discovered_via === row.discovered_via);
+  const day = localDay(row.meeting_at, row.state);
+  // A town's website has no record number, and a revised agenda is a new file: there the day and the body are the record.
+  const event = rows.find((r) => r.discovered_via === row.discovered_via && ((r.agenda_url && r.agenda_url === row.agenda_url)
+    || (row.discovered_via === "town_site_scan" && localDay(r.meeting_at, row.state) === day && sameBody(r.body_name, row.body_name))));
   if (event) {
     if (!OPEN.has(event.moderation_status)) return { action: "dup", why: "already reviewed" };
     if (row.time_tba && !event.time_tba && localDay(event.meeting_at, row.state) === localDay(row.meeting_at, row.state)) return { action: "dup", why: "already filed" };
     if (sameInstant(event.meeting_at, row.meeting_at) && event.time_tba === row.time_tba) return { action: "dup", why: "already filed" };
     return { action: "update", id: event.id, patch: time, why: "the clerk's record has a new time" };
   }
-  const day = localDay(row.meeting_at, row.state);
   const same = rows.filter((r) => localDay(r.meeting_at, row.state) === day && sameBody(r.body_name, row.body_name) && r.discovered_via !== row.discovered_via);
   const approved = same.find((r) => r.moderation_status === "approved");
   if (approved) {

@@ -50,6 +50,7 @@ const PUBLIC_PIPELINES = [
   { source: "scan_granicus_tenants",        label: "Granicus tenant scan",         expectedHours: 26 },
   { source: "scan_legistar_tenants",        label: "Legistar tenant scan",         expectedHours: 26 },
   { source: "scan_open_agendas",            label: "City and county agenda scan",  expectedHours: 26 },
+  { source: "scan_town_sites",              label: "Town website agenda scan",     expectedHours: 26 },
   { source: "check_meeting_times",          label: "Meeting start-time check",     expectedHours: 26 },
   { source: "generate_state_briefing",      label: "State briefings (AI)",         expectedHours: 26 },
   { source: "sync_research_pubmed",         label: "PubMed research sync",         expectedHours: 26 },

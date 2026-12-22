@@ -388,6 +388,12 @@ export const CRON_REGISTRY: CronEntry[] = [
     system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
   },
   {
+    source: "scan_town_sites",
+    label: "Scan town websites",
+    purpose: "Read agendas on towns' own websites: daily where kratom has come up, weekly for the towns around them (keyless, no AI)",
+    system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
+  },
+  {
     source: "check_meeting_times",
     label: "Check meeting start times",
     purpose: "Fill in start times still marked TBA once the clerk publishes them, and follow changes and cancellations",
@@ -396,7 +402,7 @@ export const CRON_REGISTRY: CronEntry[] = [
   {
     source: "discover_agenda_sources",
     label: "Find agenda systems",
-    purpose: "Look up which open agenda system more places use, starting where kratom has come up",
+    purpose: "Look up where more places post their agendas, starting where kratom has come up and with the towns next door",
     system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
   },
   {
