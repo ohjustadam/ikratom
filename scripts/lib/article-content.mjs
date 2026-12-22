@@ -26,7 +26,8 @@ import { parseHTML } from "linkedom";
 const PARAGRAPH_CAP = 10;        // lead paragraphs to keep (fair-use excerpt)
 const EXCERPT_CHAR_CAP = 2500;   // hard cumulative cap — a LEAD, never the full body, even for long ¶s
 const PARA_MIN_CHARS = 40;       // drop nav-y/cruft one-liners
-const MEDIA_CAP = 8;
+export const MEDIA_CAP = 8;
+const VIDEO_CANDIDATES = 24;    // players listed per page, before story-videos.mjs picks
 
 function decodeEntities(s) {
   return s
@@ -97,7 +98,9 @@ function extractParagraphs(regionHtml) {
 }
 
 function abs(url, base) {
-  try { return new URL(url, base).href; } catch { return null; }
+  // An "&amp;" left in an address is a 400 at many picture servers (1,409
+  // broken pictures, 2026-12-21). Some sites escape theirs twice.
+  try { return new URL(String(url).replace(/&(?:amp;)+/g, "&"), base).href; } catch { return null; }
 }
 
 const IMG_SKIP = /\b(sprite|spacer|pixel|tracking|1x1|avatar|logo|icon|favicon|ad[-_]|doubleclick|gravatar|emoji)\b/i;
@@ -106,10 +109,12 @@ const IMG_SKIP = /\b(sprite|spacer|pixel|tracking|1x1|avatar|logo|icon|favicon|a
 // a native <video> only plays it in Safari, so emitting it would render a
 // broken player in Chrome — worse than linking out.
 const VIDEO_EXT_RE = /\.(mp4|m4v|webm|ogv|mov)$/i;
+// Signed links stop working within hours and leave a dead player behind.
+const EXPIRING_HOST_RE = /(?:^|\.)(?:gvt1\.com|googlevideo\.com)$|^fastly-signed/i;
 function isPlayableVideoFile(u) {
   try {
     const p = new URL(u);
-    return p.protocol === "https:" && VIDEO_EXT_RE.test(p.pathname);
+    return p.protocol === "https:" && VIDEO_EXT_RE.test(p.pathname) && !EXPIRING_HOST_RE.test(p.hostname);
   } catch { return false; }
 }
 
@@ -124,7 +129,7 @@ function collectVideoObjects(node, out, depth = 0) {
   const isVideo = t === "VideoObject" || (Array.isArray(t) && t.includes("VideoObject"));
   if (isVideo && typeof node.contentUrl === "string") {
     const thumb = Array.isArray(node.thumbnailUrl) ? node.thumbnailUrl[0] : node.thumbnailUrl;
-    out.push({ url: node.contentUrl, poster: typeof thumb === "string" ? thumb : null });
+    out.push({ url: node.contentUrl, poster: typeof thumb === "string" ? thumb : null, name: decodeEntities(String(node.name ?? node.headline ?? "")).trim() || null });
   }
   for (const k of Object.keys(node)) {
     if (k === "contentUrl" || k === "thumbnailUrl") continue;
@@ -132,7 +137,7 @@ function collectVideoObjects(node, out, depth = 0) {
   }
 }
 
-const youtubeItem = (id) => ({ type: "youtube", video_id: id, embed_url: `https://www.youtube-nocookie.com/embed/${id}`, url: `https://www.youtube.com/watch?v=${id}` });
+export const youtubeItem = (id) => ({ type: "youtube", video_id: id, embed_url: `https://www.youtube-nocookie.com/embed/${id}`, url: `https://www.youtube.com/watch?v=${id}` });
 
 // A story whose own link is a YouTube video: youtube.com/watch, /shorts, /live
 // or youtu.be, on any host form, with or without tracking parameters.
@@ -143,42 +148,48 @@ export function youtubePageVideoId(url) {
   return typeof url === "string" ? url.match(YT_PAGE_RE)?.[1] ?? null : null;
 }
 
+/**
+ * The page's images, and every video or audio player that MIGHT belong to the
+ * story. `via` says how the page carries it: "own" (the page is that video),
+ * "embed" (a player), "link" (a link in the story), "data" (page data, with the
+ * clip's `name` when given), "inline" (a <video> in the story); `at` is the
+ * text that names it in the raw page. None of them is shown until
+ * lib/story-videos.mjs keeps it.
+ */
 function extractMedia(html, regionHtml, base) {
   // A YouTube page is about one video, and it lists dozens of suggested ones
   // around it. Scanning it saved seven strangers' videos (and would save their
   // thumbnails) on every story that links straight to YouTube: the leaf-ratio
   // article showed eight videos on 2026-12-21. Its media is that video alone.
   const own = youtubePageVideoId(base);
-  if (own) return [youtubeItem(own)];
+  if (own) return { images: [], videos: [{ ...youtubeItem(own), via: "own" }] };
 
-  const media = [];
+  let media = [];
   const push = (item) => {
     if (!item.url) return;
     if (media.some((x) => x.url === item.url || (item.embed_url && x.embed_url === item.embed_url))) return;
     media.push(item);
   };
-  // Players count anywhere in the page (iframes and JSON-LD embedUrl sit outside
-  // the article node). A plain LINK to a video counts only inside the article
-  // body: sidebars, footers and "more videos" rails link to unrelated ones, the
-  // same rule as the audio embeds below.
-  const scan = (re, text, toItem) => {
+  // Players are listed from anywhere in the page (iframes and JSON-LD embedUrl
+  // sit outside the article node), plain links only from the article body.
+  const scan = (re, text, toItem, via) => {
     let m;
     while ((m = re.exec(text ?? "")) !== null) {
       const item = toItem(m);
-      if (item) push(item);
-      if (media.length >= MEDIA_CAP) break;
+      if (item) push({ ...item, via, at: m[0] });
+      if (media.length >= VIDEO_CANDIDATES) break;
     }
   };
 
   // YouTube. "videoseries" is a playlist player, not an 11-character video id.
   const yt = (m) => (m[1] === "videoseries" ? null : youtubeItem(m[1]));
-  scan(/youtube(?:-nocookie)?\.com\/(?:embed\/|v\/)([A-Za-z0-9_-]{11})/g, html, yt);
-  scan(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g, regionHtml, yt);
+  scan(/youtube(?:-nocookie)?\.com\/(?:embed\/|v\/)([A-Za-z0-9_-]{11})/g, html, yt, "embed");
+  scan(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g, regionHtml, yt, "link");
 
   // Vimeo
   const vimeo = (m) => ({ type: "vimeo", video_id: m[1], embed_url: `https://player.vimeo.com/video/${m[1]}`, url: `https://vimeo.com/${m[1]}` });
-  scan(/player\.vimeo\.com\/video\/(\d+)/g, html, vimeo);
-  scan(/(?<!player\.)vimeo\.com\/(\d+)/g, regionHtml, vimeo);
+  scan(/player\.vimeo\.com\/video\/(\d+)/g, html, vimeo, "embed");
+  scan(/(?<!player\.)vimeo\.com\/(\d+)/g, regionHtml, vimeo, "link");
 
   // ── Audio embeds (podcasts / clips) ──────────────────────────────
   // Scanned from the FULL html (Readability strips <iframe> from the cleaned
@@ -193,8 +204,8 @@ function extractMedia(html, regionHtml, base) {
   let sc;
   while ((sc = scRe.exec(html)) !== null) {
     const embed = sc[0].replace(/&amp;/g, "&");
-    push({ type: "soundcloud", embed_url: embed, url: embed });
-    if (media.length >= MEDIA_CAP) break;
+    push({ via: "embed", at: sc[0], type: "soundcloud", embed_url: embed, url: embed });
+    if (media.length >= VIDEO_CANDIDATES) break;
   }
 
   // Spotify — embed iframe only (open.spotify.com/embed/{kind}/{id}).
@@ -202,17 +213,17 @@ function extractMedia(html, regionHtml, base) {
   let sp;
   while ((sp = spRe.exec(html)) !== null) {
     const kind = sp[1].toLowerCase(), sid = sp[2];
-    push({ type: "spotify", embed_url: `https://open.spotify.com/embed/${kind}/${sid}`, url: `https://open.spotify.com/${kind}/${sid}` });
-    if (media.length >= MEDIA_CAP) break;
+    push({ via: "embed", at: sp[0], type: "spotify", embed_url: `https://open.spotify.com/embed/${kind}/${sid}`, url: `https://open.spotify.com/${kind}/${sid}` });
+    if (media.length >= VIDEO_CANDIDATES) break;
   }
 
   // Apple Podcasts — embed iframe only (embed.podcasts.apple.com/…).
-  const apRe = /https?:\/\/embed\.podcasts\.apple\.com\/[^\s"'<>]+/gi;
+  const apRe = /https?:\/\/embed\.podcasts\.apple\.com\/[^\s"'<>\\]+/gi;
   let ap;
   while ((ap = apRe.exec(html)) !== null) {
     const embed = ap[0].replace(/&amp;/g, "&");
-    push({ type: "apple_podcast", embed_url: embed, url: embed.replace(/^https:\/\/embed\.podcasts\.apple\.com/i, "https://podcasts.apple.com") });
-    if (media.length >= MEDIA_CAP) break;
+    push({ via: "embed", at: ap[0], type: "apple_podcast", embed_url: embed, url: embed.replace(/^https:\/\/embed\.podcasts\.apple\.com/i, "https://podcasts.apple.com") });
+    if (media.length >= VIDEO_CANDIDATES) break;
   }
 
   // ── Self-hosted publisher video (JSON-LD VideoObject / og:video) ─────
@@ -234,7 +245,7 @@ function extractMedia(html, regionHtml, base) {
   const ogVidRe = /<meta[^>]+(?:property|name)=["']og:video(?::(?:secure_)?url)?["'][^>]+content=["']([^"']+)["']|<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:video(?::(?:secure_)?url)?["']/gi;
   let ov;
   while ((ov = ogVidRe.exec(html)) !== null) {
-    videoCandidates.push({ url: decodeEntities(ov[1] || ov[2]), poster: null });
+    videoCandidates.push({ url: decodeEntities(ov[1] || ov[2]), poster: null, name: null });
   }
   for (const cand of videoCandidates) {
     const u = abs(cand.url, base);
@@ -245,12 +256,20 @@ function extractMedia(html, regionHtml, base) {
     // yet handled. v2: add Brightcove/JW to the iframe-embed path (+ CSP
     // frame-src) and gate HLS behind hls.js. Do not mistake this for "handled".
     if (!u || !isPlayableVideoFile(u)) continue;
-    const item = { type: "video_file", url: u };
+    const item = { via: "data", type: "video_file", url: u };
+    if (cand.name) item.name = cand.name;
     const poster = cand.poster ? abs(cand.poster, base) : null;
     if (poster && /^https/.test(poster)) item.poster = poster;
     push(item);
-    if (media.length >= MEDIA_CAP) break;
+    if (media.length >= VIDEO_CANDIDATES) break;
   }
+
+  // Fox stations' own player: <div contentUrlMp4="…mp4"> where the clip goes.
+  // Its <video> tag only exists once their script has run.
+  scan(/\bcontentUrlMp4=["']([^"']+\.mp4[^"']*)["']/gi, html, (m) => {
+    const u = abs(decodeEntities(m[1]), base);
+    return u && isPlayableVideoFile(u) ? { type: "video_file", url: u } : null;
+  }, "embed");
 
   // Inline self-hosted <video> in the article body — the canonical WordPress /
   // Gutenberg core/video block (<figure class="wp-block-video"><video controls
@@ -275,13 +294,16 @@ function extractMedia(html, regionHtml, base) {
     for (const raw of srcs) {
       const u = abs(decodeEntities(raw), base);
       if (!u || !isPlayableVideoFile(u)) continue;
-      const item = { type: "video_file", url: u };
+      const item = { via: "inline", type: "video_file", url: u };
       if (poster && /^https/.test(poster)) item.poster = poster;
       push(item);
       break; // one source per <video> — don't add mp4+webm variants of one clip
     }
-    if (media.length >= MEDIA_CAP) break;
+    if (media.length >= VIDEO_CANDIDATES) break;
   }
+
+  const videos = media;
+  media = [];
 
   // Lead image from og:image (most reliable hero).
   const og = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
@@ -302,7 +324,7 @@ function extractMedia(html, regionHtml, base) {
     if (media.length >= MEDIA_CAP) break;
   }
 
-  return media.slice(0, MEDIA_CAP);
+  return { images: media.slice(0, MEDIA_CAP), videos };
 }
 
 /**
@@ -321,8 +343,8 @@ function readabilityExtract(html, baseUrl) {
     if (paragraphs.length === 0) return null;
     // og:image + video embeds come from the FULL html (often in <head> / players
     // outside the article node); inline images from the clean article body.
-    const media = extractMedia(html, article.content, baseUrl);
-    return { paragraphs, media };
+    const { images, videos } = extractMedia(html, article.content, baseUrl);
+    return { paragraphs, media: images, videos, text: article.textContent ?? "" };
   } catch {
     return null; // any DOM/parse error → fall back to the regex path
   }
@@ -374,16 +396,17 @@ export function isLastingFetchFailure(scrapedAt, now = Date.now()) {
 }
 
 /**
- * @returns {{ paragraphs: string[], media: Array<{type,url,embed_url?,video_id?,poster?,lead?}> }}
+ * `media` holds images only. `videos` are candidates: pass them through
+ * storyVideos() (lib/story-videos.mjs) before saving any.
+ * @returns {{ paragraphs: string[], media: Array<{type,url,lead?}>, videos: Array<{type,url,via,name?,embed_url?,video_id?,poster?}>, text: string }}
  */
 export function extractArticleContent(html, baseUrl) {
-  if (!html || isAkamaiBlockPage(html)) return { paragraphs: [], media: [] };
+  if (!html || isAkamaiBlockPage(html)) return { paragraphs: [], media: [], videos: [], text: "" };
   const primary = readabilityExtract(html, baseUrl);
   if (primary && primary.paragraphs.length > 0) return primary;
   // Fallback: original regex region scan.
   const region = articleRegion(html);
-  return {
-    paragraphs: extractParagraphs(region),
-    media: extractMedia(html, region, baseUrl),
-  };
+  const paragraphs = extractParagraphs(region);
+  const { images, videos } = extractMedia(html, region, baseUrl);
+  return { paragraphs, media: images, videos, text: paragraphs.join("\n") };
 }

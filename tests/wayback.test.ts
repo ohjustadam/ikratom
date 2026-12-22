@@ -48,6 +48,6 @@ describe("the reader stays honest", () => {
   });
 
   it("the archive copy is tried only when the publisher gave nothing readable", () => {
-    expect(reader).toMatch(/if \(paragraphs\.length === 0 && \(blocked \|\| !html \|\| fetchErr\)\)/);
+    expect(reader).toMatch(/if \(got\.paragraphs\.length === 0 && \(blocked \|\| !html \|\| fetchErr\)\)/);
   });
 });
