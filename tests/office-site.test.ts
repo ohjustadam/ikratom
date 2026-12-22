@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { officeCheck, givenNameSet, namesAfterTitle } from "../scripts/lib/office-site.mjs";
+import { officeCheck, givenNameSet, namesAfterTitle, officeAddress, pageNamesHolder } from "../scripts/lib/office-site.mjs";
 
 const given = givenNameSet(["Andy Thompson", "Dave Brown", "Gentner Drummond", "Mike DeWine", "Jon Husted", "Shirley Weber"]);
 
@@ -43,5 +43,21 @@ describe("office-site check", () => {
   it("a former holder named on the page is not the holder", () => {
     const page = `<p>Former Attorney General Andy Wilson spoke.</p><p>Wilson Wilson</p>`;
     expect(namesAfterTitle(page, "attorney_general", given)).toEqual([]);
+  });
+});
+
+describe("a new holder, confirmed by hand", () => {
+  it("counts a page only when it gives them the title", () => {
+    const page = "<p>Assembly member Zac Johnson, who was sworn in as lieutenant governor at Monday's ceremony.</p>";
+    expect(pageNamesHolder(page, "lt_governor", "Zac Johnson")).toBe(true);
+    expect(pageNamesHolder(page, "attorney_general", "Zac Johnson")).toBe(false);
+    expect(pageNamesHolder(`<p>Zac Johnson coaches hockey.</p>${"<p>filler text</p>".repeat(40)}<p>The lieutenant governor spoke.</p>`, "lt_governor", "Zac Johnson")).toBe(false);
+  });
+  it("keeps the office's inbox and never the last person's", () => {
+    expect(officeAddress("lt.governor@alaska.gov", "Nancy Dahlstrom")).toBe("lt.governor@alaska.gov");
+    expect(officeAddress("https://governor.hawaii.gov/contact-us/", "Josh Green")).toBe("https://governor.hawaii.gov/contact-us/");
+    expect(officeAddress("repluke@Capitol.hawaii.gov", "Sylvia Luke")).toBeNull();
+    expect(officeAddress("spencercox@utah.gov", "Spencer Cox")).toBeNull();
+    expect(officeAddress(null, "Anyone")).toBeNull();
   });
 });

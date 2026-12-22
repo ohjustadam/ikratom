@@ -29,6 +29,13 @@
  * bill sweeps) stays behind --api as a fallback. Members join on the exact
  * ocd-person id, falling back to an exact full-name match, as before.
  *
+ * A MIRROR, NOT A PILE (2026-12-22). This only ever added, so members kept
+ * every committee they had left, and 1,929 rows named people out of office.
+ * Each state's run now drops its own rows (session "openstates-current") that
+ * the source no longer lists, unless that is more than half of what its sitting
+ * members have: then the source is mid-change and theirs stay. People out of
+ * office always come off.
+ *
  * Run:
  *   node --env-file=.env.local scripts/sync-committees-openstates.mjs
  *   node --env-file=.env.local scripts/sync-committees-openstates.mjs --state TX
@@ -153,6 +160,31 @@ async function fetchCommittees(stateCode) {
   return out;
 }
 
+/** Remove the memberships this source used to list and no longer does. Rows from other sources are not touched. */
+async function dropStale(stateCode, people, rows) {
+  const ids = [...people.keys()], left = [];
+  let stale = [], had = 0;
+  for (let i = 0; i < ids.length; i += 25) {
+    const { data, error } = await sb.from("legislator_committees").select("id, legislator_id, committee_name")
+      .in("legislator_id", ids.slice(i, i + 25)).eq("session_id", "openstates-current").limit(1000);
+    if (error) { console.log(`    ✗ read old memberships: ${error.message?.slice(0, 120)}`); return 0; }
+    for (const r of data) {
+      if (!people.get(r.legislator_id)) { left.push(r.id); continue; }
+      had++;
+      if (!rows.has(`${r.legislator_id}|${r.committee_name}`)) stale.push(r.id);
+    }
+  }
+  if (stale.length > had * 0.5) { console.log(`    = ${stateCode}: ${stale.length} of ${had} sitting members' seats would go; kept`); stale = []; }
+  stale.push(...left);
+  if (DRY_RUN) return stale.length;
+  let gone = 0;
+  for (let i = 0; i < stale.length; i += 200) {
+    const { error } = await sb.from("legislator_committees").delete().in("id", stale.slice(i, i + 200));
+    if (error) console.log(`    ✗ drop: ${error.message?.slice(0, 120)}`); else gone += stale.slice(i, i + 200).length;
+  }
+  return gone;
+}
+
 async function syncState(stateCode) {
   process.stdout.write(`[${stateCode}] `);
   let committees;
@@ -169,13 +201,13 @@ async function syncState(stateCode) {
 
   // Pull legislators in this state so we can match member names → ids
   const { data: legs } = await sb.from("legislators")
-    .select("id, full_name, openstates_id")
-    .eq("state", stateCode)
-    .eq("active", true).in("level", ["state", "federal"]);
+    .select("id, full_name, openstates_id, active")
+    .eq("state", stateCode).in("level", ["state", "federal"]).order("id").limit(1000);
+  const everyone = new Map((legs ?? []).map((l) => [l.id, l.active]));
   // index by openstates id (preferred) AND lowercase full name
   const legByOsId = new Map();
   const legByName = new Map();
-  for (const l of legs ?? []) {
+  for (const l of (legs ?? []).filter((x) => x.active)) {
     if (l.openstates_id) legByOsId.set(l.openstates_id, l.id);
     if (l.full_name) legByName.set(l.full_name.toLowerCase().trim(), l.id);
   }
@@ -234,8 +266,9 @@ async function syncState(stateCode) {
       else upserts += chunk.length;
     }
   }
-  console.log(`✓ ${committees.length} committees (${kratomCommittees} kratom-relevant), ${upserts} memberships, ${unmatched} unmatched`);
-  return { state: stateCode, status: "ok", committees: committees.length, kratomCommittees, upserts, unmatched };
+  const dropped = await dropStale(stateCode, everyone, rows);
+  console.log(`✓ ${committees.length} committees (${kratomCommittees} kratom-relevant), ${upserts} memberships, ${unmatched} unmatched, ${dropped} no longer current`);
+  return { state: stateCode, status: "ok", dropped, committees: committees.length, kratomCommittees, upserts, unmatched };
 }
 
 // ---------- main ----------
@@ -249,6 +282,7 @@ console.log(`Syncing committees across ${targets.length} state(s)${DRY_RUN ? " [
 const t0 = Date.now();
 let totalUpserts = 0;
 let totalKratomCommittees = 0;
+let totalDropped = 0;
 let stoppedEarly = false;
 const results = [];
 for (const s of targets) {
@@ -261,22 +295,23 @@ for (const s of targets) {
   results.push(r);
   if (r.status === "ok") {
     totalUpserts += r.upserts ?? 0;
+    totalDropped += r.dropped ?? 0;
     totalKratomCommittees += r.kratomCommittees ?? 0;
   }
   if (USE_API) await sleep(1500);  // polite between states
 }
 
 const elapsed = ((Date.now() - t0) / 1000 / 60).toFixed(1);
-console.log(`\nDone in ${elapsed} min — ${results.length}/${targets.length} states · ${totalUpserts} committee memberships upserted · ${totalKratomCommittees} kratom-relevant committees.`);
+console.log(`\nDone in ${elapsed} min — ${results.length}/${targets.length} states · ${totalUpserts} committee memberships upserted · ${totalKratomCommittees} kratom-relevant committees · ${totalDropped} memberships no longer current.`);
 
-try {
+if (!DRY_RUN) try {
   await sb.from("scraper_runs").insert({
     source: "sync_committees_openstates",
     started_at: new Date(t0).toISOString(),
     finished_at: new Date().toISOString(),
     status: stoppedEarly && totalUpserts > 0 ? "partial" : (totalUpserts > 0 ? "success" : "empty"),
     rows_added: totalUpserts,
-    notes: `${results.length}/${targets.length} states · ${totalUpserts} memberships · ${totalKratomCommittees} kratom committees${stoppedEarly ? " · stopped at time budget" : ""}`,
+    notes: `${results.length}/${targets.length} states · ${totalUpserts} memberships · ${totalKratomCommittees} kratom committees · ${totalDropped} no longer current${stoppedEarly ? " · stopped at time budget" : ""}`,
   });
 } catch { /* */ }
 process.exit(0);
