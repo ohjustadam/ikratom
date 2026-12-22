@@ -25,14 +25,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const sb = await createClient();
   const { data: m } = await sb
     .from("municipal_meetings")
-    .select("id, state, locality, body_name, meeting_at, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url, moderation_status")
+    .select("id, state, locality, body_name, meeting_at, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url, moderation_status, time_tba")
     .eq("id", id)
     .maybeSingle();
 
   if (!m || m.moderation_status !== "approved") return notFound();
 
   const start = new Date(m.meeting_at);
-  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  // No published hour: an all-day entry, never a made-up time.
+  const end = m.time_tba ? undefined : new Date(start.getTime() + 2 * 60 * 60 * 1000);
   const locationBits = [
     m.in_person_address || null,
     m.zoom_url ? `Zoom: ${m.zoom_url}` : null,
@@ -47,7 +48,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     `Detail: ${SITE}/meetings/${m.id}`,
   ].filter(Boolean) as string[];
 
-  const title = `${m.locality ?? m.state ?? "Public meeting"} · ${m.body_name ?? "Meeting"} — kratom on agenda`;
+  const title = `${m.locality ?? m.state ?? "Public meeting"} · ${m.body_name ?? "Meeting"} — kratom on agenda${m.time_tba ? " (time TBA)" : ""}`;
   const body = buildIcalDocument({
     calendarName: title,
     description: `iKratom event — ${title}`,
@@ -58,6 +59,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         uid: `municipal-${m.id}@ikratom.org`,
         start,
         end,
+        allDay: !!m.time_tba,
         title,
         description: descBits.join("\n\n"),
         location: locationBits[0] ?? "Virtual",

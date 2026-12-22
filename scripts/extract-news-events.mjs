@@ -34,6 +34,7 @@ import { createClient } from "@supabase/supabase-js";
 import { aiRouter } from "./lib/ai-router.mjs";
 import { makeFailGuard } from "./lib/batch-guard.mjs";
 import { reconcileLocality } from "./lib/geo-resolver.mjs";
+import { toUtcIso } from "./lib/meeting-discover.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -145,6 +146,9 @@ for (const item of items) {
   }
 
   for (const e of future) {
+    // A law's start date is not a meeting. Filed as one, it told members to turn
+    // up for a hearing that does not exist.
+    if (e.kind === "effective_date") { console.log(`     · skip ${e.event_date}: a law taking effect, not a meeting`); continue; }
     // Gazetteer-backed reconciliation: the AI's state_code (and the per-state
     // scrape bucket) are only CANDIDATES — the resolver decides, never emitting
     // a state the gazetteer contradicts. Better an undercount than a mislabel.
@@ -158,7 +162,11 @@ for (const item of items) {
     const state = STATE_RE.test(resolvedState) ? resolvedState : null;
     if (!state) { console.log(`     · skip event (no resolvable state): ${e.event_date} ${e.body_name ?? ""}`); continue; }
 
-    const meetingAt = `${e.event_date}T${(e.event_time_local && /^\d{2}:\d{2}$/.test(e.event_time_local)) ? e.event_time_local : "12:00"}:00Z`;
+    // The story's hour is local to the place. With no hour, local noon keeps the
+    // date right and time_tba says the hour is not known.
+    const hm = /^(\d{2}):(\d{2})$/.exec(e.event_time_local ?? "");
+    const [y, m, d] = String(e.event_date).split("-").map(Number);
+    const meetingAt = toUtcIso({ y, m, d, hh: hm ? Number(hm[1]) : 12, mm: hm ? Number(hm[2]) : 0 }, state);
     // Don't pair a specific "City, ST" locality with an unverified state — a
     // city under a guessed-wrong state is a mislabel. Drop to state-level when
     // the resolver couldn't corroborate.
@@ -176,6 +184,7 @@ for (const item of items) {
       locality,
       body_name: e.body_name ? String(e.body_name).slice(0, 200) : null,
       meeting_at: meetingAt,
+      time_tba: !hm,
       format: "unknown",
       agenda_text: e.agenda_excerpt ? String(e.agenda_excerpt).slice(0, 1000) : null,
       discovered_via: "news_article",

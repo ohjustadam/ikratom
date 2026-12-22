@@ -397,6 +397,7 @@ async function persist(row) {
     locality: `${placeNameOf(row.place)}, ${row.state}`,   // canonical, so ux_municipal_meetings_dedupe actually dedupes
     body_name: row.body_name ?? null,
     meeting_at: row.meetingAtIso,
+    time_tba: !!row.timeTba,
     format: ["in_person", "virtual", "hybrid", "unknown"].includes(row.format) ? row.format : "unknown",
     zoom_url: row.zoom_url,
     livestream_url: row.livestream_url,

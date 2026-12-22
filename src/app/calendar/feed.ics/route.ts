@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
   // Same data shape as /calendar/page.tsx, just translated to iCal events.
   const [meetings, alerts, billActions, sessions, elections, townhalls, billsEffective, billsSunset, localVotes, voteWatches] = await Promise.all([
     sb.from("municipal_meetings")
-      .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url")
+      .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url, time_tba")
       .eq("moderation_status", "approved")
       .gte("meeting_at", now.toISOString())
       .lte("meeting_at", horizon.toISOString())
@@ -158,9 +158,11 @@ export async function GET(req: NextRequest) {
       state: m.state,
       uid: `municipal-${m.id}@ikratom.org`,
       start,
-      // Local public meetings typically run 1-3 hours. Default to 2h.
-      end: new Date(start.getTime() + 2 * 60 * 60 * 1000),
-      title: `${m.locality ?? m.state ?? ""} · ${m.body_name ?? "Public meeting"} — kratom on agenda`,
+      // Local public meetings typically run 1-3 hours. Default to 2h. With no
+      // published hour it is an all-day entry, never a made-up time.
+      end: m.time_tba ? undefined : new Date(start.getTime() + 2 * 60 * 60 * 1000),
+      allDay: !!m.time_tba,
+      title: `${m.locality ?? m.state ?? ""} · ${m.body_name ?? "Public meeting"} — kratom on agenda${m.time_tba ? " (time TBA)" : ""}`,
       description: descBits.join("\n\n"),
       location: locationBits[0] ?? "Virtual",
       url: `${SITE}/meetings/${m.id}`,

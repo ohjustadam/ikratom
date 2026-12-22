@@ -768,7 +768,9 @@ describe("verifyCandidate — one verified vendor page publishes at 0.90", () =>
     expect(row.publishable).toBe(false);
     expect(row.confidence).toBe(0.75);
     expect(row.reason).toContain("no time of day stated");
-    expect(row.meetingAtIso).toBe("2026-10-06T04:00:00.000Z"); // 00:00 ET, not a guessed evening
+    // Local noon keeps the day right in every zone; timeTba is what says "no hour".
+    expect(row.meetingAtIso).toBe("2026-10-06T16:00:00.000Z");
+    expect((row as Row & { timeTba: boolean }).timeTba).toBe(true);
   });
 });
 
