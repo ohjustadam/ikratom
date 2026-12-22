@@ -29,6 +29,8 @@
  *   node --env-file=.env.local scripts/fire-meeting-reminders.mjs --dry-run
  */
 import { createClient } from "@supabase/supabase-js";
+import { fmtMeetingTime } from "./lib/email-render.mjs";
+import { TZ_BY_STATE } from "./lib/state-tz.mjs";
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
@@ -53,7 +55,7 @@ async function fireWindow(win) {
 
   const { data: meetings, error: queryErr } = await sb
     .from("municipal_meetings")
-    .select("id, state, locality, body_name, meeting_at, zoom_url, livestream_url, agenda_url")
+    .select("id, state, locality, body_name, meeting_at, time_tba, zoom_url, livestream_url, agenda_url")
     .eq("moderation_status", "approved")
     .is("broadcast_at", null)        // skip those that already got the live push
     .is(win.col, null)
@@ -89,7 +91,7 @@ async function fireWindow(win) {
     }
 
     const title = `📅 ${win.label === "tomorrow" ? "Tomorrow" : `In ${win.label}`}: ${m.locality ?? m.state} meeting on kratom`;
-    const body = `${m.body_name ?? "Public meeting"} — get the Zoom link + agenda details.`;
+    const body = `${m.body_name ?? "Public meeting"}, ${fmtMeetingTime(m.meeting_at, m)}. Agenda, how to speak and who decides.`;
     const link = `/meetings/${m.id}`;
 
     if (DRY_RUN) {
@@ -141,7 +143,7 @@ async function allUserIds() {
  */
 async function announceNewMeetings() {
   const { data: meetings } = await sb.from("municipal_meetings")
-    .select("id, state, locality, body_name, meeting_at")
+    .select("id, state, locality, body_name, meeting_at, time_tba")
     .eq("moderation_status", "approved").is("broadcast_at", null)
     .gte("meeting_at", new Date().toISOString()).order("meeting_at").limit(50);
   let announced = 0, recipients = 0;
@@ -150,9 +152,9 @@ async function announceNewMeetings() {
     const { count } = await sb.from("notifications").select("id", { count: "exact", head: true }).eq("kind", "meeting_new").eq("link", link);
     if ((count ?? 0) > 0) continue;
     const ids = await allUserIds();
-    const when = new Date(m.meeting_at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+    const when = new Date(m.meeting_at).toLocaleDateString("en-US", { timeZone: TZ_BY_STATE[m.state] ?? "America/New_York", month: "short", day: "numeric" });
     const title = `🏛️ Kratom hearing: ${m.locality ?? m.state}, ${when}`;
-    const body = `${m.body_name ?? "Officials"} will take up kratom. Watch, sign up to speak, or email the people who vote.`;
+    const body = `${m.body_name ?? "Officials"} will take up kratom, ${fmtMeetingTime(m.meeting_at, m)}. Watch, sign up to speak, or email the people who vote.`;
     if (DRY_RUN) { console.log(`  [dry] new-meeting notice "${title}" -> ${ids.length} users`); continue; }
     for (let i = 0; i < ids.length; i += 200) {
       const { error } = await sb.from("notifications").insert(ids.slice(i, i + 200).map((uid) => ({ user_id: uid, kind: "meeting_new", title, body, link })));

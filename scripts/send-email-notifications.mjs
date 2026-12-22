@@ -82,7 +82,7 @@ const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABA
 const startedAt = new Date().toISOString();
 
 // Which notification kinds email, by section: scripts/lib/digest-sections.mjs.
-const MEETING_COLS = "id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, public_comment_signup_url, public_comment_deadline";
+const MEETING_COLS = "id, state, locality, body_name, meeting_at, time_tba, format, zoom_url, livestream_url, agenda_url, public_comment_signup_url, public_comment_deadline";
 
 async function lastSuccess(source) {
   const { data } = await sb.from("scraper_runs").select("started_at").eq("source", source).eq("status", "success")

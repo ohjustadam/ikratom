@@ -16,7 +16,7 @@ export function EventCard({ e }: { e: CalendarEvent }) {
         <span className="text-[11px] text-zinc-500">
           {e.allDay
             ? "All day"
-            : e.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+            : e.clock ?? e.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
         </span>
         {e.severity === "critical" && <span className="text-[10px] font-bold uppercase text-red-400 animate-pulse">CRITICAL</span>}
       </div>

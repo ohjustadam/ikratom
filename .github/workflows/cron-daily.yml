@@ -1512,6 +1512,43 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/scan-legistar-tenants.mjs
 
+  open-agendas:
+    needs: budget
+    if: needs.budget.outputs.run == 'true'
+    # Smaller cities and counties, from three systems that publish agendas openly:
+    # CivicPlus Agenda Center, CivicClerk and PrimeGov (scripts/lib/open-agendas.mjs).
+    # Keyless, no AI. Three short steps, each with its own time limit:
+    #   1. fill in start times that were still "TBA" (owner, 2026-12-21: once a day,
+    #      until the day of the meeting)
+    #   2. read the agendas of every place in agenda_sources, file kratom items
+    #   3. look up which system 60 more places use
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Fill in start times of upcoming meetings
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/check-meeting-times.mjs
+      - name: Read open agendas for kratom items
+        if: always()
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/scan-open-agendas.mjs --max-minutes 35
+      - name: Find the agenda system of more places
+        if: always()
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/discover-agenda-sources.mjs --limit 60 --max-minutes 8
+
   scan-granicus-tenants:
     needs: budget
     if: needs.budget.outputs.run == 'true'
