@@ -83,10 +83,10 @@ const NOW = () => new Date().toISOString();
 
 const ROLES = [...new Set(ROLE_MAP.values())];
 const todayEastern = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
-const { data: listed, error: listedError } = await sb.from("legislators").select("id, state, role, full_name, website, term_end_date")
+const { data: listed, error: listedError } = await sb.from("legislators").select("id, state, role, full_name, website, term_end_date, verify_by")
   .eq("level", "state").eq("active", true).in("role", ROLES);
 if (listedError) throw listedError;
-const overdue = listed.filter((r) => r.term_end_date && r.term_end_date <= todayEastern);
+const overdue = listed.filter((r) => r.verify_by <= todayEastern); // due a check (migration 0371)
 
 const TITLE = { governor: "Governor", lt_governor: "Lieutenant Governor", attorney_general: "Attorney General", secretary_of_state: "Secretary of State" };
 let inserted = 0, updated = 0, deactivated = 0, siteSwapped = 0;
@@ -111,7 +111,7 @@ if (args.includes("--holder")) {
 }
 
 // Weekly self-gate — lives in the nightly chassis but only works Sundays-ish,
-// or any night someone is past their end date.
+// or any night someone is due a check.
 if (!FORCE && !overdue.length) {
   // Exclude dry-run rows from the gate — a dry-run must never count as a real
   // sync (it would defer the next real run by the weekly window).
