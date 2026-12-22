@@ -14,7 +14,12 @@
 -- returns the space dead rows held. It locks news_items while it runs, so
 -- run it in a quiet hour.
 --
--- Rollback: the same statement with the 0206 expression.
+-- Also here, so the table is locked once: a story can't be a duplicate of
+-- itself. 37 were (all from before 2026-12), and every feed and search skips
+-- duplicates, so 20 real stories showed nowhere. Fixed by hand 2026-12-22.
+--
+-- Rollback: the same statement with the 0206 expression, and
+--   alter table public.news_items drop constraint if exists news_items_not_own_duplicate;
 
 set local statement_timeout = '10min';
 set local lock_timeout = '20s';
@@ -31,6 +36,10 @@ alter table public.news_items alter column search_tsv set expression as (
     to_tsvector('english', coalesce(title, ''))
   end
 );
+
+alter table public.news_items drop constraint if exists news_items_not_own_duplicate;
+alter table public.news_items
+  add constraint news_items_not_own_duplicate check (duplicate_of is distinct from id);
 
 comment on column public.news_items.search_tsv is
   'Full-text search vector. Shown rows: title + summary + body_extract_excerpt + body_paragraphs. Hidden rows (inactive or a duplicate): title only (0368). Generated/stored; GIN-indexed. Powers searchNews() and the link box title lookup.';
