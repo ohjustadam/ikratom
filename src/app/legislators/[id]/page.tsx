@@ -61,6 +61,7 @@ type Legislator = {
   title: string | null;
   active: boolean;
   portrait_url: string | null;
+  term_end_date?: string | null;
 };
 
 const RELEVANCE_TAG: Record<string, { label: string; cls: string }> = {
@@ -126,7 +127,7 @@ async function loadLegislatorPublic(id: string) {
     const sb = createAnonClient();
     const { data: legRaw, error: legErr } = await sb
       .from("legislators")
-      .select("id, state, role, district, full_name, party, email, phone, office_address, website, level, locality, body, title, active, portrait_url")
+      .select("id, state, role, district, full_name, party, email, phone, office_address, website, level, locality, body, title, active, portrait_url, term_end_date")
       .eq("id", id)
       .maybeSingle();
     // A failing Supabase must not read as "no such legislator": throwing lets
@@ -163,10 +164,10 @@ async function loadLegislatorPublic(id: string) {
  * The public snapshot, layered: unstable_cache (this deploy, 15 min) over an
  * R2 copy (12 h, survives deploys and instances; see src/lib/public-snapshots.ts)
  * over Supabase. Bump the version if loadLegislatorPublic's shape changes
- * (v2, 2026-10-23: added `seat` for the turnover banner).
+ * (v2, 2026-10-23: added `seat` for the turnover banner; v3, 2026-12-22: `leg.term_end_date`).
  */
 const getLegislatorPublicSnapshot = cache(unstable_cache(
-  (id: string) => publicSnapshot("legislator-public", "v2", id, 12 * 3600, () => loadLegislatorPublic(id)),
+  (id: string) => publicSnapshot("legislator-public", "v3", id, 12 * 3600, () => loadLegislatorPublic(id)),
   ["legislator-public"],
   { revalidate: 900, tags: ["legislator-detail"] },
 ));
@@ -289,7 +290,7 @@ export default async function LegislatorDetailPage({
         </div>
       </header>
 
-      {leg.active && <SeatTurnoverBanner seat={seat} name={leg.full_name} />}
+      {leg.active && <SeatTurnoverBanner seat={seat} name={leg.full_name} termEnd={leg.term_end_date} />}
 
       {/* Intel verdict — the dossier read at a glance (full memo at /briefing) */}
       <section className="mb-6 rounded-lg border border-zinc-800 bg-zinc-950/40 p-5">

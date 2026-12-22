@@ -173,6 +173,28 @@ order:
 | Newcomer emails | `fill-newcomer-emails.mjs` | a member the swap added without an address gets the one the chamber's list or the member's own profile page prints (same site or .gov/.us, carries their name, unique, nobody else's). Never guessed; writes only empty emails; over 40 holds. 2026-11-28: 11 of the 108 added 11-27 (DE 10, TN 1). The rest print none: FL, SC and IN use contact forms, so they wait for openstates/people |
 | Election results | `ingest-election-results.mjs` | every election held in the last 100 days (the even-year general, an odd-year one, a special, a runoff; outlasts the Jan 13-20 handovers). Specials and runoffs on their own day are read from Wikipedia's state legislative elections list, keyed by the day that decided them; a winner lands only when a **later day's** reading names the same person. Called seats are re-read daily: a changed winner goes back to review, over 40 in one run is held as a parser fault. `--audit` lists called seats the sources no longer support, read-only |
 | Seat watch | `sync-seat-watch.mjs` (every 3 days) | `term_calendar` + `seat_elections` (migrations 0277, 0342) for this year's and next year's cycle, plus the specials and runoffs on Wikipedia's "<year> United States state legislative elections" list (a runoff is a closed first-round row plus a `runoff` row; a TBD race gets no row until it has a date). A race that drops off the list goes to review, never cancelled |
+| Settle who is due | `settle-officials.mjs` (last; migration 0371) | everyone whose `verify_by` has come is settled as staying (next check date, and a new end date after a term ends), replaced, left, or not confirmed with the reason in `official_followups`. Reads city and county pages itself. Never drops anyone for being unconfirmed |
+
+**A check date on everyone (2026-12-22, migration 0371).** `legislators.verify_by`
+is 30 days before the term ends, or 90 days after `last_confirmed_at` when there
+is no end date (most city and county officials). A trigger keeps it filled
+whoever writes the row. Each reader above stamps who it saw in office
+(`lib/official-due.mjs` `confirmSeen`), and writes only for people who are due or
+not stamped for 30 days. The rules worth knowing:
+- Inside the last 30 days one confirmation from any source carries them to the
+  end date. **From the end date on, only an own list or office page counts**:
+  openstates/people can still show last term's members.
+- Past the end date and unconfirmed: still listed, the profile says "We're
+  confirming this seat", and they are read again every day.
+- A city or county official comes off only after their own page, naming at least
+  60% of their colleagues, has not named them on 3 reads over 7 days. Over 25 at
+  once is held. The place goes back in the roster queue (20 a day).
+- People who left come off committees, letters still waiting, and saved letter
+  lists. On a list of 41 or more (a whole legislature) the seat's new holder takes
+  the place; a shorter one is a committee or a hand-picked few, so the name only
+  comes off.
+- A new official's gaps stay on the retry list for 30 days. Address and phone
+  come from the two contact jobs, so their 25- and 40-row holds still apply.
 
 Where the facts come from, all free and keyless:
 - **Seats up:** NCSL's per-chamber table. For staggered chambers, the Wikipedia

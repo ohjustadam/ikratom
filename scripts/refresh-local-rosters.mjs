@@ -39,7 +39,7 @@ const DAY = 86_400_000;
 const officials = [];
 for (let from = 0; ; from += 1000) {
   const { data, error } = await sb.from("legislators")
-    .select("state, locality, level, last_synced_at, created_at, term_end_date")
+    .select("state, locality, level, last_synced_at, last_confirmed_at, created_at, term_end_date")
     .in("level", ["municipal", "county"]).eq("active", true).not("locality", "is", null)
     .range(from, from + 999);
   if (error) { console.error(error.message); process.exit(1); }
@@ -55,7 +55,8 @@ const hearingSoon = new Set((soon ?? []).map((m) => m.locality));
 const locs = new Map(); // key -> { state, locality, level, ageDays, termEnded }
 for (const o of officials) {
   const key = `${o.state}|${o.locality}|${o.level}`;
-  const age = (now - Date.parse(o.last_synced_at ?? o.created_at)) / DAY;
+  // Read again, or seen in a statewide directory or on their own page (settle-officials.mjs).
+  const age = (now - Math.max(Date.parse(o.last_synced_at ?? o.created_at), Date.parse(o.last_confirmed_at ?? 0))) / DAY;
   const l = locs.get(key) ?? { state: o.state, locality: o.locality, level: o.level, ageDays: Infinity, termEnded: 0 };
   l.ageDays = Math.min(l.ageDays, age);
   if (o.term_end_date && Date.parse(o.term_end_date) < now) l.termEnded++;

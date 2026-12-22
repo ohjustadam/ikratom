@@ -31,6 +31,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { MAX_EARLY, clerkVacancies, congressPlan, leftOffice, nameOf, seatOf, senateList } from "./lib/congress-seats.mjs";
 import { retire, seatPerson } from "./lib/seat-moves.mjs";
+import { confirmSeen } from "./lib/official-due.mjs";
 
 const DRY = process.argv.includes("--dry-run");
 const t0 = Date.now();
@@ -119,6 +120,7 @@ if (!DRY) {
     }));
   }
   for (const { r, bio, t } of endFixes) await attempt(bio, () => write(r.id, { term_end_date: t.end }));
+  await confirmSeen(sb, ours.filter((r) => r.active && current.has(r.bioguide_id)).map((r) => r.id), "unitedstates/congress-legislators", today);
 }
 for (const e of errors) console.log(`  ! ${e}`);
 const summary = `${DRY ? "DRY " : ""}departed ${leaving.filter((x) => x.left).length} (waiting for a second word ${leaving.filter((x) => !x.left).length}) · new ${newcomers.length} · back ${back.length} · changed seat ${moved.length} · new district ${redistricted.length} · names corrected ${renamed.length} · term-end fixes ${endFixes.length} · applied ${changed} · failed ${failed}`;

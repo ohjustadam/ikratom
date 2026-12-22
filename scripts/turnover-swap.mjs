@@ -69,6 +69,7 @@ import { normalizeDistrict, samePerson, addDays } from "./lib/term-calendar.mjs"
 import { retire, seatPerson, termEnd } from "./lib/seat-moves.mjs";
 import { winnersOf, VACANT_TAG } from "./lib/official-seats.mjs";
 import { countedTwice } from "./lib/state-results.mjs";
+import { eastern, ownWord } from "./lib/official-due.mjs";
 
 // --probe ST:office:district:Winner Name — a synthetic seat due today, to
 // exercise the second-source check against the live rosters. Always dry.
@@ -122,11 +123,12 @@ for (const s of PROBE ? [] : await readAll(() => sb.from("seat_elections").selec
 const endOf = (p) => (LEGISLATURE.includes(p.office) ? termEnd(p, calendar, (y) => ballots.has(`${p.state}|${p.office}|${dkey(p.district)}|${y}`), today) : null);
 let termsSet = 0, termsUnknown = 0;
 {
-  const open = PROBE ? [] : await readAll(() => sb.from("legislators").select("id, state, role, district, term_end_date").eq("level", "state").in("role", LEGISLATURE).eq("active", true).or(`term_end_date.is.null,term_end_date.lte.${today}`));
+  const open = PROBE ? [] : await readAll(() => sb.from("legislators").select("id, state, role, district, term_end_date, last_confirmed_at, confirmed_by").eq("level", "state").in("role", LEGISLATURE).eq("active", true).or(`term_end_date.is.null,term_end_date.lte.${today}`));
   const byEnd = new Map();
   for (const r of open) {
-    // Past their day, and nothing says they hold the seat: the old date stays.
-    if (r.term_end_date && !settledOn.has(r.id)) continue;
+    // Past their day, and nothing says they hold the seat: the old date stays. Their chamber's own list since that day does.
+    const listed = r.term_end_date && ownWord(r.confirmed_by) && eastern(r.last_confirmed_at) >= r.term_end_date;
+    if (r.term_end_date && !settledOn.has(r.id) && !listed) continue;
     if (pending.has(r.id)) continue;
     const end = endOf({ state: r.state, office: r.role, district: r.district });
     if (!end) { termsUnknown++; if (!r.term_end_date) continue; }

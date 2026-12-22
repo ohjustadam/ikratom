@@ -710,6 +710,15 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-seat-watch.mjs
+      # Last: every official whose check date has come is settled as staying,
+      # replaced, left, or not confirmed with the reason (migration 0371). It
+      # reads who the steps above saw in office, and city and county pages itself.
+      - name: Settle officials who are due a check
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/settle-officials.mjs --apply
 
   bop-html-scrape:
     needs: budget

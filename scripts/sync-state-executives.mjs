@@ -47,6 +47,7 @@ import { createRequire } from "node:module";
 import { PEOPLE_TARBALL, collectFromTarball, toIsoDay as toIso } from "./lib/openstates-people.mjs";
 import { officeAddress, officeCheck, givenNameSet, pageNamesHolder } from "./lib/office-site.mjs";
 import { samePerson } from "./lib/term-calendar.mjs";
+import { confirmSeen } from "./lib/official-due.mjs";
 
 const require = createRequire(import.meta.url);
 // js-yaml ships as gray-matter's engine — pinned via package-lock.
@@ -82,15 +83,15 @@ const NOW = () => new Date().toISOString();
 
 const ROLES = [...new Set(ROLE_MAP.values())];
 const todayEastern = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
-const { data: listed, error: listedError } = await sb.from("legislators").select("id, state, role, full_name, website, term_end_date")
+const { data: listed, error: listedError } = await sb.from("legislators").select("id, state, role, full_name, website, term_end_date, verify_by")
   .eq("level", "state").eq("active", true).in("role", ROLES);
 if (listedError) throw listedError;
-const overdue = listed.filter((r) => r.term_end_date && r.term_end_date <= todayEastern);
+const overdue = listed.filter((r) => r.verify_by <= todayEastern); // due a check (migration 0371)
 
 const TITLE = { governor: "Governor", lt_governor: "Lieutenant Governor", attorney_general: "Attorney General", secretary_of_state: "Secretary of State" };
 let inserted = 0, updated = 0, deactivated = 0, siteSwapped = 0;
 const today = NOW().slice(0, 10);
-const { data: everyone, error: everyoneError } = await sb.from("legislators").select("id, state, role, full_name, active, email, phone").eq("level", "state").in("role", ROLES).limit(1000);
+const { data: everyone, error: everyoneError } = await sb.from("legislators").select("id, state, role, full_name, active, email, phone, term_end_date").eq("level", "state").in("role", ROLES).limit(1000);
 if (everyoneError || everyone.length >= 1000) throw everyoneError ?? new Error("over 1,000 statewide rows: page this read");
 
 if (args.includes("--holder")) {
@@ -110,7 +111,7 @@ if (args.includes("--holder")) {
 }
 
 // Weekly self-gate — lives in the nightly chassis but only works Sundays-ish,
-// or any night someone is past their end date.
+// or any night someone is due a check.
 if (!FORCE && !overdue.length) {
   // Exclude dry-run rows from the gate — a dry-run must never count as a real
   // sync (it would defer the next real run by the weekly window).
@@ -249,6 +250,21 @@ const siteBroke = unexpected.length > MAX_SITE_SWAPS;
 console.log(`  office sites read ${siteRead}, unread ${siteUnread}; naming someone else: ${others.length}${siteBroke ? ` (over ${MAX_SITE_SWAPS}: a format break, none applied)` : ""}`);
 for (const ex of others) console.log(`    [${ex.state}] ${ex.role}: roster ${ex.full_name} · office site names ${ex.office.name} (${ex.office.url})`);
 
+// Seen in office: the office's own page gives them the title, or openstates/people lists them (good until the term's end only).
+if (!DRY) {
+  const by = new Map();
+  for (const ex of seats) {
+    // The site naming somebody else confirms them, if they are the one we list by now.
+    const other = ex.office?.verdict === "names-other", name = other ? ex.office.name : ex.full_name;
+    const mine = everyone.find((r) => r.active && r.state === ex.state && r.role === ex.role && samePerson(r.full_name, name));
+    const word = (other && !siteBroke) || ex.office?.titled ? ex.office.url : ex.lapsed || other ? null : "openstates/people";
+    if (mine && word) (by.get(word) ?? by.set(word, []).get(word)).push(mine.id);
+  }
+  let seen = 0;
+  for (const [word, ids] of by) seen += await confirmSeen(sb, ids, word, todayEastern);
+  console.log(`  confirmed ${seen} who were due`);
+}
+
 for (const ex of seats) {
   const title = TITLE[ex.role];
   const rows = everyone.filter((r) => r.state === ex.state && r.role === ex.role);
@@ -272,7 +288,8 @@ for (const ex of seats) {
   if (matching) {
     const { error } = await sb.from("legislators").update({
       party: ex.party, phone: ex.phone, website: ex.website,
-      term_end_date: ex.term_end_date, title, active: true,
+      // openstates often drops the end date when it lists the new term: the one we worked out stays.
+      term_end_date: ex.term_end_date ?? (matching.term_end_date > todayEastern ? matching.term_end_date : null), title, active: true,
       verified_sources_md: sources, last_synced_at: NOW(),
       // Only write email when the YAML yielded a channel — never clobber a
       // manually-entered address with null.

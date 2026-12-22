@@ -67,6 +67,7 @@ import { readList, districtKey, dropElects } from "./lib/official-list.mjs";
 import { feedsFor, feedText, textOfBytes } from "./lib/official-feeds.mjs";
 import { seatDecisions, seatWrites, unsettledIncumbents, midTermCap } from "./lib/official-seats.mjs";
 import { foldInto } from "./lib/seat-moves.mjs";
+import { confirmSeen } from "./lib/official-due.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -312,7 +313,9 @@ for (const r of results) {
       mails.push({ o, email: t.email, url: t.url ?? r.list.url, key: r.key }); taken.add(new_);
     }
     const byId = new Map(r.members.map((m) => [m.id, m]));
-    for (const x of r.d.same) present.push({ m: byId.get(x.o.id), url: r.list.url });
+    // Seen in office on the chamber's own list, unless something else about the seat disagrees.
+    const argued = new Set(r.d.hold.map((h) => h.district));
+    for (const x of r.d.same) present.push({ m: byId.get(x.o.id), url: r.list.url, seen: argued.has(districtKey(x.o.district)) ? null : r.list.url });
     for (const x of r.d.absent) absent.push({ m: byId.get(x.o.id), url: r.list.url });
     continue;
   }
@@ -339,7 +342,7 @@ for (const r of results) {
     if (email) taken.add(email.toLowerCase());
     tags.push({ s, url: where.url, email });
   }
-  for (const m of r.continuing) (nameOnPage(m.full_name, r.union, { loose: true }) ? present : absent).push({ m, url: r.used[0].url });
+  for (const m of r.continuing) (nameOnPage(m.full_name, r.union, { loose: true }) ? present : absent).push({ m, url: r.used[0].url, seen: `names only: ${r.used[0].url}` });
 }
 
 for (const t of tags) console.log(`  ⇢ ${t.s.state} ${t.s.office} ${t.s.district}: ${t.s.winner_name} in office, ${t.s.incumbent_name ?? "(open seat)"} gone${t.email ? ` · ${t.email}` : ""}`);
@@ -395,7 +398,7 @@ for (const v of vplan.open) console.log(`  ⚑ vacancy? ${v.state} ${v.office} $
 for (const v of vplan.close) console.log(`  ⚐ vacancy row closed: ${v.id.slice(0, 8)} (${v.why})`);
 
 // 6. Writes.
-let seatsMarked = 0, moved = 0, mailed = 0;
+let seatsMarked = 0, moved = 0, mailed = 0, confirmed = 0;
 let tagged = 0, opened = 0, counted = 0, cleared = 0, failed = 0, remembered = 0, vacOpened = 0, vacClosed = 0;
 if (APPLY) {
   for (const { s, url, email } of tags) {
@@ -446,6 +449,12 @@ if (APPLY) {
     const { error } = await sb.from("official_roster_pages").upsert({ ...p, updated_at: now }, { onConflict: "state,office,url,method" });
     if (error) failed++; else remembered++;
   }
+  // Who was seen in office today: settle-officials.mjs reads this at the end of the job.
+  {
+    const by = new Map();
+    for (const { m, seen } of present) if (seen) (by.get(seen) ?? by.set(seen, []).get(seen)).push(m.id);
+    for (const [url, ids] of by) confirmed += await confirmSeen(sb, ids, url, today);
+  }
   for (const { m } of present) {
     const c = open.get(m.id);
     if (!c || c.cleared_on) continue;
@@ -468,7 +477,7 @@ if (APPLY) {
 }
 
 const vouched = results.filter((r) => r.check?.vouches).length;
-const summary = `${APPLY ? "" : "DRY "}chambers ${results.length} · vouched ${vouched} · seats in office ${tags.length}${APPLY ? ` (tagged ${tagged})` : ""} · by district: marked ${updates.length + inserts.length}${APPLY ? ` (written ${seatsMarked})` : ""}, moved ${moves.length}, second records ${doubles.length}, addresses ${mails.length}${APPLY ? ` (written ${mailed})` : ""}, unsure ${unsure.length} · not today's list: ${notToday.join(", ") || "none"} · addresses found ${tags.filter((t) => t.email).length} · both listed ${holds.length} · winner not listed yet ${notYet.length} · missing members ${absent.length}${APPLY ? ` (new ${opened}, again ${counted}, cleared ${cleared})` : ""} · vacancy rows +${APPLY ? vacOpened : vplan.open.length} -${APPLY ? vacClosed : vplan.close.length} · pages remembered ${learnedWrites.filter((p) => !p.misses).length}${DISCOVER ? ` (discovered ${discovered})` : ""} · failed ${failed} · unreadable: ${unreadable.join(", ") || "none"}`;
+const summary = `${APPLY ? "" : "DRY "}chambers ${results.length} · vouched ${vouched} · seats in office ${tags.length}${APPLY ? ` (tagged ${tagged})` : ""} · by district: marked ${updates.length + inserts.length}${APPLY ? ` (written ${seatsMarked})` : ""}, moved ${moves.length}, second records ${doubles.length}, addresses ${mails.length}${APPLY ? ` (written ${mailed})` : ""}, unsure ${unsure.length} · not today's list: ${notToday.join(", ") || "none"} · confirmed in office ${confirmed} · addresses found ${tags.filter((t) => t.email).length} · both listed ${holds.length} · winner not listed yet ${notYet.length} · missing members ${absent.length}${APPLY ? ` (new ${opened}, again ${counted}, cleared ${cleared})` : ""} · vacancy rows +${APPLY ? vacOpened : vplan.open.length} -${APPLY ? vacClosed : vplan.close.length} · pages remembered ${learnedWrites.filter((p) => !p.misses).length}${DISCOVER ? ` (discovered ${discovered})` : ""} · failed ${failed} · unreadable: ${unreadable.join(", ") || "none"}`;
 console.log(summary);
 await telemetry(failed ? "error" : vouched ? "success" : "error", summary, tagged + seatsMarked + moved + mailed + opened + counted + cleared + vacOpened + vacClosed);
 if (failed) process.exit(1);
