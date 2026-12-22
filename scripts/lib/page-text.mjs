@@ -69,7 +69,8 @@ export function decodeCfEmails(html) {
     .replace(/\/cdn-cgi\/l\/email-protection#([0-9a-fA-F]+)/g, (_, hex) => `mailto:${cfDecode(hex)}`)
     // A link that reads "Email" keeps its address only in href, which the
     // tag strip would drop: write the address into the text.
-    .replace(/<a\b[^>]*\bhref=["']mailto:([^"'?\s]+)[^>]*>/gi, (_, addr) => ` ${addr} `);
+    // The link's own quote ends it, so o'day@ in a "…" link stays whole.
+    .replace(/<a\b[^>]*\bhref=(?:"mailto:([^"?\s]+)|'mailto:([^'?\s]+))[^>]*>/gi, (_, a, b) => ` ${a ?? b} `);
 }
 
 function stripHtml(html, maxChars) {

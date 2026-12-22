@@ -33,7 +33,8 @@ export const SWAP_COVERAGE = 0.9;
 export const REPORT_COVERAGE = 0.6;
 export const MIN_LISTED = 5;
 
-const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
+// An apostrophe belongs in the local part: james.o'day@mahouse.gov.
+const EMAIL_RE = /[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "v", "phd", "md", "esq"]);
 /** Local-name parts that are a title or a chamber, not a name. */
 const TITLES = new Set(["rep", "reps", "representative", "sen", "senator", "asm", "assembly", "assemblymember", "del", "delegate", "house", "senate", "leg", "office", "hon", "councilmember", "cm"]);
@@ -44,15 +45,17 @@ export const letters = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/
 /**
  * Every address on a page, keyed lowercase -> the page's own spelling.
  * Expects HTML that already went through decodeCfEmails; also undoes the
- * entity and %40 encodings rosters use to hide an "@" from scrapers.
+ * entity and %40 encodings rosters use to hide an "@" from scrapers, and the
+ * encoded apostrophe that once cut James.O&#x27;Day@ down to Day@ (2026-12-22).
  */
 export function extractEmails(html) {
   const text = String(html ?? "")
     .replace(/&#(?:64|x40);/gi, "@").replace(/&#(?:46|x2e);/gi, ".").replace(/%40/g, "@")
+    .replace(/&#0*39;|&#x0*27;|&apos;|&rsquo;|&#8217;|&#x2019;|%27|\u2019/gi, "'")
     .replace(/mailto:/gi, " ");
   const out = new Map();
   for (const m of text.match(EMAIL_RE) ?? []) {
-    const e = m.replace(/^[._%+-]+|[._%+-]+$/g, "");
+    const e = m.replace(/^[._%+'-]+|[._%+'-]+$/g, "");
     const key = e.toLowerCase();
     if (!out.has(key)) out.set(key, e);
   }

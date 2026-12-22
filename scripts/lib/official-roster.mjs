@@ -316,8 +316,11 @@ export const SEED_PAGES = {
   "OK-state_house": ["https://www.okhouse.gov/representatives"],
 };
 
+/** Years named in a URL. A later "year" is an id: …/2021/legislators/senate/2096 is a 2021 page. */
+export const yearsIn = (url, year) => [...String(url).matchAll(/(?<!\d)(20\d\d)(?!\d)/g)].map((m) => Number(m[1])).filter((y) => y <= year + 1);
+
 /** A member list from openstates/people that names an old session ("2023/2023R") is a past roster, not today's. */
 export function pastSession(url, year) {
-  const years = [...String(url).matchAll(/(?<!\d)(20\d\d)(?!\d)/g)].map((m) => Number(m[1]));
+  const years = yearsIn(url, year);
   return years.length > 0 && Math.max(...years) < year - 1;
 }
