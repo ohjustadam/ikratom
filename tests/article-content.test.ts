@@ -166,6 +166,11 @@ describe("extractArticleContent — self-hosted publisher video", () => {
     expect(videos).toMatchObject([{ type: "video_file", via: "embed", url: "https://static-clips.fox.com/x/44855801484_syndication.mp4" }]);
   });
 
+  it("skips a signed link that stops working within hours", () => {
+    const html = page(ldVideo("https://fastly-signed-us-east-1-prod.brightcovecdn.com/x/main.mp4", "https://cdn.pub.com/t.jpg"), para(1) + para(2));
+    expect(extractArticleContent(html, "https://pub.com/s").videos).toEqual([]);
+  });
+
   it("extracts an og:video:secure_url MP4 (both meta orders)", () => {
     const html = page(
       `<meta property="og:video:secure_url" content="https://cdn.pub.com/clip.mp4">`,

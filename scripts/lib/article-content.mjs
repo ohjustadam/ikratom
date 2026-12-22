@@ -107,10 +107,12 @@ const IMG_SKIP = /\b(sprite|spacer|pixel|tracking|1x1|avatar|logo|icon|favicon|a
 // a native <video> only plays it in Safari, so emitting it would render a
 // broken player in Chrome — worse than linking out.
 const VIDEO_EXT_RE = /\.(mp4|m4v|webm|ogv|mov)$/i;
+// Signed links stop working within hours and leave a dead player behind.
+const EXPIRING_HOST_RE = /(?:^|\.)(?:gvt1\.com|googlevideo\.com)$|^fastly-signed/i;
 function isPlayableVideoFile(u) {
   try {
     const p = new URL(u);
-    return p.protocol === "https:" && VIDEO_EXT_RE.test(p.pathname);
+    return p.protocol === "https:" && VIDEO_EXT_RE.test(p.pathname) && !EXPIRING_HOST_RE.test(p.hostname);
   } catch { return false; }
 }
 

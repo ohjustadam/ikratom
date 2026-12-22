@@ -12,8 +12,8 @@
  *      words with the headline, or most of its words are in the story's text; or
  *   2. the publisher put the player inside the story itself, and its title has
  *      at least one telling word in common with the story (or can't be read).
- * A video YouTube says is deleted or private is dropped (it would be a dead
- * box), and so is a newscast or station promo that doesn't name the topic.
+ * A video that is deleted or private is dropped (it would be a dead box), and
+ * so is a newscast or station promo that doesn't fit the story.
  *
  * Checked 2026-12-21 on about 900 saved pages, every one with a video.
  */
@@ -108,8 +108,18 @@ export function isInsideStory(html, key, text) {
   });
 }
 
-/** { title } when readable, { gone: true } when deleted or private, {} when unknown. */
+/** { title } when readable, { gone: true } when deleted or private, {} when unknown.
+ *  A 403 on a file is "unknown": some stations refuse servers, not visitors. */
 export async function lookupVideo(item) {
+  if (item.type === "video_file") {
+    try {
+      const r = await fetch(item.url, { headers: { range: "bytes=0-1" }, signal: AbortSignal.timeout(10_000) });
+      await r.body?.cancel();
+      return r.status === 404 || r.status === 410 ? { gone: true } : {};
+    } catch {
+      return {};
+    }
+  }
   const url = item.type === "youtube"
     ? `https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${item.video_id}`
     : item.type === "vimeo" ? `https://vimeo.com/api/oembed.json?url=https://vimeo.com/${item.video_id}` : null;
