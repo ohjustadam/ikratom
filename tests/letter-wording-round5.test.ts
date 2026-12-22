@@ -80,7 +80,7 @@ describe("wired where letters are written and checked", () => {
 
   it("Personalize is told, and its output is cleaned, before the member sees it", () => {
     expect(personalize).toMatch(/NEVER write that kratom includes, covers or means/);
-    expect(personalize).toMatch(/dropSynthAsKratom\(personalized, input\.campaignBody\)/);
+    expect(personalize).toMatch(/dropSynthAsKratom\(personalized, own\)/);
     expect(personalize).not.toMatch(/Years used kratom before the ban/);
   });
 

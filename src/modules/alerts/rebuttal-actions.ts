@@ -3,6 +3,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { completeStructured } from "@/lib/ai";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { tidyDraft } from "@/modules/compose/draft-check";
+import { inventsInLetter, toldByMember } from "@/modules/compose/letter-facts";
 
 /**
  * Server action: draft an opposition / support / public-comment letter
@@ -15,12 +17,16 @@ import { checkRateLimit } from "@/lib/rate-limit";
  * reviews + edits before submitting — so each one reads as a real
  * advocate's voice, not bot output.
  *
+ * The letter goes out under a real name, so a draft that says something about
+ * the member they never told us is thrown away for the plain letter
+ * (letter-facts.ts). With nothing personal on the profile the AI isn't asked.
+ *
  * Returns `{ subject, body }` markdown for the UI to render + copy.
  */
 
 const SYSTEM_PROMPT = `You draft public comment letters for kratom advocates.
 
-You ARE the advocate writing. Use first person. Keep it 200-400 words.
+You ARE the advocate writing. Use first person. Keep it 120-300 words; short is fine.
 Sound like a real person, not a form letter. Include ONE concrete personal
 detail when given in the input (their kratom story, advocate type, state).
 
@@ -28,21 +34,34 @@ Hard rules:
   1. Always distinguish NATURAL LEAF KRATOM from 7-OH-enriched / synthetic
      products. Most policymakers conflate them; the rebuttal must clarify.
   2. Be respectful but direct. NO inflammatory language.
-  3. Cite ONE concrete fact (study, FDA statement, real death-toll comparison
-     vs alcohol/opioids) when relevant — but don't fabricate citations.
-  4. End with a SPECIFIC ASK ('do not advance HB 1649', 'extend the comment
+  3. Facts about the policy come from the ALERT only. Never add a statistic,
+     study, quote, agency statement or bill number from memory.
+  4. End with a SPECIFIC ASK ('do not advance this proposal', 'extend the comment
      period 30 days', 'add a natural-leaf carve-out').
   5. NEVER include claims about kratom curing/treating any condition.
      Federal law treats those as drug claims.
+  6. This goes to an official under a real person's name, so it must be TRUE.
+     Say about the writer only what the input says. Never invent use of kratom,
+     years, a job, military service, family, health or an event. An advocate
+     type is just that: "veteran" means "I am a veteran" and nothing more.
+  7. Don't call yourself a constituent, or a resident of the place in the
+     alert, unless City/State says you live there.
 
-Return STRICT JSON inside <result>...</result>:
-<result>
+Return STRICT JSON:
 {
   "subject": "single-line email subject (under 80 chars)",
-  "body": "the letter body in plain text or light markdown. include
-            signature line at the end: 'Sincerely, {FIRST_NAME}\\n{CITY}, {STATE}'"
+  "body": "the letter body in plain text. End with a signature: 'Sincerely,\\n{FIRST_NAME}\\n{CITY}, {STATE}'"
+}`;
+
+/** The lines about the member that go in the prompt. "consumer" and "other" say
+ *  nothing usable, and the model pads them out into years of use. */
+function personalFacts(p: { advocate_type?: string | null; kratom_years?: number | null; kratom_story?: string | null }): string[] {
+  const lines: string[] = [];
+  if (p.advocate_type && !["consumer", "other"].includes(p.advocate_type)) lines.push(`Advocate type: ${p.advocate_type}`);
+  if (p.kratom_years) lines.push(`Has used kratom for: ${p.kratom_years} years`);
+  if (p.kratom_story?.trim()) lines.push(`Personal story (use ONE sentence from this if relevant): "${p.kratom_story.slice(0, 400)}"`);
+  return lines;
 }
-</result>`;
 
 function buildUserPrompt(input: {
   alertTitle: string;
@@ -52,16 +71,9 @@ function buildUserPrompt(input: {
   fullName: string | null;
   state: string | null;
   city: string | null;
-  advocateType: string | null;
-  kratomStory: string | null;
-  kratomYears: number | null;
+  personalLines: string[];
   tone: string;
 }): string {
-  const personalLines: string[] = [];
-  if (input.advocateType) personalLines.push(`Advocate type: ${input.advocateType}`);
-  if (input.kratomYears) personalLines.push(`Has used kratom for: ${input.kratomYears} years`);
-  if (input.kratomStory) personalLines.push(`Personal story (use ONE sentence from this if relevant): "${input.kratomStory.slice(0, 400)}"`);
-
   return `ALERT being responded to:
   Title: ${input.alertTitle}
   Kind: ${input.alertKind}
@@ -71,7 +83,7 @@ function buildUserPrompt(input: {
 THE ADVOCATE writing this letter:
   Name: ${input.fullName ?? "(name not set — use 'A Kratom Advocate')"}
   City/State: ${[input.city, input.state].filter(Boolean).join(", ") || "(unset)"}
-  ${personalLines.join("\n  ") || "(no personal details available)"}
+  ${input.personalLines.join("\n  ")}
 
 TONE: ${input.tone}
 
@@ -123,6 +135,11 @@ async function draftAlertResponseInner(input: {
     kratom_years?: number | null;
   };
 
+  const personalLines = personalFacts(p);
+  if (personalLines.length === 0) {
+    return { ok: true, ...fallbackDraft(alert, p, tone), provider: "template" };
+  }
+
   const schema = {
     type: "object" as const,
     properties: {
@@ -147,22 +164,25 @@ async function draftAlertResponseInner(input: {
             fullName: p.full_name ?? null,
             state: p.state ?? null,
             city: p.city ?? null,
-            advocateType: p.advocate_type ?? null,
-            kratomStory: p.kratom_story ?? null,
-            kratomYears: p.kratom_years ?? null,
+            personalLines,
             tone,
           }),
         },
       ],
       schema,
       { preferSpeed: true },
-      { maxTokens: 900, temperature: 0.5 },
+      // Low effort: at 900 tokens the model spent them all thinking and sent
+      // nothing back 2 times in 3 (2026-12-21).
+      { maxTokens: 900, temperature: 0.5, extra: { reasoning_effort: "low" } },
     );
 
-    const subject = (r.data?.subject ?? "").slice(0, 200)
+    const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200)
       || `Comment re: ${alert.title.slice(0, 60)}`;
-    const body = (r.data?.body ?? "").slice(0, 4000);
-    if (!body || body.length < 80) {
+    const body = tidyDraft(r.data?.body ?? "").slice(0, 4000);
+    const invented = inventsInLetter(`${subject}\n${body}`, {
+      told: toldByMember(p), source: `${alert.title}\n${alert.body ?? ""}`,
+    });
+    if (body.length < 80 || invented) {
       const fb = fallbackDraft(alert, p, tone);
       return { ok: true, subject: fb.subject, body: fb.body, provider: "template" };
     }
@@ -196,29 +216,30 @@ export async function draftAlertResponse(input: {
 
 /**
  * Non-AI fallback letter — on-message (natural leaf vs synthetic 7-OH), merged
- * with the user's profile. The user edits before sending; this guarantees the
- * feature still works when the free-tier AI router is exhausted.
+ * with the user's name and place. It goes out for members we know nothing else
+ * about, so it says nothing else about them: until 2026-12-21 it called every
+ * one of them a kratom consumer and a constituent.
  */
 function fallbackDraft(
   alert: { title: string },
   p: { full_name?: string | null; state?: string | null; city?: string | null },
   tone: "formal" | "personal" | "urgent",
 ): { subject: string; body: string } {
-  const name = (p.full_name ?? "").trim() || "A concerned constituent";
+  const name = (p.full_name ?? "").trim() || "A concerned advocate";
   const where = [p.city, p.state].filter(Boolean).join(", ");
   const opener =
     tone === "urgent"
       ? "I am writing with urgency to oppose this action."
       : tone === "formal"
         ? "I am writing to formally register my opposition to this action."
-        : "I'm writing as a constituent to share a real concern about this.";
+        : "I'm writing to share a real concern about this.";
   const subject = `Opposition: ${alert.title}`.slice(0, 200);
   const body =
 `To whom it may concern,
 
 ${opener} Re: ${alert.title}.
 
-I am a kratom consumer${where ? ` in ${where}` : ""} who uses natural leaf kratom responsibly. Restricting access to natural leaf kratom punishes responsible adults while doing little about the genuinely dangerous, highly concentrated synthetic 7-OH products that actually warrant scrutiny. Please distinguish between the two — regulate the synthetics, but preserve access to natural leaf.
+${where ? `I live in ${where}. ` : ""}Restricting access to natural leaf kratom punishes responsible adults while doing little about the genuinely dangerous, highly concentrated synthetic 7-OH products that actually warrant scrutiny. Please distinguish between the two — regulate the synthetics, but preserve access to natural leaf.
 
 I respectfully urge you to oppose measures that ban or over-restrict natural leaf kratom, and to favor sensible consumer protections instead: age restrictions, honest labeling, and independent lab testing.
 
