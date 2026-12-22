@@ -55,7 +55,7 @@ const getCalendarData = unstable_cache(
     // Pull from multiple sources in parallel
     const [meetings, alerts, billActions, sessions, elections, townhalls, billsEffective, billsSunset, localVotes, lives, voteWatches] = await Promise.all([
       supabase.from("municipal_meetings")
-        .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url")
+        .select("id, state, locality, body_name, meeting_at, format, zoom_url, livestream_url, agenda_url, agenda_text, in_person_address, public_comment_signup_url, source_url, time_tba")
         .eq("moderation_status", "approved")
         .gte("meeting_at", now.toISOString())
         .lte("meeting_at", horizon.toISOString())

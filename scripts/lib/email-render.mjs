@@ -16,6 +16,7 @@
  *    never the person, and the unsubscribe and settings links are never tagged.
  */
 import { marked } from "marked";
+import { TZ_BY_STATE } from "./state-tz.mjs";
 
 /** The "ik" mark as a 180 px PNG, the same file as LOGO_URL in src/lib/email/letter-footer.ts. */
 export const EMAIL_LOGO_URL = "https://www.ikratom.org/ikratom-icon-180.png";
@@ -67,8 +68,19 @@ export function parseClickPath(p) {
   return { kind: m[1], page: m[2].split(/[/?#]/)[0] || "home" };
 }
 
-export function fmtMeetingTime(iso) {
+/**
+ * Printed in the meeting's own zone when its state is known; "time TBA" when no hour is published.
+ * @param {string} iso
+ * @param {{ state?: string | null, time_tba?: boolean | null }} [meeting]
+ */
+export function fmtMeetingTime(iso, { state = null, time_tba = false } = {}) {
   const d = new Date(iso);
+  const zone = TZ_BY_STATE[String(state ?? "").toUpperCase()];
+  if (time_tba || zone) {
+    const timeZone = zone ?? "America/New_York";
+    const day = d.toLocaleDateString("en-US", { timeZone, weekday: "long", month: "long", day: "numeric" });
+    return `${day} · ${time_tba ? "time TBA" : d.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" })}`;
+  }
   const day = d.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
   const hm = d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
   return hm === "12:00 AM" ? `${day} · time TBA` : `${day} · ${hm} ET`;
@@ -109,9 +121,9 @@ export function meetingCard(m, appUrl, via = null) {
   if (m.agenda_url) buttons.push(button(m.agenda_url, "Agenda", false));
   const deadline = m.public_comment_deadline ? `<div style="color:${C.warn};font-size:13px;">Public comment deadline: ${esc(fmtMeetingTime(m.public_comment_deadline))}</div>` : "";
   const html = `<div style="border:1px solid ${C.line};border-left:4px solid ${C.brand};border-radius:9px;padding:12px 14px;margin:10px 0;">
-<div style="font-weight:700;">${esc(where)}</div><div style="color:${C.mute};font-size:13px;">${esc(fmtMeetingTime(m.meeting_at))}${m.format && m.format !== "unknown" ? ` · ${esc(m.format)}` : ""}</div>${deadline}
+<div style="font-weight:700;">${esc(where)}</div><div style="color:${C.mute};font-size:13px;">${esc(fmtMeetingTime(m.meeting_at, m))}${m.format && m.format !== "unknown" ? ` · ${esc(m.format)}` : ""}</div>${deadline}
 <div style="margin-top:8px;">${buttons.join("")}</div></div>`;
-  const text = `* ${where}\n  ${fmtMeetingTime(m.meeting_at)}\n  Details + who decides: ${page}` +
+  const text = `* ${where}\n  ${fmtMeetingTime(m.meeting_at, m)}\n  Details + who decides: ${page}` +
     (m.zoom_url ? `\n  Zoom: ${m.zoom_url}` : "") + (m.public_comment_signup_url ? `\n  Sign up to speak: ${m.public_comment_signup_url}` : "");
   return { html, text };
 }
@@ -198,7 +210,7 @@ export function renderMeetingAlert({ username, meetings, appUrl, unsubscribeUrl,
   const cards = meetings.map((m) => meetingCard(m, appUrl, via));
   const first = meetings[0];
   const subject = meetings.length === 1
-    ? `Kratom hearing: ${first.locality ?? first.state} ${first.body_name ?? "meeting"}, ${fmtMeetingTime(first.meeting_at).split(" · ")[0]}`
+    ? `Kratom hearing: ${first.locality ?? first.state} ${first.body_name ?? "meeting"}, ${fmtMeetingTime(first.meeting_at, first).split(" · ")[0]}`
     : `${meetings.length} kratom hearings are coming up`;
   const intro = `Officials are about to decide on kratom. Public meetings are where a few voices change outcomes: watch, sign up to speak, or email the people who vote.`;
   const reason = "You get hearing alerts because email updates are on for your iKratom account. Meetings are sent to every member, whatever their state.";

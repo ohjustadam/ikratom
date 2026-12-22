@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { meetingPhase, meetingWhen } from "@/lib/meeting-time";
 import { setMeetingStatus, broadcastMeeting } from "@/modules/admin/meetings-actions";
 
 export function MeetingRow({ m }: { m: {
@@ -9,6 +10,7 @@ export function MeetingRow({ m }: { m: {
   locality: string | null;
   body_name: string | null;
   meeting_at: string;
+  time_tba?: boolean | null;
   format: string;
   zoom_url: string | null;
   livestream_url: string | null;
@@ -56,8 +58,7 @@ export function MeetingRow({ m }: { m: {
     });
   };
 
-  const when = new Date(m.meeting_at);
-  const days = Math.ceil((when.getTime() - Date.now()) / 86_400_000);
+  const days = meetingPhase(m, Date.now()).daysAway;
 
   return (
     <li className={`rounded-md border p-3 ${
@@ -76,7 +77,7 @@ export function MeetingRow({ m }: { m: {
           {m.locality ?? "?"}{m.body_name ? ` · ${m.body_name}` : ""}
         </span>
         <span className="text-[11px] text-zinc-500">
-          {when.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
+          {meetingWhen(m, "short")}
         </span>
         {m.ai_confidence != null && (
           <span className="text-[10px] text-zinc-500">conf {Math.round(m.ai_confidence * 100)}%</span>

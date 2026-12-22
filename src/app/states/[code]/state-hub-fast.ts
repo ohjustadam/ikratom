@@ -47,7 +47,7 @@ export async function loadStateHubFast(codeUpper: string): Promise<SnapshotLoad<
       .limit(40),
     supabase
       .from("municipal_meetings")
-      .select("id, locality, body_name, meeting_at, zoom_url, agenda_url")
+      .select("id, locality, body_name, meeting_at, time_tba, zoom_url, agenda_url")
       .eq("state", codeUpper)
       .eq("moderation_status", "approved")
       .gte("meeting_at", now.toISOString())

@@ -382,6 +382,24 @@ export const CRON_REGISTRY: CronEntry[] = [
     system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
   },
   {
+    source: "scan_open_agendas",
+    label: "Scan open agendas",
+    purpose: "Read city and county agendas on CivicPlus, CivicClerk and PrimeGov for kratom items (keyless, no AI)",
+    system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
+  },
+  {
+    source: "check_meeting_times",
+    label: "Check meeting start times",
+    purpose: "Fill in start times still marked TBA once the clerk publishes them, and follow changes and cancellations",
+    system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
+  },
+  {
+    source: "discover_agenda_sources",
+    label: "Find agenda systems",
+    purpose: "Look up which open agenda system more places use, starting where kratom has come up",
+    system: "gh-daily", cadence: "daily", runs_per_day: 1, category: "meetings",
+  },
+  {
     source: "discover_legistar_tenants",
     label: "Discover Legistar tenants",
     purpose: "Probe gazetteer-derived slugs to expand keyless Legistar officials coverage (de-Gemini)",

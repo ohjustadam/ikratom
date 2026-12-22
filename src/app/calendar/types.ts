@@ -26,6 +26,8 @@ export type CalendarEvent = {
   kind: EventKind;
   date: Date;
   end_date?: Date | null;
+  /** Printed instead of the reader's local time: a meeting's hour where it is held, or "time TBA". */
+  clock?: string;
   allDay?: boolean;
   scope?: string | null;
   title: string;
@@ -82,6 +84,7 @@ export type MeetingRow = {
   locality: string | null;
   body_name: string | null;
   meeting_at: string;
+  time_tba?: boolean | null;
   format: string | null;
   zoom_url: string | null;
   livestream_url: string | null;
