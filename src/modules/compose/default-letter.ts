@@ -4,13 +4,17 @@
  * (briefing, bill pages, directories, dashboard) prefills from here so the
  * baseline experience is identical platform-wide.
  *
- * Content rules (mirror rebuttal-actions.ts):
- *  - Always distinguish natural-leaf kratom from synthetic 7-OH products.
+ * Content rules:
+ *  - Neutral on products (owner, 2026-12-21). It uses the same which-products
+ *    paragraph as the campaign letters, and takes a side on leaf, extracts or
+ *    7-OH only when the member's own profile does (product-position.ts).
  *  - One concrete ask, no medical claims, respectful tone.
  *  - PRIVACY: signature is name + city/state only. Street and ZIP never
  *    enter an email body (profiles.street exists solely for district
  *    matching — see templates.ts).
  */
+import { LETTER_SCOPE } from "../../../scripts/lib/letter-scope.mjs";
+import { productPosition, type ProductPrefs } from "./product-position";
 
 export type OfficialLite = {
   full_name: string;
@@ -34,7 +38,7 @@ export type SenderLite = {
   fullName?: string | null;
   city?: string | null;
   state?: string | null;
-};
+} & ProductPrefs;
 
 /**
  * Bill-cluster posture → the composer's stance hint. Lives here (a pure,
@@ -97,48 +101,48 @@ export function buildDefaultLetter(input: {
   const sameState =
     !!sender.state && !!official.state && sender.state === official.state;
   const where = [sender.city, sender.state].filter(Boolean).join(", ");
-  const intro = sameState
-    ? `I'm writing as your constituent${where ? ` from ${where}` : ""}.`
-    : `I'm writing as a kratom consumer and advocate${where ? ` from ${where}` : ""}.`;
+  const from = where ? ` from ${where}` : "";
+  const bill = ctx.kind === "bill" && ctx.billNumber ? ctx.billNumber : null;
+  const topic = bill
+    ? `${bill}${ctx.billTitle ? ` (${truncate(ctx.billTitle, 90)})` : ""}`
+    : "kratom policy";
+  const intro = `I'm writing as ${sameState ? "your constituent" : "a kratom advocate"}${from} about ${topic}.`;
 
-  const re =
-    ctx.kind === "bill" && ctx.billNumber
-      ? ` as you consider ${ctx.billNumber}${ctx.billTitle ? ` (${truncate(ctx.billTitle, 90)})` : ""}`
-      : "";
+  const scope = ctx.kind === "local" ? LETTER_SCOPE.ordinance : LETTER_SCOPE.policy;
+  const position = productPosition(sender);
 
-  const billRef = ctx.billNumber ?? "this legislation";
-  // Ask sentence keyed to posture. Default (no stance) = the open "where do
-  // you stand" ask used platform-wide.
+  // The ask follows what the member chose to do about the bill. It never picks
+  // between products: that is the position line's job, and only if they have one.
+  const billRef = ctx.billNumber ?? "this measure";
   const askLine =
     ctx.stance === "oppose"
-      ? `My specific ask: please oppose ${billRef}. If you have concerns about kratom, target the concentrated synthetic 7-OH products — don't cut off responsible adults from natural leaf.`
+      ? `My ask: please oppose ${billRef}. If there is a safety problem to solve, please start with rules that say which products they cover and show the evidence behind them.`
       : ctx.stance === "support"
-        ? `My specific ask: please support ${billRef}. Sensible consumer protections — age limits, honest labeling, independent lab testing — protect the public while preserving adult access to natural-leaf kratom.`
+        ? `My ask: please support ${billRef}. Clear rules, backed by evidence, are better for everyone than guesswork.`
         : ctx.stance === "improve"
-          ? `My specific ask: as ${billRef} moves, please keep any new requirements evidence-based and narrowly tailored — regulate synthetic 7-OH, but don't create barriers to access for the adults who rely on natural leaf.`
-          : `My specific ask: if a measure affecting kratom reaches you, will you commit to supporting sensible consumer protections — age limits, honest labeling, independent lab testing — while preserving adult access to natural-leaf kratom?`;
+          ? `My ask: as ${billRef} moves, please make sure it says exactly which products it covers and shows the evidence behind each new requirement.`
+          : `My ask: ${bill ? `as you consider ${bill}` : "if a measure affecting kratom reaches you"}, will you commit to making sure it says which products it covers, shows the evidence behind it, and gets public comment and a recorded vote?`;
   const askExtra = ctx.ask ? `\n\n${ctx.ask.trim()}` : "";
 
-  const subject =
-    ctx.kind === "bill" && ctx.billNumber
-      ? ctx.stance === "oppose"
-        ? `Please oppose ${ctx.billNumber} — protect natural-leaf kratom`
-        : ctx.stance === "support"
-          ? `Please support ${ctx.billNumber} — sensible kratom policy`
-          : `Constituent input on ${ctx.billNumber} — natural-leaf kratom`
-      : `Constituent ask: kratom policy${official.state ? ` — ${official.state}` : ""}`;
+  const subject = bill
+    ? ctx.stance === "oppose"
+      ? `Please oppose ${bill} (kratom)`
+      : ctx.stance === "support"
+        ? `Please support ${bill} (kratom)`
+        : `Comments on ${bill} (kratom)`
+    : `Question about kratom policy${official.state ? ` in ${official.state}` : ""}`;
 
   const name = (sender.fullName ?? "").trim() || "A concerned advocate";
 
   const body = `Dear ${greeting},
 
-${intro} I want to share my perspective on kratom policy${re}.
+${intro}
 
-Please distinguish between NATURAL LEAF kratom — the traditional plant product used responsibly by adults — and highly concentrated synthetic 7-OH products. Most of the genuine safety concerns trace to the synthetics, yet policy often sweeps both together. Banning or over-restricting natural leaf punishes responsible adults while doing little about the products that actually warrant scrutiny.
+${scope}${position ? `\n\n${position}` : ""}
 
 ${askLine}${askExtra}
 
-I'd welcome even a brief reply on where you stand. I follow this issue closely and share what I learn with other advocates in our community.
+I'd welcome even a brief reply on where you stand.
 
 Thank you for your time and your service.
 

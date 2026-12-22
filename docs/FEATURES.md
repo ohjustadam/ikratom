@@ -895,6 +895,16 @@ scope. The extractor also reads "tightens" and "commissioners" headlines.
   "Use my saved wording" button sits above the letter in the campaign editor and
   both compose windows. It fills in the member's details, leaves their home out in
   safe mode, and has Undo. The tone and default settings never did anything.
+- **The draft for one official, a council or a committee** (`default-letter.ts`,
+  2026-12-21) is neutral and uses the same which-products paragraph as the
+  campaign letters. It takes a side on products only when the member's own
+  profile does: `profiles.kratom_focus` (leaf, extract, seven_oh; migration 0364)
+  and `profiles.seven_oh_stance`, turned into a sentence or two by
+  `product-position.ts`. It says what they want, never what they use. "Draft with
+  AI" gets the same position, and may also follow what their own story says.
+  With nothing personal on the profile it returns the plain letter without
+  calling the AI, and `draft-check.ts` throws out a draft that claims use or years
+  the member never told us about (the site's model made both up).
 
 ## Live hearings on our own pages (2026-12-15, migration 0356)
 

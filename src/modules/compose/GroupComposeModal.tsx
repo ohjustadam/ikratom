@@ -154,8 +154,10 @@ export function GroupComposeModal({
         else {
           setSubject(r.subject); setBody(r.body);
           setDraftNote(
-            r.provider === "template"
-              ? "AI was busy — here's a fresh template instead. Edit away."
+            r.provider === "no_story"
+              ? "Add your kratom story and this can write in your own voice. For now, here's the plain letter."
+              : r.provider === "template"
+              ? "That draft didn't work out, so here's the plain letter. Edit away."
               : `✨ Drafted in your voice (${r.provider}). Review + tweak before sending.`,
           );
         }

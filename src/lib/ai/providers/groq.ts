@@ -46,6 +46,8 @@ async function callGroq(body: { model: string } & Record<string, unknown>): Prom
   usage?: { input?: number; output?: number; total?: number };
 }> {
   if (!KEY) throw new Error("GROQ_API_KEY not set");
+  // Only the gpt-oss models take it; any other answers 400.
+  if (!/gpt-oss/.test(body.model)) delete body.reasoning_effort;
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
