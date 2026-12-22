@@ -1,0 +1,39 @@
+{
+  "slug": "2026-12-21-help-and-tutorials",
+  "title": "A Help tab on every page, and new tutorials",
+  "subject": "New on iKratom: a Help tab on every page, and 15-minute tutorials",
+  "preheader": "Ask how to do anything, set a reminder, and go from a new account to a sent letter in about fifteen minutes.",
+  "pageLink": "/tutorials",
+  "intro": "We made iKratom easier to use. Every page now has a Help tab, the tutorials were rebuilt in three short parts, and letters are simpler to make your own.",
+  "reason": "You get this because you have an iKratom account. We only email about big changes like this one.",
+  "blocks": [
+    {
+      "heading": "Help on every page",
+      "body": "Tap Help on any page and ask how to do something, in your own words. Signed in, it also shows what you haven't set up yet, and it sets reminders when you type something like \"Remind me next week to send a letter.\""
+    },
+    {
+      "heading": "Start here: three short tutorials",
+      "body": "Part 1 sets up your profile, Part 2 your email, and Part 3 sends your first letter. Each step has a picture of the screen, with numbers showing what to press. About fifteen minutes in all.",
+      "link": "/tutorials/get-started",
+      "linkLabel": "Start Part 1"
+    },
+    {
+      "heading": "Send letters from your own email",
+      "body": "Connect your email once, and one tap sends a letter to every office, from your own address. Part 2 walks you through it, including the warning Google shows for apps it hasn't reviewed.",
+      "link": "/tutorials/connect-email",
+      "linkLabel": "Set up your email"
+    },
+    {
+      "heading": "Your own words, one tap away",
+      "body": "My saved wording keeps up to five pieces of your own writing. A Use my saved wording button above every letter drops one in. Our ready-made letters are shorter and plainer too.",
+      "link": "/account/email-presets",
+      "linkLabel": "Open my saved wording"
+    },
+    {
+      "heading": "Helping a friend get set up?",
+      "body": "Every tutorial picture is on one page, ready to save and send.",
+      "link": "/tutorials/pictures",
+      "linkLabel": "See the pictures"
+    }
+  ]
+}
