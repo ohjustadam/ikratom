@@ -96,6 +96,8 @@ export function linkScore(text, href) {
 const DOC_RX = /\.(?:pdf|docx?)(?:$|[?#])|download_?file|\/download\/|\/UploadFiles\/Docs\/|\/DocumentCenter\/View\/|\/ViewFile\/|showpublisheddocument|showdocument|\/ImageRepository\/Document|\/media\/\d+|\/files\/|getfile|\/AgendaCenter\/ViewFile/i;
 export const isDocument = (href) => DOC_RX.test(href);
 
+const MEDIA_RX = /\.(?:mp3|m4a|wav|wma|mp4|m4v|mov|avi|wmv|webm|jpe?g|png|gif|webp|svg|zip|ics)$/i; // recordings and pictures: big, and never an agenda we can read
+
 const plain = (h) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 /** Links of a page: absolute address, visible words, and the words before it in its table row or list item. */
 export function linksOf(html, pageUrl) {
@@ -107,7 +109,7 @@ export function linksOf(html, pageUrl) {
     const href = (m[1] ?? m[2] ?? "").replace(/&amp;/g, "&").trim();
     if (!href || /^(#|mailto:|tel:|javascript:|data:)/i.test(href)) continue;
     let u; try { u = new URL(href, base); } catch { continue; }
-    if (!/^https?:$/.test(u.protocol)) continue;
+    if (!/^https?:$/.test(u.protocol) || MEDIA_RX.test(u.pathname)) continue;
     u.hash = "";
     const text = plain(`${m[3]} ${/\b(?:aria-label|title)\s*=\s*"([^"]*)"/i.exec(m[0])?.[1] ?? ""}`);
     // "December 14, 2026 | Agenda | Minutes": the day sits in another cell of the row.
