@@ -898,18 +898,26 @@ phrasing (`dropBanTiming()` in `src/lib/use-admission.ts`).
 with the member's own story, stakes, years and advocate type, and refuses kratom
 use, a length of time, a health reason, family, a job or military service they
 never mentioned, plus any bill number or statistic nobody gave it. The campaign's
-own wording never counts against a draft. Refused: Personalize leaves the letter
-as it was and says so; the alert page gives the plain letter
-(`src/modules/alerts/alert-letter.ts`), which says only where the member lives. With no story, years or telling advocate type, the alert
+own wording never counts against a draft. A sentence it refuses is swapped for the
+member's own words (`letter-repair.ts`, next paragraph). With no story, years or telling advocate type, the alert
 page doesn't ask the AI at all. Why code and not only the prompt: told "never
 fabricate", the model still turned "advocate type: veteran" into twelve years in
 the Army and chronic pain.
 
+**Repaired, not thrown away.** When a draft breaks a rule, `letter-repair.ts` takes
+out the sentence that did it and puts one or two sentences from the member's own
+story in its place (2026-12-22, owner; `docs/DECISIONS.md`). If the rest doesn't
+hold up, Personalize leaves the letter as it was, and the other two give the plain
+letter with those same words in it. The note above the letter says which one it is
+(`draft-note.ts`). Borrowed sentences never carry health claims or private troubles.
+
 **Banned states.** The AI letter to one official, a council or a committee and the
 alert response letter follow safe mode through `src/modules/compose/letter-safety.ts`
-(2026-12-22; rules in `docs/DECISIONS.md`). Order matters: reword, check it is safe
-to sign, then check for made-up facts, on the draft both as written and as
-reworded. Tested on the site's model with made-up Louisiana members: told not to, it
+(2026-12-22; rules in `docs/DECISIONS.md`). The AI reads the story with the unsafe
+parts already out (`tellable()`). Then each sentence is reworded, checked that it is
+safe to sign, and checked for made-up facts, both as written and as reworded. The
+shared wording list (`src/lib/use-admission.ts`) also covers "I take plain leaf
+kratom", "I drink kratom tea" and selling. Tested on the site's model with made-up Louisiana members: told not to, it
 still wrote "I take plain leaf kratom in the mornings" and named their city to a
 Mississippi senator, so the code decides and the prompt only helps.
 
@@ -981,7 +989,7 @@ scope. The extractor also reads "tightens" and "commissioners" headlines.
   `product-position.ts`. It says what they want, never what they use. "Draft with
   AI" gets the same position, and may also follow what their own story says.
   With nothing personal on the profile it returns the plain letter without
-  calling the AI, and `draft-check.ts` throws out a draft that claims use or years
+  calling the AI, and `draft-check.ts` refuses a sentence that claims use or years
   the member never told us about (the site's model made both up).
 - **Every other letter follows the same rule** (2026-12-22): the alert response
   letter (it used to open with "Opposition:" on every alert and argue for the leaf

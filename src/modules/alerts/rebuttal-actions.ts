@@ -5,7 +5,8 @@ import { completeStructured } from "@/lib/ai";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { tidyDraft } from "@/modules/compose/draft-check";
 import { inventsInLetter, toldByMember } from "@/modules/compose/letter-facts";
-import { letterSafety, safeDraft, safetyPrompt, type LetterSafety } from "@/modules/compose/letter-safety";
+import { mendDraft, ownWords, tellable } from "@/modules/compose/letter-repair";
+import { letterSafety, safetyPrompt, type LetterSafety } from "@/modules/compose/letter-safety";
 import { getSafeMode } from "@/modules/campaigns/safe-mode";
 import { PRODUCT_RULE, productPosition } from "@/modules/compose/product-position";
 import { alertTopic, buildAlertLetter, type AlertTone } from "./alert-letter";
@@ -22,10 +23,10 @@ import { alertTopic, buildAlertLetter, type AlertTone } from "./alert-letter";
  * reviews + edits before submitting — so each one reads as a real
  * advocate's voice, not bot output.
  *
- * The letter goes out under a real name, so a draft that says something about
- * the member they never told us is thrown away for the plain letter
- * (letter-facts.ts, alert-letter.ts). With nothing personal on the profile the
- * AI isn't asked.
+ * The letter goes out under a real name, so a sentence that says something about
+ * the member they never told us (letter-facts.ts) is swapped for their own words
+ * (letter-repair.ts). If the rest doesn't hold up, the plain letter carries them
+ * (alert-letter.ts). With nothing personal on the profile the AI isn't asked.
  *
  * A member whose state bans kratom gets letter-safety.ts, unless they turned
  * safe mode off: nothing says they use it now, and only a letter about their own
@@ -37,8 +38,10 @@ import { alertTopic, buildAlertLetter, type AlertTone } from "./alert-letter";
 const SYSTEM_PROMPT = `You draft public comment letters for kratom advocates.
 
 You ARE the advocate writing. Use first person. Keep it 120-300 words; short is fine.
-Sound like a real person, not a form letter. Include ONE concrete personal
-detail when given in the input (their kratom story, advocate type, state).
+Sound like a real person who cares about this and has thought it through, not a form
+letter. Near the top, include ONE concrete personal detail when given in the input
+(their kratom story, advocate type, state) and say in the story's own terms why
+this matters to them.
 
 Hard rules:
   1. ${PRODUCT_RULE}
@@ -67,13 +70,16 @@ Return STRICT JSON:
 /** The lines about the member that go in the prompt. "consumer" and "other" say
  *  nothing usable, and the model pads them out into years of use. */
 function personalFacts(
-  p: { advocate_type?: string | null; kratom_years?: number | null; kratom_story?: string | null },
+  p: { advocate_type?: string | null; kratom_years?: number | null; kratom_story?: string | null; lose_if_banned?: string | null },
   safety: LetterSafety | null,
 ): string[] {
   const lines: string[] = [];
   if (p.advocate_type && !["consumer", "other"].includes(p.advocate_type)) lines.push(`Advocate type: ${p.advocate_type}`);
   if (p.kratom_years) lines.push(`${safety ? "Used kratom, in the past, for" : "Has used kratom for"}: ${p.kratom_years} years`);
-  if (p.kratom_story?.trim()) lines.push(`Personal story (use ONE sentence from this if relevant): "${p.kratom_story.slice(0, 400)}"`);
+  const stake = tellable(p.lose_if_banned, safety).trim();
+  const story = tellable(p.kratom_story, safety).trim();
+  if (stake) lines.push(`What's at stake for them if kratom is banned: ${stake.slice(0, 300)}`);
+  if (story) lines.push(`Personal story (use ONE sentence from this if relevant): "${story.slice(0, 400)}"`);
   return lines;
 }
 
@@ -130,7 +136,7 @@ async function draftAlertResponseInner(input: {
       .eq("moderation_status", "approved")
       .maybeSingle(),
     sb.from("profiles")
-      .select("full_name, state, city, advocate_type, kratom_story, kratom_years, banned_state_safe_mode, seven_oh_stance, kratom_focus")
+      .select("full_name, state, city, advocate_type, kratom_story, kratom_years, lose_if_banned, banned_state_safe_mode, seven_oh_stance, kratom_focus")
       .eq("id", user.id)
       .single(),
   ]);
@@ -150,6 +156,7 @@ async function draftAlertResponseInner(input: {
     advocate_type?: string | null;
     kratom_story?: string | null;
     kratom_years?: number | null;
+    lose_if_banned?: string | null;
     banned_state_safe_mode?: boolean | null;
     seven_oh_stance?: string | null;
     kratom_focus?: string | null;
@@ -157,10 +164,13 @@ async function draftAlertResponseInner(input: {
   const prefs = { sevenOhStance: p.seven_oh_stance, kratomFocus: p.kratom_focus };
   const safety = letterSafety(await getSafeMode(sb, p.state, p.banned_state_safe_mode), p, alert.locality);
   const home = safety?.hideHome ? { city: null, state: null } : { city: p.city, state: p.state };
-  const plain = () => ({ ok: true as const, ...buildAlertLetter(alert, { ...p, ...home, ...prefs }, tone), provider: "template" });
+  const plain = (words = "") => ({
+    ok: true as const, ...buildAlertLetter(alert, { ...p, ...home, ...prefs }, tone, words), provider: words ? "own_words" : "template",
+  });
 
   const personalLines = personalFacts(p, safety);
   if (personalLines.length === 0) return plain();
+  const words = ownWords(p, safety);
 
   const schema = {
     type: "object" as const,
@@ -200,20 +210,17 @@ async function draftAlertResponseInner(input: {
       { maxTokens: 900, temperature: 0.5, extra: { reasoning_effort: "low" } },
     );
 
-    const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200)
-      || `Comment on: ${alertTopic(alert.title).slice(0, 60)}`;
+    const subject = tidyDraft(r.data?.subject ?? "").slice(0, 200);
     const body = tidyDraft(r.data?.body ?? "").slice(0, 4000);
-    const letter = safeDraft({ subject, body }, safety);
-    if (!letter || letter.body.length < 80) return plain();
-    // Checked as written and as reworded: either way they have to have told us.
     const facts = { told: toldByMember(p), source: `${alert.title}\n${alert.body ?? ""}` };
-    const invented = inventsInLetter(`${subject}\n${body}`, facts) || inventsInLetter(`${letter.subject}\n${letter.body}`, facts);
-    if (invented) return plain();
-    return { ok: true, ...letter, provider: r.provider };
+    const letter = mendDraft({ subject, body }, {
+      safety, words, spareSubject: `Comment on: ${alertTopic(alert.title).slice(0, 60)}`, invents: (text) => inventsInLetter(text, facts),
+    });
+    return letter ? { ok: true, ...letter, provider: r.provider } : plain(words);
   } catch {
     // AI router exhausted/failed — never leave the user empty-handed. Hand back
     // a ready-to-edit template so "Draft my response" always produces something.
-    return plain();
+    return plain(words);
   }
 }
 

@@ -53,6 +53,12 @@ describe("waveLetter", () => {
     expect(r.body).toContain("Dear {{recipient_title}} {{recipient_last_name}},");
   });
 
+  it("stops a copy that says they sell kratom, and rewords 'plain leaf kratom'", () => {
+    const wave = (body: string) => waveLetter({ subject: "Kratom", body }, { safeMode: true, hideHome: false });
+    expect(wave("I sell kratom to adults.")).toMatchObject({ ok: false, reason: "safe_mode_use_admission" });
+    expect(wave("I take plain leaf kratom.")).toMatchObject({ ok: true, body: "I took plain leaf kratom." });
+  });
+
   it("keeps the home for the member's own officials but still rewords", () => {
     const r = waveLetter({ subject: SUBJECT, body: BODY }, { safeMode: true, hideHome: false });
     expect(r.ok).toBe(true);

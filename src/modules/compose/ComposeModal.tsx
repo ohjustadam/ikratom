@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { draftOfficialEmail, getComposePrefill, logOfficialContact } from "./actions";
+import { noteFor } from "./draft-note";
 import { buildDefaultLetter, officialGreeting } from "./default-letter";
 import { fillGroupTemplate, withoutHome } from "./letter-templates";
 import {
@@ -158,13 +159,7 @@ export function ComposeModal({
         } else {
           setSubject(r.subject);
           setBody(r.body);
-          setDraftNote(
-            r.provider === "no_story"
-              ? "Add your kratom story and this can write in your own voice. For now, here's the plain letter."
-              : r.provider === "template"
-              ? "That draft didn't work out, so here's the plain letter. Edit away."
-              : `✨ Drafted in your voice (${r.provider}). Review + tweak before sending.`,
-          );
+          setDraftNote(noteFor(r.provider));
         }
       } catch {
         setError("Drafting failed — check your connection and try again.");

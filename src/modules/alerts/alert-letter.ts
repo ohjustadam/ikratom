@@ -10,7 +10,8 @@
  * every alert, including news that proposed nothing, and argue for the leaf and
  * against 7-OH for everyone.
  *
- * It says nothing about the member beyond their name and where they live.
+ * It says nothing about the member beyond their name, where they live and, when
+ * the AI's draft was refused, a sentence or two they wrote (letter-repair.ts).
  */
 import { LETTER_SCOPE } from "../../../scripts/lib/letter-scope.mjs";
 import { productPosition, type ProductPrefs } from "../compose/product-position";
@@ -47,6 +48,7 @@ export function buildAlertLetter(
   alert: { title: string; kind?: string | null },
   sender: { full_name?: string | null; state?: string | null; city?: string | null } & ProductPrefs,
   tone: AlertTone,
+  words = "",
 ): { subject: string; body: string } {
   const kind = KIND[alert.kind ?? ""] ?? "policy";
   const topic = alertTopic(alert.title);
@@ -56,7 +58,7 @@ export function buildAlertLetter(
 
   const body = `To whom it may concern,
 
-${OPENER[tone] ?? OPENER.personal} "${topic}".${where ? ` I live in ${where}.` : ""}
+${OPENER[tone] ?? OPENER.personal} "${topic}".${where ? ` I live in ${where}.` : ""}${words ? `\n\n${words}` : ""}
 
 ${LETTER_SCOPE[kind]}${position ? `\n\n${position}` : ""}
 

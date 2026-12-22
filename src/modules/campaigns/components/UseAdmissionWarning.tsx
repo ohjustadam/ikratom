@@ -27,7 +27,7 @@ export function UseAdmissionWarning({
   return (
     <div className="mt-1 rounded border border-amber-800/50 bg-amber-950/20 px-2 py-1.5 text-xs text-amber-100">
       <p>
-        🛡️ This letter says you use kratom now ({phrases.map((p) => `“${p}”`).join(", ")}). Sent from{" "}
+        🛡️ This letter says you use or sell kratom now ({phrases.map((p) => `“${p}”`).join(", ")}). Sent from{" "}
         {stateName}, that is a written statement in your name. Plain past tense (&ldquo;I used kratom for four
         years&rdquo;) makes the same point.
       </p>
