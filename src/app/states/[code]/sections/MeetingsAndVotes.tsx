@@ -1,8 +1,9 @@
 import type { StateCtx } from "../state-ctx";
+import { inDays, meetingDate, meetingPhase, meetingWhen } from "@/lib/meeting-time";
 import Link from "@/components/Link";
 import { VotesComing } from "../VotesComing";
 export function MeetingsAndVotes({ ctx }: { ctx: StateCtx }) {
-  const { stateName, meetings, pastMeetings, votes } = ctx;
+  const { codeUpper, stateName, meetings, pastMeetings, votes } = ctx;
   return (
     <>
       {/* Before the Vote: local votes still pending here. A snapshot stored
@@ -36,7 +37,7 @@ export function MeetingsAndVotes({ ctx }: { ctx: StateCtx }) {
                         {m.locality}{m.body_name ? ` · ${m.body_name}` : ""}
                       </span>
                       <span className="ml-auto text-[10px] text-zinc-500">
-                        {when.toLocaleString(undefined, { month: "short", day: "numeric" })}
+                        {meetingDate({ ...m, state: codeUpper }, "tiny")}
                       </span>
                     </div>
                     <p className="mt-1 text-[10px] text-zinc-500">
@@ -58,8 +59,8 @@ export function MeetingsAndVotes({ ctx }: { ctx: StateCtx }) {
           </h2>
           <ul className="space-y-2">
             {meetings.map((m) => {
-              const when = new Date(m.meeting_at);
-              const days = Math.ceil((when.getTime() - Date.now()) / 86_400_000);
+              const at = { ...m, state: codeUpper };
+              const days = meetingPhase(at, Date.now()).daysAway;
               return (
                 <li key={m.id}>
                   <Link
@@ -68,13 +69,13 @@ export function MeetingsAndVotes({ ctx }: { ctx: StateCtx }) {
                   >
                     <div className="flex flex-wrap items-baseline gap-2">
                       <span className="rounded bg-amber-900/40 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-300">
-                        in {days}d
+                        {inDays(days)}
                       </span>
                       <span className="font-semibold text-zinc-100">
                         {m.locality}{m.body_name ? ` · ${m.body_name}` : ""}
                       </span>
                       <span className="ml-auto text-[10px] text-zinc-500">
-                        {when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        {meetingWhen(at, "tiny")}
                       </span>
                     </div>
                   </Link>

@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import { meetingDate, meetingDay, meetingPhase, meetingWhen } from "@/lib/meeting-time";
 import { notFound } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
@@ -31,7 +32,7 @@ const getMeeting = cache(unstable_cache(
     const { data } = await sb
       .from("municipal_meetings")
       .select(
-        "id, state, locality, body_name, meeting_at, zoom_url, livestream_url, agenda_url, agenda_text, public_comment_signup_url, in_person_address",
+        "id, state, locality, body_name, meeting_at, zoom_url, livestream_url, agenda_url, agenda_text, public_comment_signup_url, in_person_address, time_tba",
       )
       .eq("id", id)
       .eq("moderation_status", "approved")
@@ -56,13 +57,12 @@ export async function generateMetadata({ params }: Props) {
 
   // Timing-aware: this title is also the social-preview headline, and it said
   // "LIVE" for every meeting, including ones a month in the past (2026-10-03).
-  const startMs = new Date(m.meeting_at).getTime();
-  const sinceStart = Date.now() - startMs;
-  const day = new Date(m.meeting_at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+  const phase = meetingPhase(m, Date.now());
+  const day = meetingDate(m, "tiny");
   const where = `${m.locality ?? m.state} ${m.body_name ?? "meeting"}`;
-  const title = sinceStart >= 0 && sinceStart < 6 * 3600_000
+  const title = phase.isLive
     ? `🔴 LIVE: ${where} — kratom on the agenda`
-    : sinceStart < 0
+    : !phase.ended
       ? `📅 ${day}: ${where} — kratom on the agenda`
       : `${where} — kratom item (${day})`;
   const description = m.agenda_text
@@ -125,11 +125,8 @@ export default async function MeetingDetailPage({ params }: Props) {
 
   const when = new Date(m.meeting_at);
   const now = Date.now();
-  const sinceStartMs = now - when.getTime();
-  const isLive = sinceStartMs >= 0 && sinceStartMs < 6 * 60 * 60 * 1000; // last 6h = "live"
+  const { isLive, ended, daysAway, sinceStartMs } = meetingPhase(m, now); // live = the 6h after it starts
   const minsAgo = Math.floor(sinceStartMs / 60_000);
-  const daysFromNow = Math.ceil((when.getTime() - now) / 86_400_000);
-  const ended = !isLive && daysFromNow <= 0;
 
   // Schema.org Event JSON-LD — tells Google + AI summarizers + Apple
   // Spotlight that this URL describes a real-world event. Improves
@@ -138,8 +135,9 @@ export default async function MeetingDetailPage({ params }: Props) {
     "@context": "https://schema.org",
     "@type": "Event",
     name: `${m.locality ?? m.state} ${m.body_name ?? "public meeting"} — kratom on agenda`,
-    startDate: when.toISOString(),
-    endDate: new Date(when.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+    ...(m.time_tba
+      ? { startDate: meetingDay(m) }
+      : { startDate: when.toISOString(), endDate: new Date(when.getTime() + 2 * 60 * 60 * 1000).toISOString() }),
     eventStatus: "https://schema.org/EventScheduled",
     eventAttendanceMode: m.zoom_url
       ? "https://schema.org/MixedEventAttendanceMode"
@@ -183,9 +181,9 @@ export default async function MeetingDetailPage({ params }: Props) {
             <span className="rounded bg-red-600 px-2 py-0.5 text-[11px] font-bold uppercase text-white animate-pulse">
               🔴 LIVE NOW · started {minsAgo > 60 ? `${Math.floor(minsAgo / 60)}h ${minsAgo % 60}m` : `${minsAgo}m`} ago
             </span>
-          ) : daysFromNow > 0 ? (
+          ) : !ended ? (
             <span className="rounded bg-amber-600 px-2 py-0.5 text-[11px] font-bold uppercase text-zinc-950">
-              In {daysFromNow} day{daysFromNow === 1 ? "" : "s"}
+              {daysAway <= 0 ? "Today" : daysAway === 1 ? "Tomorrow" : `In ${daysAway} days`}
             </span>
           ) : (
             <span className="rounded bg-zinc-700 px-2 py-0.5 text-[11px] font-bold uppercase text-zinc-300">
@@ -199,7 +197,8 @@ export default async function MeetingDetailPage({ params }: Props) {
         </h1>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-zinc-400">
-            {when.toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
+            {meetingWhen(m)}
+            {m.time_tba && !ended && <span className="block text-xs text-zinc-500">The start time isn&apos;t posted yet. We check the official agenda every day and update it here.</span>}
           </p>
           {/* Custom reminder — let users set their OWN reminder on top of
               the system 7d/3d/1d windows. Especially useful for "remind me
@@ -297,11 +296,11 @@ export default async function MeetingDetailPage({ params }: Props) {
       <WhoDecides
         state={m.state}
         locality={m.locality}
-        subject={`Kratom item, ${m.body_name ?? "meeting"} on ${when.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}`}
+        subject={`Kratom item, ${m.body_name ?? "meeting"} on ${meetingDate(m, "tiny")}`}
         pageUrl={`${SITE}/meetings/${m.id}`}
         meetingId={m.id}
         bodyName={m.body_name}
-        meetingDate={when.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric" })}
+        meetingDate={meetingDate(m)}
       />
 
       {/* Cross-actions */}

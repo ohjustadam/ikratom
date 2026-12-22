@@ -30,6 +30,7 @@ import { fetchPageText } from "./page-text.mjs";
 import { reconcileLocality } from "./geo-resolver.mjs";
 import { aiRouter } from "./ai-router.mjs";
 import { KRATOM_KEYWORD_RX } from "./kratom-keywords.mjs";
+import { TZ_BY_STATE } from "./state-tz.mjs";
 import { STATE_NAMES, placeNameOf, bareNameOf, statesNamedIn, checkClaimedJurisdiction } from "./ban-verify.mjs";
 
 // Re-exported so the caller gets the whole meeting pipeline from one import,
@@ -180,26 +181,7 @@ export function rankMeetingCandidates(results, { bare = "", maxCandidates = 8 } 
 // 3.5 Dates — the field that IS the claim
 // ---------------------------------------------------------------------------
 
-/** Dominant IANA zone per state. Wrong by an hour in a split state's minority
- *  half; TZ_AMBIGUOUS names those so a caller can decline to auto-publish a
- *  time it had to assume. A meeting's start time is a fact advocates plan a
- *  drive around — we record which zone we used in ai_notes rather than pretend
- *  the page stated one. */
-export const TZ_BY_STATE = {
-  AL: "America/Chicago", AK: "America/Anchorage", AZ: "America/Phoenix", AR: "America/Chicago",
-  CA: "America/Los_Angeles", CO: "America/Denver", CT: "America/New_York", DE: "America/New_York",
-  DC: "America/New_York", FL: "America/New_York", GA: "America/New_York", HI: "Pacific/Honolulu",
-  ID: "America/Boise", IL: "America/Chicago", IN: "America/Indiana/Indianapolis", IA: "America/Chicago",
-  KS: "America/Chicago", KY: "America/New_York", LA: "America/Chicago", ME: "America/New_York",
-  MD: "America/New_York", MA: "America/New_York", MI: "America/Detroit", MN: "America/Chicago",
-  MS: "America/Chicago", MO: "America/Chicago", MT: "America/Denver", NE: "America/Chicago",
-  NV: "America/Los_Angeles", NH: "America/New_York", NJ: "America/New_York", NM: "America/Denver",
-  NY: "America/New_York", NC: "America/New_York", ND: "America/Chicago", OH: "America/New_York",
-  OK: "America/Chicago", OR: "America/Los_Angeles", PA: "America/New_York", RI: "America/New_York",
-  SC: "America/New_York", SD: "America/Chicago", TN: "America/Chicago", TX: "America/Chicago",
-  UT: "America/Denver", VT: "America/New_York", VA: "America/New_York", WA: "America/Los_Angeles",
-  WV: "America/New_York", WI: "America/Chicago", WY: "America/Denver",
-};
+export { TZ_BY_STATE };
 
 /** States split across two zones: the state default is a coin flip for part of
  *  the state, so a stated zone token on the page beats it every time. */
@@ -910,7 +892,8 @@ export async function verifyCandidate({
 
   const zoneHint = zoneHintFromText(text);
   const tzUsed = zoneHint ?? TZ_BY_STATE[loc.state] ?? "America/New_York";
-  const meetingAtIso = toUtcIso(chosen, loc.state, zoneHint);
+  // No hour on the page: local noon keeps the date right, and timeTba says so.
+  const meetingAtIso = toUtcIso(chosen.hasTime ? chosen : { ...chosen, hh: 12, mm: 0 }, loc.state, zoneHint);
 
   // 13. Contacts and the item-context binding — both pure code over page text.
   const contacts = harvestContacts(text);
@@ -940,6 +923,7 @@ export async function verifyCandidate({
     locality: loc.locality,
     body_name: typeof p.body_name === "string" ? p.body_name.slice(0, 200) : null,
     meetingAtIso,
+    timeTba: !chosen.hasTime,
     format: ["in_person", "virtual", "hybrid", "unknown"].includes(p.meeting_format) ? p.meeting_format : "unknown",
     ...contacts,
     // One URL, three names, all the string this process fetched. The row can

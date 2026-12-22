@@ -113,7 +113,7 @@ export function eventMeetingAt(event, state) {
  * One municipal_meetings row for an event that has kratom agenda items.
  * @param {string} [source] where it was read, for the reviewer's note
  */
-export function buildMeetingRow(tenant, event, hits, source = `Legistar webapi (${tenant.client})`) {
+export function buildMeetingRow(tenant, event, hits, source = `Legistar webapi (${tenant.client})`, via = "legistar_scan") {
   const when = eventMeetingAt(event, tenant.state);
   if (!when || hits.length === 0) return null;
   const strong = hits.some((h) => h.strong);
@@ -123,12 +123,13 @@ export function buildMeetingRow(tenant, event, hits, source = `Legistar webapi (
     locality: tenant.locality,
     body_name: event.EventBodyName || tenant.body || null,
     meeting_at: when.iso,
+    time_tba: !when.timeKnown,
     format: "hybrid",
     in_person_address: event.EventLocation ? String(event.EventLocation).slice(0, 300) : null,
     agenda_url: event.EventAgendaFile || detail,
     source_url: detail || event.EventAgendaFile || null,
     agenda_text: hits.map((h) => `• ${h.title}`).join("\n").slice(0, 4000),
-    discovered_via: "legistar_scan",
+    discovered_via: via,
     ai_confidence: strong ? CONF_STRONG : CONF_WEAK,
     ai_notes: `${source} event ${event.EventId}: ${hits.length} kratom agenda item(s)` +
       `${strong ? "" : hits.some((h) => h.premises) ? ", looks like a permit for a shop's premises, held for review" : ", matched only on a bare '7-OH', held for review"}; ` +

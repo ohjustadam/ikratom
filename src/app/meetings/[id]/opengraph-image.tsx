@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { meetingPhase, meetingWhen } from "@/lib/meeting-time";
 import { OgBrand } from "@/lib/og-brand";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 
@@ -31,7 +32,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const sb = createServiceClient(url, key, { auth: { persistSession: false } });
   const { data: m } = await sb
     .from("municipal_meetings")
-    .select("state, locality, body_name, meeting_at, agenda_text, livestream_url, zoom_url")
+    .select("state, locality, body_name, meeting_at, agenda_text, livestream_url, zoom_url, time_tba")
     .eq("id", id)
     .maybeSingle();
 
@@ -39,16 +40,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     return new ImageResponse(<FallbackTile title="Meeting" />, size);
   }
 
-  const when = new Date(m.meeting_at);
-  const sinceMs = Date.now() - when.getTime();
-  const isLive = sinceMs >= 0 && sinceMs < 6 * 60 * 60 * 1000;
-  const dateStr = when.toLocaleString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const { isLive } = meetingPhase(m, Date.now());
+  const dateStr = meetingWhen(m);
 
   const agendaSnippet = (m.agenda_text ?? "").slice(0, 180);
 

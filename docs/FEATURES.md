@@ -741,6 +741,31 @@ What runs now:
 
 The shared rules and their tests: `scripts/lib/vote-watch.mjs`, `tests/vote-watch.test.ts`.
 
+### Smaller places' own agendas, and start times (2026-12-21)
+
+About 25 places had passed a ban since May and we read none of their agendas.
+Legistar and Granicus cover big cities; the bans happen in smaller ones. Three
+other systems publish agendas openly, with no key: CivicPlus Agenda Center,
+CivicClerk and PrimeGov.
+
+| Piece | Where | What it does |
+|---|---|---|
+| Readers | `scripts/lib/open-agendas.mjs` | One reader per system, same shape. Our own name on every request, 10 s between requests on CivicPlus sites (their robots.txt). A kratom item must be on the docket: old minutes, letters and attachments are only a "mention", filed at 0.6 for a person. |
+| Place list | `agenda_sources` (mig 0365), `scripts/discover-agenda-sources.mjs` | Finds which system a place uses, places with a meeting or a watched vote first. The page title or the vendor address must name the same place: our website for Saratoga COUNTY was the city of Saratoga Springs. First pass: 97 of 697 places. `none` is asked again after 60 days. |
+| Scan | `scripts/scan-open-agendas.mjs` (`open_agenda_scan`, verified) | Files kratom items 45 days out. `lib/meeting-file.mjs` completes the news row for the same day and body instead of adding a second meeting. |
+| Start times | `scripts/check-meeting-times.mjs` | Every day until the meeting: fills in an hour still TBA, follows a changed hour, and takes a meeting the clerk called off off the calendar. |
+
+All three run in cron-daily's `open-agendas` job. No AI anywhere.
+
+**A meeting's date and hour print where it is held** (`src/lib/meeting-time.ts`,
+emails in `fmtMeetingTime`). Pages used the server's UTC clock, so Pocatello's
+6 PM on November 5 read "November 6, 1:00 AM". `time_tba` = only the date is
+known: `meeting_at` is then local noon, pages say "time TBA", calendars get an
+all-day entry, and nothing says "live". Never print `meeting_at` any other way
+(`tests/meeting-time.test.ts`).
+
+A law's start date found in the news is not a meeting and is no longer filed as one.
+
 ## State bill moves and hearings (2026-12-11, PJ round 6)
 
 On 2026-12-10 New Jersey's S2271 ("CJ's Law") passed the Senate Law and Public
