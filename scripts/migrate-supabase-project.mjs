@@ -36,8 +36,9 @@
  *   node --env-file=.env.local scripts/migrate-supabase-project.mjs --verify
  *   node --env-file=.env.local scripts/migrate-supabase-project.mjs --finalize
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { readSqlFile } from "./lib/read-sql.mjs";
 
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
 const OLD_REF = process.env.SUPABASE_PROJECT_REF;
@@ -334,7 +335,7 @@ async function main() {
     const done = new Set((await qNew(`select name from public._ikratom_migrations`)).map((r) => r.name));
     for (const f of files) {
       if (done.has(f)) { console.log(`  = ${f} (already applied)`); continue; }
-      const sql = readFileSync(join(dir, f), "utf8");
+      const sql = readSqlFile(join(dir, f));
       try {
         await runSql(NEW_REF, sql, { attempts: 2 });
         await qNew(`insert into public._ikratom_migrations (name) values ('${f.replaceAll("'", "''")}') on conflict do nothing`);
