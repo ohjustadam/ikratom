@@ -23,6 +23,10 @@
  *   it prints neither          -> an email is replaced, a phone or room is not
  *   no page could be read      -> nothing changes; asked again the next run
  *
+ * A new email for a member who has none always waits for the owner's yes, on
+ * its own: it neither goes in under the brake nor holds the other fields up
+ * (owner, 2026-12-22).
+ *
  * Every change appends the old values to verified_sources_md, so it can be
  * reviewed and undone. Rows compared with the source get last_synced_at.
  *
@@ -41,7 +45,7 @@
 import { createClient } from "@supabase/supabase-js";
 import yaml from "js-yaml";
 import { PEOPLE_TARBALL, collectFromTarball } from "./lib/openstates-people.mjs";
-import { contactFromPerson, diffContacts, isReplacement, markSharedPhones, provenanceLine, withKeptNote, CONTACT_FIELDS } from "./lib/legislator-contacts.mjs";
+import { contactFromPerson, diffContacts, isReplacement, markSharedPhones, provenanceLine, waitsForYes, withKeptNote, CONTACT_FIELDS } from "./lib/legislator-contacts.mjs";
 import { OFF_LIMITS, isAbout, officialWord, ownPages, readPage } from "./lib/official-contact-word.mjs";
 import { decodeCfEmails } from "./lib/page-text.mjs";
 import { acceptsMail } from "./check-legislator-email-domains.mjs";
@@ -112,11 +116,14 @@ const scope = ONLY.size ? ours.filter((r) => ONLY.has(r.id)) : ours;
 // Diff, then drop any new email whose domain cannot receive mail.
 const planned = [];
 const matched = [];
+const newEmails = []; // held for the owner's yes, whatever the size of the run
 for (const r of scope) {
   const up = upstream.get(r.openstates_id);
   if (!up) continue;
   matched.push(r);
-  const changes = diffContacts(r, up, today).filter((c) => FIELDS.has(c.field));
+  const asks = diffContacts(r, up, today).filter((c) => FIELDS.has(c.field));
+  const changes = ALLOW_BULK ? asks : asks.filter((c) => !waitsForYes(c));
+  if (changes.length < asks.length) newEmails.push(...asks.filter(waitsForYes).map((c) => `${r.state} ${r.full_name}: ${c.to}`));
   if (changes.length) planned.push({ row: r, changes });
 }
 const newDomains = [...new Set(planned.flatMap((p) => p.changes.filter((c) => c.field === "email").map((c) => c.to.split("@").pop().toLowerCase())))];
@@ -201,6 +208,9 @@ const words = {};
 for (const p of toAsk) for (const c of [...p.changes, ...p.kept, ...p.waiting]) if (c.word) { const k = `${c.field} ${c.word}`; words[k] = (words[k] ?? 0) + 1; }
 const wordNote = Object.entries(words).sort().map(([k, n]) => `${k} ${n}`).join(", ") || "nothing to ask";
 console.log(`  the office's own page on ${toAsk.length} rows (${pages.size} pages): ${wordNote}`);
+const heldNote = `${newEmails.length} new emails wait for the owner's yes`;
+console.log(`  ${heldNote}`);
+if (VERBOSE) for (const e of newEmails) console.log(`  [held] ${e}`);
 if (VERBOSE) for (const p of toAsk) for (const c of [...p.kept, ...p.waiting]) console.log(`  [${c.word}] ${p.row.state} ${p.row.full_name}: ${c.field} ${c.from} | openstates ${c.to} | ${c.url ?? "no page read"}`);
 for (const p of VERBOSE ? changed : changed.slice(0, 40)) {
   for (const c of p.changes) console.log(`  ${p.row.state} ${p.row.full_name}: ${c.field} ${c.from ?? "(empty)"} -> ${c.to}${c.word ? ` [${c.word}] ${c.url}` : ""}`);
@@ -219,7 +229,7 @@ for (const p of keptRows) {
   if (error) console.error(`  ! note on ${p.row.full_name}: ${error.message}`);
 }
 if (changed.length > MAX_ROWS && !ALLOW_BULK) {
-  const notes = `HELD: ${changed.length} rows would change (brake ${MAX_ROWS}; owner yes, then --allow-bulk). ${fieldNote} (replace+fill). Office pages: ${wordNote}`;
+  const notes = `HELD: ${changed.length} rows would change (brake ${MAX_ROWS}; owner yes, then --allow-bulk). ${fieldNote} (replace+fill) · ${heldNote}. Office pages: ${wordNote}`;
   console.log(notes);
   await telemetry("error", notes);
   process.exit(0);
@@ -244,6 +254,6 @@ for (let i = 0; i < stale.length; i += 150) {
   if (error) { failed++; console.error(`  ! stamp: ${error.message}`); } else stamped += ids.length;
 }
 
-const summary = `${updated} rows changed (${fieldNote} replace+fill) · office pages: ${wordNote} · ${stamped} confirmed unchanged · ${deadDropped} dead-domain emails skipped · ${failed} failed · ${Math.round((Date.now() - t0) / 1000)}s`;
+const summary = `${updated} rows changed (${fieldNote} replace+fill) · ${heldNote} · office pages: ${wordNote} · ${stamped} confirmed unchanged · ${deadDropped} dead-domain emails skipped · ${failed} failed · ${Math.round((Date.now() - t0) / 1000)}s`;
 console.log(summary);
 await telemetry(failed ? "error" : updated + stamped > 0 ? "success" : "empty", summary, updated);
