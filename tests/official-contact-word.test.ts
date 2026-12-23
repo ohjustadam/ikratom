@@ -1,11 +1,26 @@
 import { describe, it, expect } from "vitest";
 import { isAbout, officialWord, ownPages, readPage } from "../scripts/lib/official-contact-word.mjs";
-import { diffContacts, officeSaid, saysNoMore, withKeptNote } from "../scripts/lib/legislator-contacts.mjs";
+import { diffContacts, officeSaid, saysNoMore, waitsForYes, withKeptNote } from "../scripts/lib/legislator-contacts.mjs";
 import { extractEmails } from "../scripts/lib/roster-emails.mjs";
 import { decodeCfEmails } from "../scripts/lib/page-text.mjs";
 import { emailFor, pastSession } from "../scripts/lib/official-roster.mjs";
 
 const today = "2026-12-22";
+
+describe("what always waits for the owner's yes", () => {
+  const asks = (row: Record<string, string | null>) => diffContacts({ verified_sources_md: null, ...row }, { email: "jwarren@pahouse.net", phone: "717-787-1349", office_address: "Room 223, Irvis Office Building, Harrisburg, PA 17120" }, today);
+  it("is a new email for a member who has none, and nothing else", () => {
+    expect(asks({ email: null, phone: null, office_address: null }).filter(waitsForYes).map((c) => c.field)).toEqual(["email"]);
+  });
+  it("counts a contact-page link in the email column as none", () => {
+    expect(asks({ email: "https://www.pahouse.com/contact", phone: null, office_address: null }).filter(waitsForYes)).toHaveLength(1);
+  });
+  it("lets the fix of a misspelled email through", () => {
+    const fix = asks({ email: "jwarrren@pahouse.net", phone: null, office_address: null });
+    expect(fix.map((c) => c.field)).toContain("email");
+    expect(fix.filter(waitsForYes)).toEqual([]);
+  });
+});
 
 describe("an address with an apostrophe", () => {
   // Markup from malegislature.gov/Legislators/Members/House, 2026-12-22.

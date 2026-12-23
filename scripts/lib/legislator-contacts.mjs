@@ -171,6 +171,14 @@ export function saysNoMore(from, to) {
 export const isReplacement = (c) => (c.field === "email" ? isEmail(c.from) : c.field === "office_address" ? looksLikeAddress(c.from) : !!clean(c.from));
 
 /**
+ * A new email for a member who has none always waits for the owner's yes
+ * (--allow-bulk): openstates often guesses it from a pattern, and a wrong one
+ * bounces a member's letter. fill-newcomer-emails adds the ones an official
+ * page prints.
+ */
+export const waitsForYes = (c) => c.field === "email" && !isReplacement(c);
+
+/**
  * The changes upstream asks for on one of our rows.
  * @returns {{ field: string, from: string|null, to: string }[]}
  */
