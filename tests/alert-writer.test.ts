@@ -42,7 +42,7 @@ describe("when an alert may be written", () => {
 
 describe("what the writer is given", () => {
   it("gets the article, in whole paragraphs, under the cap", () => {
-    const t = articleText(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} ${"word ".repeat(60)}`));
+    const t = articleText(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} kratom ${"word ".repeat(60)}`));
     expect(t.length).toBeLessThanOrEqual(ARTICLE_CHARS);
     expect(t).toMatch(/^Paragraph 0 /);
     expect(alertPrompt({ title: "T" }, t)).toContain("Article text:\nParagraph 0");
@@ -52,6 +52,43 @@ describe("what the writer is given", () => {
     expect(ALERT_SYSTEM).toContain("WRITE ONLY WHAT THE ARTICLE SAYS");
     // This line made the AI add "natural leaf" and "does not address 7-OH" to every alert.
     expect(ALERT_SYSTEM).not.toMatch(/ALWAYS distinguish natural leaf/);
+  });
+});
+
+describe("a page that is not the article", () => {
+  const at = "2026-12-24T11:50:00Z";
+  const pages = [
+    ["Your request was blocked by our bot defense. This page appears when automated or suspicious traffic is detected. ".repeat(3)],
+    ["We and our vendors use cookies and similar technologies to collect and share information from website visitors. ".repeat(3)],
+    ["Santa returned to the lobby of the hospital on Tuesday, bringing gifts to patients. ".repeat(8)],
+  ];
+  it("counts as unread, so the headline decides and no text is guessed", () => {
+    for (const p of pages) {
+      expect(articleText(p)).toBe("");
+      expect(readState({ scraped_at: at, body_paragraphs: p, body_extracted_at: at }, Date.parse("2026-12-24T12:00:00Z"))).toBe("headline");
+    }
+  });
+  it("still reads a short article, whatever it calls kratom", () => {
+    expect(articleText([long("A mother is urging Congress to act on synthetic kratom after her son died."), "She said products with 7\u2011OH were involved."])).toContain("urging Congress");
+  });
+});
+
+describe("the Federal Register note", () => {
+  const facts = { ok: true, checkedAt: "2026-12-24T00:00:00Z", substances: [
+    { key: "leaf", label: "Natural kratom leaf", status: "none", citations: [] },
+    { key: "mitragynine", label: "Mitragynine", status: "none", citations: [] },
+  ] };
+  const s = "Peoria banned synthetic kratom. The article describes a federal ban; per the Federal Register, 7-OH is scheduled only above a threshold.";
+  it("is dropped when the article got the federal status right", () => {
+    const article = long("Peoria's council banned synthetic kratom. Concentrated 7-OH was restricted by the DEA. Natural kratom stays legal.");
+    expect(groundSummary({ summary: s, title: "Peoria bans synthetic kratom", article, facts })).toBe("Peoria banned synthetic kratom.");
+  });
+  it("stays when the article got it wrong, and a story about an order in the Federal Register is not touched", () => {
+    const wrong = long("The village banned kratom. The DEA placed kratom leaf in Schedule I under federal law.");
+    const note = "The village banned kratom. The article describes kratom leaf as federally scheduled; per the Federal Register it is not.";
+    expect(groundSummary({ summary: note, title: "Village bans kratom", article: wrong, facts })).toBe(note);
+    const order = "The order on 7-OH was published in the Federal Register.";
+    expect(groundSummary({ summary: order, title: "DEA order on 7-OH", article: long("The 7-OH order was published in the Federal Register."), facts })).toBe(order);
   });
 });
 
@@ -156,7 +193,7 @@ describe("the order of the hourly job", () => {
     expect(src).toMatch(/if \(state === "wait"\) \{[\s\S]{0,160}continue;/);
     expect(src).toContain("alertPrompt(item, article)");
     expect(src).toMatch(/\.select\("[^"]*body_paragraphs[^"]*body_extract_attempts"\)/);
-    expect(src).toContain("await groundedSummary({ result, item, article");
+    expect(src).toContain("await groundedSummary({ result, item, article, facts: federalFacts");
     expect(src).not.toMatch(/\$\{result\.summary/);
   });
 });

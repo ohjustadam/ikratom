@@ -22,6 +22,7 @@
  */
 import { namedStates } from "./news-state.mjs";
 import { STATE_NAMES } from "./us-states.mjs";
+import { findFalseClaims } from "./federal-scheduling.mjs";
 
 /** Characters of article the writer sees: about 1,200 tokens, inside every free provider's cap. */
 export const ARTICLE_CHARS = 5000;
@@ -33,6 +34,11 @@ export const WAIT_ATTEMPTS = 2;
 
 const paras = (paragraphs) => (Array.isArray(paragraphs) ? paragraphs : []).map((p) => String(p ?? "").trim()).filter(Boolean);
 
+// A bot check, a cookie notice or a page of other headlines gets saved as the
+// "article" too. Read as one, a real ban became "not an event" (Edmonds,
+// 2026-12). A page that never names kratom is not the article.
+const KRATOM_WORD = /kratom|mitragyn|\b7[\s\u2010-\u2015-]?OH\b|7[\s\u2010-\u2015-]?hydroxy/i;
+
 /** The article as the writer sees it: whole paragraphs, up to `cap` characters. "" when there is no real text. */
 export function articleText(paragraphs, cap = ARTICLE_CHARS) {
   const all = paras(paragraphs);
@@ -42,7 +48,8 @@ export function articleText(paragraphs, cap = ARTICLE_CHARS) {
     if (out && out.length + p.length + 1 > cap) break;
     out += (out ? "\n" : "") + p;
   }
-  return out.slice(0, cap);
+  out = out.slice(0, cap);
+  return KRATOM_WORD.test(out) ? out : "";
 }
 
 /**
@@ -147,16 +154,27 @@ const LEAF_WORD = /\b(?:leaf|leaves|natural(?:ly)?|botanical|organic|unprocessed
 const LEAF_KRATOM = /\b(?:all forms of )?(?:natural|plain|raw|botanical)(?:[-\s]leaf)?\s+kratom(?:\s+leaf)?\b|\bkratom leaf\b/gi;
 const SEVEN_OH = /7[-‑–\s]?OH\b|7[-‑–\s]?hydroxy|hydroxymitragynine|synthetic|semi-synthetic|enriched/i;
 
+// "The federal government classified kratom as Schedule 1": wrong unless it is
+// about the concentrates. findFalseClaims leaves the bare word "kratom" alone.
+const PLACED = /schedule (?:i|1|one)\b/i, FEDERAL = /\bfederal|\bDEA\b|Drug Enforcement|Justice Department/i;
+const NOT_WRONG = /synthetic|7.?OH\b|hydroxy|concentrat|compound|derivativ|alkaloid|product|some forms|threshold|\bnot\b|n['\u2019]t\b|would|could|should|propos|urg|call(?:s|ed|ing)? (?:for|on)|\bban all/i;
+const wrongOnKratom = (article) => article.split(/\n|(?<=[.!?])\s+/).some((x) => /\bkratom\b/i.test(x) && PLACED.test(x) && FEDERAL.test(x) && !NOT_WRONG.test(x));
+const FEDERAL_NOTE = /\bper (?:the )?(?:Federal Register|verified federal)|Federal Register (?:indicates|shows|lists)|^The article accurately reflects/i;
+
 /**
  * Keep only what the article supports. Returns "" when nothing survives.
- * @param {{ summary?: string | null, title?: string | null, article: string }} x
+ * @param {{ summary?: string | null, title?: string | null, article: string, facts?: any }} x
  * @returns {string}
  */
-export function groundSummary({ summary, title, article }) {
+export function groundSummary({ summary, title, article, facts }) {
   const source = `${title ?? ""}\n${article}`;
   const text = String(summary ?? "").trim();
   if (!text || text.toLowerCase() === "null") return "";
+  // The "per the Federal Register it is not" note answers an article that got the
+  // federal status wrong. The AI also added it to city bans and correct articles.
+  const noteNeeded = facts ? findFalseClaims(article, facts).length > 0 || wrongOnKratom(article) : true;
   const kept = splitSentences(text).filter((s) => {
+    if (FEDERAL_NOTE.test(s) && !noteNeeded) return false;
     if (LEAVES_OUT.test(s) && !ARTICLE_LEAVES_OUT.test(article)) return false;
     if (SEVEN_OH.test(s) && !SEVEN_OH.test(source)) return false;
     return true;
@@ -222,12 +240,12 @@ const splitSentences = (t) => String(t ?? "").trim().split(/(?<=[a-z0-9)”"'’
  * The summary that may be published, or "" when none can be. A summary with a
  * name or number the article lacks is asked for once more; what is still
  * unsupported is dropped, and a summary that loses its first sentence is not used.
- * @param {{ result: any, item: any, article: string, ask?: (prompt: string) => Promise<any> }} x
+ * @param {{ result: any, item: any, article: string, ask?: (prompt: string) => Promise<any>, facts?: any }} x
  * @returns {Promise<string>}
  */
-export async function groundedSummary({ result, item, article, ask }) {
+export async function groundedSummary({ result, item, article, ask, facts: federal }) {
   const facts = (summary) => unsupportedFacts({ summary, title: item.title, article, publishedAt: item.published_at, state: item.state });
-  const check = (r) => { const text = groundSummary({ summary: r?.summary, title: item.title, article }); return { text, bad: text ? facts(text) : [] }; };
+  const check = (r) => { const text = groundSummary({ summary: r?.summary, title: item.title, article, facts: federal }); return { text, bad: text ? facts(text) : [] }; };
   let best = check(result);
   if (best.bad.length && ask) {
     try {
