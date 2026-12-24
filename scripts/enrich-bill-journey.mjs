@@ -638,10 +638,12 @@ async function selectBills() {
   // --all-stale: bills with active=true, scope=state and a legislative
   // number, where journey is missing (or, with --refresh, any). Due first
   // (openstates_checks, job 'journey'): never read, then a not-found answer
-  // 14+ days old, then a failed read a day later.
+  // 14+ days old, then a failed read a day later. "Moved" is last_action_at:
+  // our own sync stamps last_synced_at on every bill every day, so the same 17
+  // missing bills were asked for again each morning (2026-12-19 to 12-24).
   let q = supabase
     .from("bills")
-    .select("id, state, bill_number, title, session_id, journey_analyzed_at, last_synced_at")
+    .select("id, state, bill_number, title, session_id, journey_analyzed_at, last_action_at")
     .eq("active", true)
     .eq("scope", "state")
     .order("last_action_at", { ascending: false, nullsFirst: false })
@@ -651,7 +653,7 @@ async function selectBills() {
   const legislative = (data ?? []).filter((b) => isLegislativeIdentifier(b.bill_number));
   const checks = await loadChecks(supabase, "journey");
   return dueItems(legislative, checks, {
-    key: (b) => b.id, changedAt: (b) => b.last_synced_at, okDays: 7, missDays: 14,
+    key: (b) => b.id, changedAt: (b) => b.last_action_at, okDays: 7, missDays: 14,
   }).slice(0, LIMIT);
 }
 
@@ -712,7 +714,8 @@ for (let i = 0; i < bills.length; i++) {
 }
 console.log(`\nDone. ok=${ok}, fail=${fail} · ${os.summary()}`);
 await writeRun(
-  stopped ? "partial" : ok > 0 ? "success" : fail > 0 ? "error" : "empty",
+  // "Not in OpenStates" is an answer, not a failure.
+  stopped ? "partial" : ok > 0 ? "success" : fail > notFound ? "error" : "empty",
   `ok=${ok} fail=${fail} (not in OpenStates: ${notFound}) · ${bills.length} due · ${os.summary()}${stopped ? ` · stopped: ${stopped}` : ""}`,
   ok,
 );

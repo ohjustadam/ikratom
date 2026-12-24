@@ -75,12 +75,28 @@ const AP_RE = new RegExp(`(?<![A-Za-z.])(${longestFirst(Object.keys(AP_ABBRS))})
 const DEMONYM_RE = new RegExp(`(?<![A-Za-z])(${longestFirst(Object.keys(DEMONYMS))})(?![A-Za-z])`, "g");
 
 /** States the text names: full names, AP abbreviations, demonyms. */
-function namedStates(text) {
+export function namedStates(text) {
   const out = new Set();
   for (const m of text.matchAll(NAME_RE)) out.add(NAME_TO_STATE[m[1].toLowerCase()]);
   for (const m of text.matchAll(AP_RE)) out.add(AP_ABBRS[m[1]]);
   for (const m of text.matchAll(DEMONYM_RE)) out.add(DEMONYMS[m[1]]);
   return out;
+}
+
+const DATELINE_RE = new RegExp(`^\\s*[A-Z][A-Za-z .'’-]{2,40},\\s*(${longestFirst(Object.keys(AP_ABBRS))}|${longestFirst(Object.values(STATE_NAMES))})\\s*(?:\\([^)]{2,40}\\)\\s*)?[—–-]`);
+
+/**
+ * The state in an article's dateline: "MADISON COUNTY, Miss. (WLBT) - ..." or
+ * "CLE ELUM, Wash. — ...". Null when the first two paragraphs don't open with one.
+ * @param {unknown} paragraphs
+ * @returns {string | null}
+ */
+export function datelineState(paragraphs) {
+  for (const p of (Array.isArray(paragraphs) ? paragraphs : []).slice(0, 2)) {
+    const m = DATELINE_RE.exec(String(p ?? ""));
+    if (m) return AP_ABBRS[m[1]] ?? NAME_TO_STATE[m[1].toLowerCase()] ?? null;
+  }
+  return null;
 }
 
 /** States a headline spells out: namedStates plus postal codes it can trust. */

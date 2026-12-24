@@ -278,7 +278,7 @@ jobs:
     # the heaviest steps (sync ~16 min, classify ~8 min) so they get their own
     # job + budget; everything else depends on them having run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 32
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -299,12 +299,24 @@ jobs:
         # ~14-min budget inside the 28-min news-intake step: a Google throttling
         # window can't push RSS past the cap and cascade-skip news-enrich/actions.
         run: node --import=./scripts/lib/egress-meter.mjs scripts/sync-news-rss.mjs --max-minutes 14
+      - name: Resolve new stories' real addresses
+        # These two steps come BEFORE the classifier on purpose: it writes the
+        # alert members see, and until 2026-12-24 it ran a minute before the
+        # article was read, so it guessed from the headline. About 20 seconds;
+        # news-enrich still drains the backlog.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/resolve-news-urls.mjs --limit 60
+      - name: Read new stories before anything is written about them
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node --import=./scripts/lib/egress-meter.mjs scripts/extract-news-content.mjs --limit 60
       - name: Classify newly-ingested news into policy_alerts
         # --limit 80: 200/hr front-loaded the free-tier daily quota; 80/hr
         # still drains any realistic backlog across ticks. Circuit breaker
         # (scripts/lib/batch-guard.mjs) stops early if providers die.
         # --max-minutes 9: RSS can take 14, and one item in flight at the cap can
-        # still take ~3 more, so this keeps the job under its 28-minute timeout
+        # still take ~3 more, so this keeps the job under its 32-minute timeout
         # (a dry pool ran classify 14+ min and the job was cancelled, 2026-11-03).
         run: node --import=./scripts/lib/egress-meter.mjs scripts/classify-news-policy.mjs --limit 20 --max-minutes 9
 
