@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  contactFromPerson, diffContacts, emailRank, markSharedPhones, normalise, rejectedEmails, provenanceLine, looksLikeAddress,
+  applyLimit, contactFromPerson, diffContacts, emailRank, markSharedPhones, normalise, rejectedEmails, provenanceLine, looksLikeAddress,
+  wellFormedAddress, wellFormedPhone,
 } from "../scripts/lib/legislator-contacts.mjs";
 
 // Trimmed from openstates/people data/mi/legislature/Jay-DeBoyer-*.yml (2026-11-11).
@@ -84,6 +85,53 @@ describe("diffContacts", () => {
     const up = { phone: "701-328-3373", phone_capitol: true, phone_shared: true };
     expect(diffContacts({ phone: "701-965-6973" }, up)).toEqual([]);
     expect(diffContacts({ phone: null }, up)).toHaveLength(1);
+  });
+});
+
+describe("applyLimit", () => {
+  const fill = { field: "office_address", from: null, to: "State House 107 N. Main St., Concord, NH 03301" };
+  const swap = { field: "phone", from: "603-555-0100", to: "603-555-0199" };
+  const rows = (n: number, ...changes: { field: string; from: string | null; to: string }[]) => Array.from({ length: n }, () => ({ changes }));
+
+  it("never counts blank phones and offices, so a wave of new members holds nothing up", () => {
+    const r = applyLimit([...rows(221, fill), ...rows(9, swap)], 25);
+    expect(r).toMatchObject({ limited: 9, held: false });
+    expect(r.write).toHaveLength(230);
+  });
+
+  it("holds too many replacements, and still fills the blanks, on the same rows too", () => {
+    const r = applyLimit([...rows(20, swap), ...rows(6, swap, fill), ...rows(3, fill)], 25);
+    expect(r).toMatchObject({ limited: 26, held: true });
+    expect(r.write).toHaveLength(9);
+    expect(r.write.flatMap((p) => p.changes)).toEqual(Array(9).fill(fill));
+  });
+
+  it("counts any text of ours that would be lost, and every email", () => {
+    expect(applyLimit(rows(1, { ...fill, from: "Room 413" }), 25).limited).toBe(1);
+    expect(applyLimit(rows(1, { field: "email", from: null, to: "a@x.gov" }), 25).limited).toBe(1);
+  });
+
+  it("writes everything once the owner says yes", () => {
+    expect(applyLimit(rows(40, swap), 25, true)).toMatchObject({ limited: 40, held: false, write: rows(40, swap) });
+  });
+});
+
+describe("badly formed upstream contacts", () => {
+  it("refuses a zip where the city goes, and a city with no street", () => {
+    expect(wellFormedAddress("State House 107 N. Main St., 03301, NH 03301")).toBe(false);
+    expect(wellFormedAddress("Annapolis, MD 21401")).toBe(false);
+    for (const ok of ["State House 107 N. Main St., Concord, NH 03301", "Legislative Office Building, Albany, NY 12248", "P.O. Box 83720 700 W. Jefferson St., Boise, ID 83720"]) expect(wellFormedAddress(ok)).toBe(true);
+  });
+
+  it("refuses a phone that isn't ten digits, and takes an extension", () => {
+    for (const bad of ["603-271", "555", "0000000000", null]) expect(wellFormedPhone(bad)).toBe(false);
+    for (const ok of ["405-521-2711 ext. 8332", "+1 (517) 373-1787", "517.373.1787"]) expect(wellFormedPhone(ok)).toBe(true);
+  });
+
+  it("leaves both out of the contact, so our own value or a blank stays", () => {
+    const c = contactFromPerson({ offices: [{ classification: "capitol", address: "State House 107 N. Main St., 03301, NH 03301", voice: "603-271" }] });
+    expect(c.office_address).toBeNull();
+    expect(c.phone).toBeNull();
   });
 });
 
