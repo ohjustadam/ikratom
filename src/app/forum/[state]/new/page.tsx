@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { NewThreadForm } from "./NewThreadForm";
 import { listActiveCommunities } from "@/modules/forum/community-actions";
+import { recentForumPeople } from "@/modules/forum/recent-people";
 
 export const metadata = { title: "New thread" };
 
@@ -34,7 +35,10 @@ export default async function NewThreadPage({
     : null;
 
   const userIsLocal = prof?.state === abbr;
-  const communities = await listActiveCommunities();
+  const [communities, people] = await Promise.all([
+    listActiveCommunities(),
+    user ? recentForumPeople(supabase, abbr, user.id) : [],
+  ]);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
@@ -58,6 +62,7 @@ export default async function NewThreadPage({
       <NewThreadForm
         state={abbr}
         userIsLocal={userIsLocal}
+        people={people}
         communities={communities.map((c) => ({
           id: c.id,
           slug: c.slug,

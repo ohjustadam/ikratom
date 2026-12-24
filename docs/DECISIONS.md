@@ -465,3 +465,15 @@ The load-shedding gate cannot cover this. It sheds GitHub Actions jobs by tier, 
 **Why:** `local_vote_outcomes.outcome='passed'` is the measure passing, which for a ban is a loss, so a measure's kind is now stored (`measure_kind`, migration 0352). "Instead of a ban" (`instead_of_ban`) is set by hand from sources and never read from a headline, because a regulation passing says nothing about whether a ban was ever on the table. Tabled votes are left out: Spokane deferred, then banned. Only the natural-leaf axis counts, since the community splits on synthetic 7-OH (stance-neutral tracker, 2026-07-11). Bills stored `active=false` still count, because that is how a bill that died with its session is kept; hidden news stubs (`verification_status='unverified'` or the stub mark) do not. Dead never beats terminal: a twin row that is law or vetoed, or that moved later, cancels a "did not pass" line.
 
 **Don't:** frame a passed local ban as anything but a passed ban, label officials, or list a win without a link a reader can open (legislature API and data-file URLs fall back to Open States).
+
+## Tags never become a member search (2026-12-24)
+
+**Decision (owner):** members can tag people, their own groups and forum posts everywhere, and the owner alone can tag everyone, the leaders or the admins.
+
+**How the privacy line holds:** suggestions are only names already on the page, or a group's own members inside that group. A name nobody has gets at most one near-identical public name back (`closest_member_handle`, one or two letters off), rate limited, so the hint can't be used to list members. The box doesn't mention blocks: it would tell the writer about them.
+
+**Crowd words are never highlighted.** `@everyone` looks the same whoever writes it, so the page doesn't mark which account is the owner's.
+
+**A group tag is written `@group/slug`,** with a slash, because a username can't hold one. A private group is offered only inside itself, and a tag for a group you can't see reads the same as one that doesn't exist.
+
+**Don't:** add an "all members" lookup to the suggestion list, or push a tag alert outside `notifyTags()`.

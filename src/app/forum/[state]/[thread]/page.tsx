@@ -10,6 +10,8 @@ import { TAG_COLORS, TAG_LABELS, type ForumTag } from "@/modules/forum/types";
 import { isStaleBill } from "@/modules/forum/member-feed";
 import { ThreadView } from "./ThreadView";
 import { groupForumImages } from "@/lib/forum-images";
+import { messageTargetIds } from "@/modules/dm/message-targets";
+import { MessageLink } from "@/modules/dm/components/MessageLink";
 
 export async function generateMetadata({
   params,
@@ -112,6 +114,8 @@ export default async function ThreadPage({
   let userState: string | null = null;
   let userIsCreator = false;
   let viewer: ForumViewer = { id: null, role: "member", canModerate: false };
+  // Who gets a Message button, for the whole page in one call.
+  const messageable = user ? await messageTargetIds(supabase, idArr) : [];
   let userReactions: { target_type: string; target_id: string; reaction: string }[] = [];
 
   if (user) {
@@ -230,6 +234,9 @@ export default async function ThreadPage({
           ) : (
             <span>{thread.system_generated ? "🤖 iKratom bot" : "Member"}</span>
           )}
+          {thread.author_id && messageable.includes(thread.author_id) && (
+            <MessageLink to={thread.author_id} name={authorNames[thread.author_id] ?? "Member"} className="ml-2 hover:text-emerald-400" />
+          )}
           {" · "}
           {bill?.last_action_at
             ? `Last bill action ${new Date(bill.last_action_at).toLocaleDateString()}`
@@ -269,6 +276,7 @@ export default async function ThreadPage({
         authorRoles={authorRoles}
         userReactions={userReactions}
         images={images}
+        messageable={messageable}
       />
     </div>
   );

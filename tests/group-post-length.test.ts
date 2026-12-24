@@ -11,6 +11,7 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 const actions = read("src/modules/coalitions/discussion-actions.ts");
 const newThread = read("src/app/coalitions/[slug]/NewThreadForm.tsx");
 const threadClient = read("src/app/coalitions/[slug]/t/[threadId]/ThreadClient.tsx");
+const replyForm = read("src/app/coalitions/[slug]/t/[threadId]/ReplyForm.tsx");
 
 /** The latest migration that sets each group body check, and the number it sets. */
 function dbBodyCap(table: "coalition_threads" | "coalition_posts"): number {
@@ -54,7 +55,7 @@ describe("the limit", () => {
 
 describe("the forms", () => {
   it("never cut a long paste silently: no hard maxLength on a post box", () => {
-    for (const src of [newThread, threadClient]) {
+    for (const src of [newThread, threadClient, replyForm]) {
       expect(src).not.toMatch(/maxLength=\{5000\}/);
       expect(src).not.toMatch(/maxLength=\{GROUP_POST_MAX\}/);
     }
@@ -63,9 +64,11 @@ describe("the forms", () => {
   it("show the count and hold the Post button while the text is too long", () => {
     expect(newThread).toMatch(/<PostLengthNote length=\{body\.trim\(\)\.length\} \/>/);
     expect(newThread).toMatch(/disabled=\{pending \|\| body\.trim\(\)\.length > GROUP_POST_MAX\}/);
-    // The reply box and the edit box.
-    expect(threadClient.match(/<PostLengthNote /g)).toHaveLength(2);
-    expect(threadClient.match(/\.trim\(\)\.length > GROUP_POST_MAX/g)).toHaveLength(2);
+    // The edit box, and the reply box (its own file since 2026-12-24).
+    for (const src of [threadClient, replyForm]) {
+      expect(src.match(/<PostLengthNote /g)).toHaveLength(1);
+      expect(src.match(/\.trim\(\)\.length > GROUP_POST_MAX/g)).toHaveLength(1);
+    }
   });
 });
 

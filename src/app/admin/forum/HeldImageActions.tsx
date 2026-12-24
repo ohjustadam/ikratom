@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { reviewForumImage } from "@/modules/forum/image-moderation-actions";
+import { reviewGroupImage } from "@/modules/coalitions/image-review-actions";
 
-/** Approve / remove one held forum image. */
-export function HeldImageActions({ photoId }: { photoId: string }) {
+/** Approve / remove one held forum or group image. */
+export function HeldImageActions({ photoId, from = "forum" }: { photoId: string; from?: "forum" | "group" }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +14,7 @@ export function HeldImageActions({ photoId }: { photoId: string }) {
   function review(decision: "approve" | "remove") {
     setError(null);
     startTransition(async () => {
-      const r = await reviewForumImage({ photoId, decision });
+      const r = await (from === "group" ? reviewGroupImage : reviewForumImage)({ photoId, decision });
       if ("error" in r && r.error) setError(r.error);
       else router.refresh();
     });

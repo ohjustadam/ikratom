@@ -7,6 +7,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { moderateChatMessage } from "./moderate";
 import { looksLikeLink, unapprovedLinks } from "@/lib/moderation";
 import { sellingIssue } from "@/lib/selling";
+import { hasTags, parseTags } from "@/lib/mentions";
+import { cleanWords, tagProblem } from "@/modules/tags/guard";
 import { notifyLoungeMentions } from "./mentions";
 import { getAdminContext } from "@/modules/admin/actions";
 import { requireMfaForMutation } from "@/modules/admin/mfa";
@@ -40,7 +42,7 @@ const FLOOD_RE = /(.)\1{9,}/;
 const NEW_ACCOUNT_HOURS_TIGHT = 1;   // <1h: 2 msg/min, no URLs
 const NEW_ACCOUNT_HOURS_SOFT = 24;   // <24h: still no URLs
 
-export async function postChatMessage(input: { body: string; room?: string }) {
+export async function postChatMessage(input: { body: string; room?: string; confirmedWords?: string[] }) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -106,6 +108,9 @@ export async function postChatMessage(input: { body: string; room?: string }) {
   if (!(await checkRateLimit(`chat:user:${user.id}`, limit, 60))) {
     return { error: `Slow down — ${limit} messages a minute.` };
   }
+
+  const tagIssue = await tagProblem({ userId: user.id, text: body, placeGroupId: null, confirmedWords: input.confirmedWords });
+  if (tagIssue) return { error: tagIssue };
 
   // Duplicate detection: same body from same user inside last 60s. Catches
   // copy-paste spam and "double-tap send" without re-flagging genuine
@@ -176,20 +181,18 @@ export async function postChatMessage(input: { body: string; room?: string }) {
     .single();
   if (error) return { error: error.message };
 
-  // @mentions notify only once the message is actually posted (never for a
-  // held one). Capped at 4 s so a slow push can't stall the composer; the
+  // Tags alert people only once the message is actually posted (never for a
+  // held one). tags/notify.ts caps how long a slow push can hold this up; the
   // inbox row is written first and the regular sweep covers a missed push.
-  if (room === "lounge" && body.includes("@")) {
+  if (room === "lounge" && hasTags(parseTags(body))) {
     try {
-      await Promise.race([
-        notifyLoungeMentions({
-          senderId: user.id,
-          senderUsername: profile?.username ?? null,
-          messageId: (data as ChatMessage).id,
-          body,
-        }),
-        new Promise((resolve) => setTimeout(resolve, 4000)),
-      ]);
+      await notifyLoungeMentions({
+        senderId: user.id,
+        senderUsername: profile?.username ?? null,
+        messageId: (data as ChatMessage).id,
+        body,
+        confirmedWords: cleanWords(input.confirmedWords),
+      });
     } catch (e) {
       console.error("lounge mention notify failed:", e instanceof Error ? e.message : e);
     }

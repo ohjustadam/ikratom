@@ -9,6 +9,8 @@ import { groupRemoval } from "@/modules/reports/types";
  */
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const thread = read("src/app/coalitions/[slug]/t/[threadId]/page.tsx");
+// One reply on that page, split out of it on 2026-12-24.
+const reply = read("src/app/coalitions/[slug]/t/[threadId]/GroupPost.tsx");
 const event = read("src/app/coalitions/[slug]/events/[eventId]/page.tsx");
 const sql = read("supabase/migrations/0273_coalition_discussions.sql") + read("supabase/migrations/0283_coalition_events.sql");
 
@@ -28,7 +30,7 @@ describe("a moderator can take down reported group content", () => {
 
 describe("group content can be reported", () => {
   it("uses the shared ReportButton, not a second report system", () => {
-    for (const src of [thread, event]) {
+    for (const src of [thread, reply, event]) {
       expect(src).toMatch(/import \{ ReportButton \} from "@\/modules\/reports\/components\/ReportButton"/);
       expect(src).not.toMatch(/forum\/components\/ReportButton/);
     }
@@ -36,7 +38,8 @@ describe("group content can be reported", () => {
 
   it("covers threads, replies and events, and never your own", () => {
     expect(thread).toMatch(/thread\.author_id !== user\.id && <ReportButton targetType="group_thread" targetId=\{thread\.id\}/);
-    expect(thread).toMatch(/p\.author_id !== user\.id && <ReportButton targetType="group_post" targetId=\{p\.id\}/);
+    expect(reply).toMatch(/const own = post\.author_id === viewer\.id;/);
+    expect(reply).toMatch(/viewer\.isMember && !own && <ReportButton targetType="group_post" targetId=\{post\.id\}/);
     expect(event).toMatch(/ev\.created_by !== user\.id && \(/);
     expect(event).toMatch(/<ReportButton targetType="group_event" targetId=\{ev\.id\}/);
   });
@@ -74,7 +77,7 @@ describe("moderators can open a reported group item", () => {
     const { groupReportHref } = await import("@/modules/coalitions/moderation");
     expect(groupReportHref("group_post", "abc")).toBe("/coalitions/go/post/abc");
     expect(go).toMatch(/t\/\$\{data\.thread_id\}#post-\$\{id\}/);
-    expect(thread).toMatch(/id=\{`post-\$\{p\.id\}`\}/);
+    expect(reply).toMatch(/id=\{`post-\$\{post\.id\}`\}/);
   });
 });
 

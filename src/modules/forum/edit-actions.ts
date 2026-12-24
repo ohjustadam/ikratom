@@ -9,6 +9,8 @@ import { recordAdminAction } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { moderateEdit } from "@/lib/moderation";
 import { sellingIssue } from "@/lib/selling";
+import { cleanWords, tagProblem } from "@/modules/tags/guard";
+import { alertForumTags } from "./tag-alerts";
 import {
   DELETED_THREAD_BODY,
   forumRights,
@@ -97,7 +99,7 @@ function screenAuthorEdit(
 }
 
 /** Change a reply. An author's edit is screened; a moderator's is labelled and logged. */
-export async function editForumPost(input: { postId: string; body: string }): Promise<Result> {
+export async function editForumPost(input: { postId: string; body: string; confirmedWords?: string[] }): Promise<Result> {
   const me = await actor();
   if ("error" in me) return me;
   const body = String(input.body ?? "").slice(0, 20_000).trim();
@@ -134,6 +136,8 @@ export async function editForumPost(input: { postId: string; body: string }): Pr
   if (own) {
     const screened = screenAuthorEdit(body, post.moderation_status, me);
     if ("error" in screened) return screened;
+    const badTag = await tagProblem({ userId: me.viewer.id, text: body, placeGroupId: null, confirmedWords: input.confirmedWords, previousText: post.body });
+    if (badTag) return { error: badTag };
     Object.assign(patch, screened.patch);
   } else {
     // A moderator changing someone else's words: an admin needs 2FA (#1159).
@@ -162,6 +166,13 @@ export async function editForumPost(input: { postId: string; body: string }): Pr
       targetId: post.id,
       details: { author_id: post.author_id },
     });
+  } else if (patch.moderation_status === "approved") {
+    await alertForumTags({
+      authorId: me.viewer.id, threadId: post.thread_id, postId: post.id, state: thread.state, body,
+      confirmedWords: cleanWords(input.confirmedWords), again: true,
+      // Only tags this edit added, unless the post was never up before.
+      previousText: post.moderation_status === "approved" ? post.body : undefined,
+    });
   }
   refreshThread(thread.state, post.thread_id);
   return { ok: true, moderationStatus: (patch.moderation_status as string | undefined) ?? post.moderation_status };
@@ -172,6 +183,7 @@ export async function editForumThread(input: {
   threadId: string;
   title: string;
   body: string;
+  confirmedWords?: string[];
 }): Promise<Result> {
   const me = await actor();
   if ("error" in me) return me;
@@ -204,6 +216,8 @@ export async function editForumThread(input: {
   if (own) {
     const screened = screenAuthorEdit(`${title}\n\n${body ?? ""}`, thread.moderation_status, me);
     if ("error" in screened) return screened;
+    const badTag = await tagProblem({ userId: me.viewer.id, text: body ?? "", placeGroupId: null, confirmedWords: input.confirmedWords, previousText: thread.body ?? "" });
+    if (badTag) return { error: badTag };
     Object.assign(patch, screened.patch);
   } else {
     // A moderator changing someone else's words: an admin needs 2FA (#1159).
@@ -232,6 +246,12 @@ export async function editForumThread(input: {
       targetType: "thread",
       targetId: thread.id,
       details: { author_id: thread.author_id },
+    });
+  } else if (patch.moderation_status === "approved") {
+    await alertForumTags({
+      authorId: me.viewer.id, threadId: thread.id, postId: null, state: thread.state, body,
+      confirmedWords: cleanWords(input.confirmedWords), again: true,
+      previousText: thread.moderation_status === "approved" ? (thread.body ?? "") : undefined,
     });
   }
   refreshThread(thread.state, thread.id);

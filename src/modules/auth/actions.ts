@@ -16,6 +16,7 @@ import { classifySignUp, isEmailCapacityError } from "./signup-outcome";
 import { queueSignupAfterEmailCap } from "./signup-queue";
 import { CAPTCHA_FAILED_HINT, CAPTCHA_FAILED_MESSAGE, captchaTokenFrom, isCaptchaError } from "@/lib/captcha";
 
+import { TAG_RESERVED_USERNAMES } from "@/lib/mentions";
 import { isStance } from "@/lib/kratom-stance";
 import { isKratomFocus } from "@/modules/compose/product-position";
 /** Same answer everywhere the Turnstile check fails (src/lib/captcha.ts). */
@@ -161,7 +162,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   }
   // Reserved/abusable usernames — block trivially before the DB rejects.
   const RESERVED = new Set(["admin", "root", "owner", "ikratom", "support", "staff", "moderator", "mod", "system", "official", "anonymous", "anon"]);
-  if (RESERVED.has(usernameRaw)) return { error: "That username is reserved." };
+  if (RESERVED.has(usernameRaw) || TAG_RESERVED_USERNAMES.has(usernameRaw)) return { error: "That username is reserved." };
 
   // Rate limit: 15 signups per IP per hour. It was 5 until the 2026-11-17 scale
   // audit: a shop event's QR code puts a room of new members on one Wi-Fi
@@ -865,7 +866,7 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
     return { error: "Username must be 3–30 chars, lowercase letters, digits, underscore only." };
   }
   const RESERVED = new Set(["admin", "root", "owner", "ikratom", "support", "staff", "moderator", "mod", "system", "official", "anonymous", "anon"]);
-  if (RESERVED.has(usernameRaw)) return { error: "That username is reserved." };
+  if (RESERVED.has(usernameRaw) || TAG_RESERVED_USERNAMES.has(usernameRaw)) return { error: "That username is reserved." };
 
   // Uniqueness pre-check (the unique index is the final guard).
   const { data: clash } = await supabase

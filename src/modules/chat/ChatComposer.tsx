@@ -2,47 +2,42 @@
 
 import { useState, type RefObject } from "react";
 import { toggleWrap } from "@/lib/chat-format";
-import { completeMention, mentionAtCaret } from "@/lib/mentions";
 import { isSendKey } from "@/lib/enter-to-send";
-import { MentionSuggest } from "./MentionSuggest";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import type { TagBox } from "@/modules/tags/use-tag-box";
 import { ComposerToolbar } from "./ComposerToolbar";
 
 export const MAX_BODY = 500;
 
 /**
- * The Lounge message box: bold / italic / emoji toolbar, @-autocomplete from
- * the people already in the conversation (never a username search), and Send.
+ * The Lounge message box: bold / italic / emoji toolbar, tag suggestions (from
+ * the people already in the conversation, never a username search), and Send.
  * The draft lives in the parent so "Reply" on a message can fill it in.
  */
 export function ChatComposer({
   draft,
   setDraft,
   inputRef,
-  people,
+  tags,
   sending,
   onSend,
 }: {
   draft: string;
   setDraft: (v: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
-  people: string[];
+  tags: TagBox;
   sending: boolean;
   onSend: () => void;
 }) {
-  const [caret, setCaret] = useState(0);
-  const [suggestIdx, setSuggestIdx] = useState(0);
   const [emojiOpen, setEmojiOpen] = useState(false);
-
-  const typing = mentionAtCaret(draft, caret);
-  const suggestions = typing ? people.filter((u) => u.startsWith(typing.query)).slice(0, 5) : [];
 
   /** Replace the text and put the selection back, with focus in the box. */
   function edit(text: string, start: number, end = start) {
     setDraft(text.slice(0, MAX_BODY));
+    tags.dismiss();
     requestAnimationFrame(() => {
       inputRef.current?.focus();
       inputRef.current?.setSelectionRange(start, end);
-      setCaret(end);
     });
   }
 
@@ -63,43 +58,32 @@ export function ChatComposer({
     edit(draft.slice(0, e) + emoji + draft.slice(e), e + emoji.length);
   }
 
-  function pickMention(handle: string) {
-    if (!typing) return;
-    setSuggestIdx(0);
-    edit(completeMention(draft, typing.start, caret, handle), typing.start + handle.length + 2);
-  }
-
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (suggestions.length > 0) {
-      const n = suggestions.length;
-      if (e.key === "ArrowDown") { e.preventDefault(); setSuggestIdx((i) => (i + 1) % n); return; }
-      if (e.key === "ArrowUp") { e.preventDefault(); setSuggestIdx((i) => (i - 1 + n) % n); return; }
-      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pickMention(suggestions[Math.min(suggestIdx, n - 1)]); return; }
-      if (e.key === "Escape") { e.preventDefault(); setCaret(0); return; }
-    }
+    if (tags.onKeyDown(e)) return;
     if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "i")) { e.preventDefault(); wrap(e.key === "b" ? "bold" : "italic"); return; }
     if (isSendKey(e)) { e.preventDefault(); setEmojiOpen(false); onSend(); }
   }
 
   return (
     <>
-      <ComposerToolbar
-        onBold={() => wrap("bold")}
-        onItalic={() => wrap("italic")}
-        emojiOpen={emojiOpen}
-        onEmojiToggle={() => setEmojiOpen((v) => !v)}
-        onEmoji={insertEmoji}
-      />
-      <MentionSuggest options={suggestions} active={Math.min(suggestIdx, Math.max(0, suggestions.length - 1))} onPick={pickMention} />
+      {/* Makes way for the question before a post: on a phone both don't fit. */}
+      {!tags.ask && (
+        <ComposerToolbar
+          onBold={() => wrap("bold")}
+          onItalic={() => wrap("italic")}
+          emojiOpen={emojiOpen}
+          onEmojiToggle={() => setEmojiOpen((v) => !v)}
+          onEmoji={insertEmoji}
+        />
+      )}
+      <TagAssist box={tags} />
       <div className="flex gap-2">
         <textarea
           ref={inputRef}
           value={draft}
-          onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSuggestIdx(0); }}
+          {...tags.input}
           onKeyDown={onKeyDown}
-          onKeyUp={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-          onClick={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-          placeholder="Say hi… (@ to mention)"
+          placeholder="Say hi… (@ to tag)"
           aria-label="Your message"
           rows={1}
           maxLength={MAX_BODY}
