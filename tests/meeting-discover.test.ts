@@ -695,6 +695,16 @@ describe("verifyCandidate — one verified vendor page publishes at 0.90", () =>
     expect(row.source_url).toBe(GOV_URL);
   });
 
+  it("does not publish an item its own agenda puts off", async () => {
+    const saying = (words: string) => verifyWith(CLEAN_AGENDA.replace(CLEAN_QUOTE, `${CLEAN_QUOTE} (${words})`), goodRead());
+    expect(await saying("table until next meeting")).toMatchObject({ status: "reject", reason: "item-put-off" });
+    expect(await saying("continued from the last meeting")).toMatchObject({ status: "row", row: { publishable: true } });
+    // A named later day is the day it will be heard: the row is for that day, and waits for a person.
+    const later = await saying("continued to October 20, 2026");
+    expect(later).toMatchObject({ status: "row", row: { publishable: false } });
+    expect((later.row as Row).meetingAtIso).toMatch(/^2026-10-20/);
+  });
+
   it("counts a fetch failure instead of inferring 'nothing found'", async () => {
     const r = await verifyWith(CLEAN_AGENDA, goodRead(), { fetchPage: pageStub(null) });
     expect(r.status).toBe("fetch_failed");

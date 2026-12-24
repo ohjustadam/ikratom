@@ -9,6 +9,9 @@
  * the publish floor, for a person. When a clerk prints no hour the row is
  * "time TBA" and check-meeting-times.mjs fills it in later.
  *
+ * An item the agenda itself puts off ("Table until next meeting") is not filed:
+ * the owner gets one note and members are not told to turn up (lib/put-off.mjs).
+ *
  * With --sites it walks towns' own websites instead (vendor "website"): every day
  * where kratom has come up in the last 120 days, once a week elsewhere. Those rows
  * go in as `town_site_scan`, and the document must name the place, the day and the
@@ -21,10 +24,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { sparks } from "./lib/hot-places-db.mjs";
 import { buildMeetingRow, kratomItems, scanIsBroken, scanStatus } from "./lib/legistar-events.mjs";
-import { fileMeeting } from "./lib/meeting-file.mjs";
+import { fileMeeting, holdMeeting } from "./lib/meeting-file.mjs";
 import { alreadyFollowed, findsNote, isNewFind } from "./lib/new-finds.mjs";
 import { openReader, placeKey } from "./lib/open-agendas.mjs";
 import { alertOwner } from "./lib/owner-alert.mjs";
+import { putOffNote } from "./lib/put-off.mjs";
 
 const args = process.argv.slice(2);
 const arg = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
@@ -63,8 +67,8 @@ const today = new Date(t0 - 5 * 3600_000).toISOString().slice(0, 10); // the day
 const until = new Date(Date.parse(today) + DAYS * 86_400_000).toISOString().slice(0, 10);
 console.log(`Reading ${sources.length} place(s), meetings ${today} → ${until}${DRY ? " [DRY RUN]" : ""}\n`);
 
-const n = { events: 0, read: 0, failed: 0, noText: 0, notOut: 0, off: 0, hits: 0, mentions: 0, filed: 0, updated: 0, known: 0, sighted: 0 };
-const outcome = {}, finds = [];
+const n = { events: 0, read: 0, failed: 0, noText: 0, notOut: 0, off: 0, hits: 0, mentions: 0, held: 0, filed: 0, updated: 0, known: 0, sighted: 0 };
+const outcome = {}, finds = [], held = [];
 let budgetHit = false;
 
 async function scanPlace(s) {
@@ -99,6 +103,13 @@ async function scanPlace(s) {
     seen(e.EventDate, e.EventAgendaFile ?? e.doc, (found[0] ?? mentions[0]).title);
     const row = buildMeetingRow(s, { ...e, EventTime: it.time ?? e.EventTime }, found.length ? found : mentions, reader.label, VIA);
     if (!row || (!row.time_tba && Date.parse(row.meeting_at) < Date.now())) continue;
+    if (it.putOff) {
+      const r = await holdMeeting(sb, row, it.putOff, { dry: DRY });
+      n.held++; filed = true; // its own note below, not the "new find" one
+      if (r.action === "flag" || (r.action === "held" && isNewFind({ before, on: e.EventDate }))) held.push({ place: s.locality, on: e.EventDate, url: e.EventAgendaFile ?? e.doc, words: it.putOff, live: r.live });
+      console.log(`  ⏸ ${s.locality} · ${row.body_name} · ${e.EventDate} · put off: "${it.putOff}" · ${r.action}: ${r.error ?? r.why}`);
+      continue;
+    }
     row.format = "unknown";
     if (found.length) n.hits++;
     else { n.mentions++; row.ai_confidence = CONF_MENTION; row.kratom_relevance = "pending"; row.ai_notes = `${it.doubt ? `Kratom is in this file, but ${it.doubt}` : "Kratom is mentioned but may not be on the docket (old minutes, a letter or an attachment)"}; held for review. ${row.ai_notes}`; }
@@ -126,7 +137,7 @@ const answered = outcome.ok ?? 0, unread = sources.length - answered;
 const broken = scanIsBroken({ answered, events: n.events - n.notOut - n.off, agendaOk: n.read });
 const notes = `${broken ? "BROKEN SCAN — " : unread ? "PARTIAL SCAN — " : ""}${sources.length} places (${Object.entries(outcome).map(([k, v]) => `${v} ${k}`).join(", ")}${queue.length ? `, ${queue.length} not reached` : ""}) · ` +
   `${n.events} meetings · agendas ${n.read} read/${n.failed} failed/${n.noText} scanned images/${n.notOut} not out yet · ${n.off} called off · ` +
-  `${n.hits} with a kratom item, ${n.mentions} with a mention · ${n.filed} new, ${n.updated} updated, ${n.known} already filed · kratom sighted in ${n.sighted}${budgetHit ? " · budget-hit" : ""}`;
+  `${n.hits} with a kratom item, ${n.mentions} with a mention, ${n.held} put off · ${n.filed} new, ${n.updated} updated, ${n.known} already filed · kratom sighted in ${n.sighted}${budgetHit ? " · budget-hit" : ""}`;
 console.log(`\nDone in ${((Date.now() - t0) / 60_000).toFixed(1)} min — ${notes}`);
 // Kratom in a document of a meeting that is over reaches no queue: tell the owner (lib/new-finds.mjs).
 if (finds.length) {
@@ -134,6 +145,11 @@ if (finds.length) {
   const note = findsNote(finds);
   console.log(note ? `\n${note.title}\n${note.body}` : `New finds, all in places we already follow: ${finds.map((f) => f.place).join("; ")}`);
   if (note && !DRY) { const sent = await alertOwner({ ...note, priority: "normal", tags: ["eyes"], sb }); console.log(`owner told: ${Object.entries(sent).map(([k, v]) => `${k} ${v}`).join(", ")}`); }
+}
+const off = putOffNote(held);
+if (off) {
+  console.log(`\n${off.title}\n${off.body}`);
+  if (!DRY) { const sent = await alertOwner({ ...off, priority: held.some((h) => h.live) ? "high" : "normal", tags: ["pause_button"], sb }); console.log(`owner told: ${Object.entries(sent).map(([k, v]) => `${k} ${v}`).join(", ")}`); }
 }
 if (!DRY && !PLACE) {
   const { error: re } = await sb.from("scraper_runs").insert({

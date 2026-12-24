@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { KRATOM_KEYWORD_RX } from "./kratom-keywords.mjs";
 import { kratomExcerpts } from "./legistar-events.mjs";
 import { classifyItemContext, extractDateCandidates } from "./meeting-discover.mjs";
+import { layOut, putOffBetween } from "./put-off.mjs";
 import { agendaDoubt, bodyOf, walkSite } from "./town-site.mjs";
 
 export const CLIENT_NAME = "iKratom Civic Data (contact@ikratom.org)";
@@ -155,20 +156,27 @@ export function oldRecordStarts(text, ymd = null) {
  * person. A long file is a packet full of attachments, so there the passage must
  * read like an item (classifyItemContext, the same gate the web search uses).
  * `past` is that record: it has happened, so it is not filed at all, only noted.
+ * `putOff` is what the agenda says when it puts its kratom item off ("Table until
+ * next meeting", lib/put-off.mjs), judged on the agenda at the front of a packet:
+ * the draft ordinance behind it never says so.
  * @param {string} text
  * @param {string|null} [ymd]
- * @returns {{ onDocket: {EventItemTitle:string}[], mentions: {EventItemTitle:string}[], past: {EventItemTitle:string}[] }}
+ * @returns {{ onDocket: {EventItemTitle:string}[], mentions: {EventItemTitle:string}[], past: {EventItemTitle:string}[], putOff: string|null }}
  */
 export function docketItems(text, ymd = null) {
-  const s = String(text ?? "").replace(/\s+/g, " "), old = oldRecordStarts(s, ymd);
-  const out = { onDocket: [], mentions: [], past: [] };
+  const page = layOut(text, ymd), s = page.s, old = oldRecordStarts(s, ymd);
+  const out = { onDocket: [], mentions: [], past: [], putOff: null }, places = [];
   for (const item of kratomExcerpts(s)) {
     const quote = item.EventItemTitle.replace(/^…|…$/g, "");
-    const at = quote.search(KRATOM_KEYWORD_RX);
-    if (s.indexOf(quote) + at >= old) { out.past.push(item); continue; }
+    const at = quote.search(KRATOM_KEYWORD_RX), from = s.indexOf(quote);
+    if (from + at >= old) { out.past.push(item); continue; }
     const ok = s.length > PACKET_CHARS ? classifyItemContext(s, quote) === "agenda_item" : !NOT_ON_DOCKET_RX.test(quote.slice(Math.max(0, at - 130), at));
     (ok ? out.onDocket : out.mentions).push(item);
+    places.push({ ok, from, to: from + quote.length });
   }
+  const items = places.filter((p) => p.ok || !out.onDocket.length), front = items.filter((p) => p.from < PACKET_CHARS);
+  const off = ymd ? (front.length ? front : items).map((p) => putOffBetween(page, p.from, p.to, ymd)) : [];
+  if (off.length && off.every(Boolean)) out.putOff = off[0];
   return out;
 }
 
@@ -203,7 +211,8 @@ export async function docText(res) {
   // A Sullivan County NY meeting recording (MP3) held the bytes "7OH" and read as a kratom agenda.
   if (/^(?:audio|video|image)\//i.test(res.type) || isBinary(res.body)) return "";
   const s = res.body.toString("utf8");
-  return /html/i.test(res.type) ? strip(s) : s;
+  // Keep a web page's own line breaks: they tell one agenda item from the next (lib/put-off.mjs).
+  return /html/i.test(res.type) ? s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/\s+/g, " ").split(/<br\b[^>]*>|<\/(?:p|div|li|tr|h\d)>/i).map(strip).filter(Boolean).join("\n") : s;
 }
 
 const listJson = async (url, parse) => {
@@ -282,8 +291,8 @@ export function openReader(vendor, client, place = null) {
         text = await docText(r);
       }
       if (text.trim().length < 40) return { fail: "no-text" };
-      const { onDocket, mentions } = docketItems(text, e.EventDate);
-      return { data: e.doubt ? [] : onDocket, mentions: e.doubt ? [...onDocket, ...mentions] : mentions, doubt: e.doubt, time: e.EventTime ?? timeFromAgenda(text, e.EventDate), off: OFF_RX.test(text.slice(0, 600)) };
+      const { onDocket, mentions, putOff } = docketItems(text, e.EventDate);
+      return { putOff, data: e.doubt ? [] : onDocket, mentions: e.doubt ? [...onDocket, ...mentions] : mentions, doubt: e.doubt, time: e.EventTime ?? timeFromAgenda(text, e.EventDate), off: OFF_RX.test(text.slice(0, 600)) };
     },
   };
 }

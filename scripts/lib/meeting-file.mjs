@@ -48,15 +48,48 @@ export function decideFiling(rows, row) {
   return { action: "insert", why: "new" };
 }
 
-const COLS = "id, state, locality, body_name, meeting_at, time_tba, agenda_url, discovered_via, moderation_status";
+/**
+ * The agenda puts its kratom item off (lib/put-off.mjs), so the meeting is not
+ * filed. One that is on file already gets a note instead and stays where it is:
+ * members may have been told of it, and a person may have published it on purpose.
+ * @returns {{ action: "held"|"flag"|"known", id?: string, live?: boolean, why: string }}
+ */
+export function decideHold(rows, row) {
+  const day = localDay(row.meeting_at, row.state);
+  const same = rows.filter((r) => OPEN.has(r.moderation_status) && ((r.agenda_url && r.agenda_url === row.agenda_url) || (localDay(r.meeting_at, row.state) === day && sameBody(r.body_name, row.body_name))));
+  const on = same.find((r) => r.moderation_status === "approved") ?? same[0];
+  if (!on) return { action: "held", why: "not put on the calendar" };
+  const live = on.moderation_status === "approved", where = live ? "already on the calendar" : "already waiting for review";
+  return String(on.ai_notes ?? "").includes(PUT_OFF_MARK) ? { action: "known", id: on.id, live, why: `${where}, noted before` } : { action: "flag", id: on.id, live, why: `${where}, noted` };
+}
+const PUT_OFF_MARK = "[put off]";
 
-/** @returns {Promise<{ action: string, why: string, id?: string, error?: string }>} */
-export async function fileMeeting(sb, row, { dry = false } = {}) {
+const COLS = "id, state, locality, body_name, meeting_at, time_tba, agenda_url, discovered_via, moderation_status, ai_notes";
+
+/** What we have for the place around that day, or with the same agenda link. */
+async function onFile(sb, row) {
   const t = Date.parse(row.meeting_at), at = (d) => new Date(t + d * 86_400_000).toISOString();
   const near = await sb.from("municipal_meetings").select(COLS).eq("state", row.state).eq("locality", row.locality).gte("meeting_at", at(-1.5)).lte("meeting_at", at(1.5));
   const event = await sb.from("municipal_meetings").select(COLS).eq("state", row.state).eq("agenda_url", row.agenda_url).limit(5);
-  if (near.error || event.error) return { action: "error", why: "read failed", error: (near.error ?? event.error).message };
-  const rows = [...new Map([...near.data, ...event.data].map((r) => [r.id, r])).values()];
+  if (near.error || event.error) return { error: (near.error ?? event.error).message };
+  return { rows: [...new Map([...near.data, ...event.data].map((r) => [r.id, r])).values()] };
+}
+
+/** @returns {Promise<{ action: string, why: string, id?: string, live?: boolean, error?: string }>} */
+export async function holdMeeting(sb, row, words, { dry = false } = {}) {
+  const { rows, error } = await onFile(sb, row);
+  if (error) return { action: "error", why: "read failed", error };
+  const d = decideHold(rows, row);
+  if (dry || d.action !== "flag") return d;
+  const on = rows.find((r) => r.id === d.id), note = `${PUT_OFF_MARK} The agenda says: "${words}" (${row.agenda_url}).`; // first, so a cut never loses the mark
+  const r = await patchMeeting(sb, on, { ai_notes: `${note}${on.ai_notes ? ` · ${on.ai_notes}` : ""}`.slice(0, 2000) }, "the agenda puts the kratom item off");
+  return r.error ? { ...d, ...r } : d;
+}
+
+/** @returns {Promise<{ action: string, why: string, id?: string, error?: string }>} */
+export async function fileMeeting(sb, row, { dry = false } = {}) {
+  const { rows, error: failed } = await onFile(sb, row);
+  if (failed) return { action: "error", why: "read failed", error: failed };
   const d = decideFiling(rows, row);
   if (dry || d.action === "dup") return d;
   if (d.action === "insert") {
