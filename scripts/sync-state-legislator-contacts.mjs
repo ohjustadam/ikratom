@@ -30,10 +30,11 @@
  * Every change appends the old values to verified_sources_md, so it can be
  * reviewed and undone. Rows compared with the source get last_synced_at.
  *
- * Bulk brake: when more than --max-rows rows (default 25) would change in one
- * run, nothing is written and the run reports "held". The first run after the
- * May seed is a bulk rewrite that waits for the owner's yes (--allow-bulk);
- * after it, a normal run changes a handful of rows and applies on its own.
+ * Bulk brake: when more than --max-rows rows (default 25) would have a value
+ * REPLACED in one run, none of those replacements is written and the run
+ * reports "held" until the owner's yes (--allow-bulk). A blank phone or office
+ * address is filled either way and never counts toward the limit (owner,
+ * 2026-12-23: 291 new members in one night held up 9 confirmed corrections).
  *
  *   node --env-file=.env.local scripts/sync-state-legislator-contacts.mjs                 # dry run
  *   node --env-file=.env.local scripts/sync-state-legislator-contacts.mjs --apply
@@ -45,7 +46,7 @@
 import { createClient } from "@supabase/supabase-js";
 import yaml from "js-yaml";
 import { PEOPLE_TARBALL, collectFromTarball } from "./lib/openstates-people.mjs";
-import { contactFromPerson, diffContacts, isReplacement, markSharedPhones, provenanceLine, waitsForYes, withKeptNote, CONTACT_FIELDS } from "./lib/legislator-contacts.mjs";
+import { applyLimit, contactFromPerson, diffContacts, isReplacement, markSharedPhones, provenanceLine, waitsForYes, withKeptNote, CONTACT_FIELDS } from "./lib/legislator-contacts.mjs";
 import { OFF_LIMITS, isAbout, officialWord, ownPages, readPage } from "./lib/official-contact-word.mjs";
 import { decodeCfEmails } from "./lib/page-text.mjs";
 import { acceptsMail } from "./check-legislator-email-domains.mjs";
@@ -217,8 +218,11 @@ for (const p of VERBOSE ? changed : changed.slice(0, 40)) {
 }
 
 const fieldNote = CONTACT_FIELDS.map((f) => `${f} ${tally[f].replace}+${tally[f].fill}`).join(", ");
+// The brake. Blank phones and offices go in either way; the rest waits if it's a lot.
+const { limited, held, write } = applyLimit(changed, MAX_ROWS, ALLOW_BULK);
+const limitNote = `${limited} of ${changed.length} rows count toward the ${MAX_ROWS}-row limit`;
 if (!APPLY) {
-  console.log(`\nDRY RUN: nothing written. ${changed.length > MAX_ROWS ? `Over the ${MAX_ROWS}-row brake: --apply would hold without --allow-bulk.` : ""}`);
+  console.log(`\nDRY RUN: nothing written. ${limitNote}${held ? ": --apply would hold those without --allow-bulk, and fill the blanks" : ""}.`);
   process.exit(0);
 }
 // Note what the office's page confirmed, held or not: no contact value changes,
@@ -228,16 +232,10 @@ for (const p of keptRows) {
   const { error } = await sb.from("legislators").update({ verified_sources_md: p.row.verified_sources_md }).eq("id", p.row.id);
   if (error) console.error(`  ! note on ${p.row.full_name}: ${error.message}`);
 }
-if (changed.length > MAX_ROWS && !ALLOW_BULK) {
-  const notes = `HELD: ${changed.length} rows would change (brake ${MAX_ROWS}; owner yes, then --allow-bulk). ${fieldNote} (replace+fill) · ${heldNote}. Office pages: ${wordNote}`;
-  console.log(notes);
-  await telemetry("error", notes);
-  process.exit(0);
-}
 
 let updated = 0, failed = 0;
 const nowIso = new Date().toISOString();
-for (const p of changed) {
+for (const p of write) {
   const patch = Object.fromEntries(p.changes.map((c) => [c.field, c.to]));
   const md = [p.row.verified_sources_md, provenanceLine(p.changes, p.row.openstates_id, today)].filter(Boolean).join("\n");
   const { error } = await sb.from("legislators").update({ ...patch, verified_sources_md: md, last_synced_at: nowIso }).eq("id", p.row.id);
@@ -254,6 +252,7 @@ for (let i = 0; i < stale.length; i += 150) {
   if (error) { failed++; console.error(`  ! stamp: ${error.message}`); } else stamped += ids.length;
 }
 
-const summary = `${updated} rows changed (${fieldNote} replace+fill) · ${heldNote} · office pages: ${wordNote} · ${stamped} confirmed unchanged · ${deadDropped} dead-domain emails skipped · ${failed} failed · ${Math.round((Date.now() - t0) / 1000)}s`;
+const brakeNote = held ? `HELD: ${limitNote}; owner yes, then --allow-bulk. Blanks filled. ` : "";
+const summary = `${brakeNote}${updated} rows changed (${held ? "asked: " : ""}${fieldNote} replace+fill) · ${heldNote} · office pages: ${wordNote} · ${stamped} confirmed unchanged · ${deadDropped} dead-domain emails skipped · ${failed} failed · ${Math.round((Date.now() - t0) / 1000)}s`;
 console.log(summary);
-await telemetry(failed ? "error" : updated + stamped > 0 ? "success" : "empty", summary, updated);
+await telemetry(failed || held ? "error" : updated + stamped > 0 ? "success" : "empty", summary, updated);

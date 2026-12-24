@@ -31,6 +31,9 @@
  *     domain checker writes `Email corrected …: "<old>" …` / `Email removed …:
  *     "<old>" …` into verified_sources_md. If upstream still carries that exact
  *     address, we would undo the fix every run and the checker would redo it.
+ *   - A phone or address that is badly formed upstream is not used at all
+ *     (2026-12-23: "State House 107 N. Main St., 03301, NH 03301"). Blanks are
+ *     filled without the office's word, so the form is the only check on them.
  */
 
 export const ROLE_TYPES = new Set(["upper", "lower", "legislature"]);
@@ -63,17 +66,26 @@ export const looksLikeAddress = (v) => {
   return !!s && s.length >= 12 && /\d/.test(s);
 };
 
+const ZIP_AS_CITY = /,\s*\d{5}(-\d{4})?,?\s+[A-Z]{2}\b/;
+const CITY_ONLY = /^[^\d,]+,\s*[A-Z]{2}\.?,?\s*\d{5}(-\d{4})?$/;
+/** An address fit to store: not one with a zip for a city, or a city alone. */
+export const wellFormedAddress = (v) => looksLikeAddress(v) && !ZIP_AS_CITY.test(clean(v)) && !CITY_ONLY.test(clean(v));
+
+/** Ten digits (or 1 + ten), with or without an extension. */
+export const wellFormedPhone = (v) => /^1?[2-9]\d{9}$/.test((clean(v) ?? "").replace(/\s*(?:ext|x)[.:]?\s*\d+$/i, "").replace(/\D/g, ""));
+
 /** Contact fields from one openstates/people YAML doc, with where each came from. */
 export function contactFromPerson(doc) {
   const email = clean(doc?.email);
   const phoneOffice = pickOffice(doc?.offices, "voice");
   const addrOffice = pickOffice(doc?.offices, "address");
   const address = clean(addrOffice?.address);
+  const phone = clean(phoneOffice?.voice);
   return {
     email: email && isEmail(email) ? email : null,
-    phone: clean(phoneOffice?.voice),
+    phone: wellFormedPhone(phone) ? phone : null,
     phone_capitol: kind(phoneOffice) === "capitol",
-    office_address: looksLikeAddress(address) ? address : null,
+    office_address: wellFormedAddress(address) ? address : null,
     office_address_capitol: kind(addrOffice) === "capitol",
   };
 }
@@ -177,6 +189,29 @@ export const isReplacement = (c) => (c.field === "email" ? isEmail(c.from) : c.f
  * page prints.
  */
 export const waitsForYes = (c) => c.field === "email" && !isReplacement(c);
+
+/**
+ * Does this change count toward the job's row limit? Everything does but a
+ * blank phone or office address being filled (owner, 2026-12-23): there is
+ * nothing of ours to lose, and a wave of new members brings hundreds at once.
+ * Stricter than isReplacement: any text we hold counts, usable or not.
+ */
+export const countsTowardLimit = (c) => c.field === "email" || !!clean(c.from);
+
+/**
+ * Split a run by the row limit. Over it, the changes that count wait for the
+ * owner's yes; the blanks on those same rows are still written.
+ * @template {{ changes: { field: string, from: string|null, to: string }[] }} T
+ * @param {T[]} planned
+ * @param {number} maxRows
+ * @param {boolean} [allowBulk]
+ */
+export function applyLimit(planned, maxRows, allowBulk = false) {
+  const limited = planned.filter((p) => p.changes.some(countsTowardLimit)).length;
+  const held = limited > maxRows && !allowBulk;
+  const write = held ? planned.map((p) => ({ ...p, changes: p.changes.filter((c) => !countsTowardLimit(c)) })).filter((p) => p.changes.length) : planned;
+  return { limited, held, write };
+}
 
 /**
  * The changes upstream asks for on one of our rows.
