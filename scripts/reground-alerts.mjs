@@ -86,7 +86,7 @@ const { data: alerts, error } = await sb.from("policy_alerts")
   .order("created_at", { ascending: false }).limit(1000);
 if (error) { console.error(error.message); process.exit(1); }
 // A note means a person already worked on it; only the queue's own auto-approval notes don't count.
-const todo = alerts.filter((a) => !a.moderation_note || /^Auto-approved/.test(a.moderation_note)).slice(0, LIMIT);
+const todo = alerts.filter((a) => !a.moderation_note || (/^Auto-approved/.test(a.moderation_note) && !a.moderation_note.includes(NOTE))).slice(0, LIMIT);
 
 const facts = await getFederalSchedulingFacts();
 const SYSTEM = facts.ok ? `${ALERT_SYSTEM}\n\n${groundingBlock(facts)}` : ALERT_SYSTEM;
