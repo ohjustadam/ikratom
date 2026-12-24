@@ -305,7 +305,7 @@ for (const item of items) {
 
       // Say only what the article supports (scripts/lib/alert-writer.mjs).
       const summary = article
-        ? await groundedSummary({ result, item, article, ask: async (again) => (await classifyOnce(start, SYSTEM, again)).result })
+        ? await groundedSummary({ result, item, article, facts: federalFacts, ask: async (again) => (await classifyOnce(start, SYSTEM, again)).result })
         : "";
       const place = article ? groundPlace({ place: result.specific_locality, title: item.title, article }) : null;
       const advice = summary ? groundedAdvice({ advice: result.advocate_action, item, article }) : null;
