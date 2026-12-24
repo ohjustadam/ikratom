@@ -1,22 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createPost } from "@/modules/forum/actions";
 import { ForumImagePicker } from "@/modules/forum/components/ForumImagePicker";
 import { DraftNote, useForumDraft } from "@/modules/forum/use-forum-draft";
 import { draftKey } from "@/lib/forum-images";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 
 /**
  * Reply box for a thread or a post. Takes images (PJ round 5 bug 10) and keeps
  * a saved draft per thread, or per post for a nested reply (idea 4), so a long
- * reply survives leaving the page.
+ * reply survives leaving the page. Tags are suggested and checked before posting.
  */
-export function ReplyForm({ threadId, threadState, parentPostId, placeholder, onPosted }: {
+export function ReplyForm({ threadId, threadState, parentPostId, placeholder, people, onPosted }: {
   threadId: string;
   threadState: string;
   parentPostId: string | null;
   placeholder: string;
+  /** Usernames in this thread, for tag suggestions. */
+  people: string[];
   onPosted?: () => void;
 }) {
   const router = useRouter();
@@ -24,16 +28,21 @@ export function ReplyForm({ threadId, threadState, parentPostId, placeholder, on
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tags = useTagBox({ place: { kind: "forum" }, people, text: draft.body, setText: (body) => draft.update({ body }), inputRef: input, maxLength: 20000 });
 
-  function submit(e: React.FormEvent<HTMLFormElement>) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setNotice(null);
     if (!draft.body.trim()) return;
+    const ok = await tags.confirm(draft.body);
+    if (!ok) return;
     const fd = new FormData();
     fd.set("thread_id", threadId);
     if (parentPostId) fd.set("parent_post_id", parentPostId);
-    fd.set("body", draft.body);
+    fd.set("body", ok.text);
+    for (const w of ok.words) fd.append("confirmed_words", w);
     for (const id of draft.photoIds) fd.append("photo_ids", id);
     startTransition(async () => {
       const result = await createPost(fd);
@@ -52,9 +61,13 @@ export function ReplyForm({ threadId, threadState, parentPostId, placeholder, on
 
   return (
     <form onSubmit={submit} className="mt-6">
+      <TagAssist box={tags} />
       <textarea
+        ref={input}
         value={draft.body}
-        onChange={(e) => draft.update({ body: e.target.value })}
+        {...tags.input}
+        onKeyDown={tags.onKeyDown}
+        aria-label="Your reply"
         placeholder={placeholder}
         rows={4}
         maxLength={20000}

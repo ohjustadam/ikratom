@@ -342,11 +342,17 @@ The first real community is "Rein In Chaos Coalition" (MI, private).
 Privacy, everywhere: `@handle` only. A private group 404s for outsiders. RSVPs
 are own-row-only, and everyone else sees counts.
 
-Images (2026-11-06): a group post can carry one image, a `member_photos` row of
-kind `group`, stored on R2. `get_media_object` serves it only to members of the
-group whose post holds it, and only while that post stands. The post's author
-must own the photo, so nobody can attach another member's image to read it. Each
-member gets 100. Nothing screens the picture itself.
+Images: a group post carries up to six (0372), rows in `coalition_post_images`
+over `member_photos` of kind `group`, stored on R2. `get_media_object` serves one
+only to members of the group whose post holds it, and only while that post stands
+and the picture is `active`. The author must own the photo, so nobody can attach
+another member's image to read it. Pictures from accounts under three days old
+start as `held`, and an admin clears them on `/admin/forum`. Organizers can't see
+that queue. Posts from before 0372 keep their single `photo_id` picture and
+render as before. Each member gets 300. Nothing screens the picture itself.
+
+Replies can answer a reply (`coalition_posts.parent_post_id`), one level deep: an
+answer to an answer hangs off the same first reply.
 
 "Officials the group wrote to" counts letters sent after a member joined
 (`coalition_top_legislators`). A member who just joined and has a batch still
@@ -371,7 +377,9 @@ flipped to `true` by the trunk in that build's merge window.
 | Reply | the thread's earlier posters | `coalition_discussion` | yes |
 | New event, reminders | members; RSVPs for reminders | `coalition_event` | yes |
 | Group action picked | members | `coalition_action` | yes |
-| Chat @mention | the named member, if in the group | `mention` | no |
+| @name in chat or a post | the named member, if in the group | `mention` | no |
+| @group/slug | every member, once a day per sender | `coalition_tag` | yes |
+| Owner's @everyone, @leaders, @admins inside a group | that group's members only | `coalition_tag` | yes |
 | Join request, approval | organizers; the requester | `coalition_join_request` | no |
 
 The toggle is `notification_preferences.notify_groups` (0327), enforced by the
@@ -514,6 +522,47 @@ derived 7-OH status said "banned" because of it.
   `deriveStatusFromAction` reads as committee makes the status "committee".
 
 ---
+
+## Tagging, the Message button and forum cards (2026-12-24, migration 0372)
+
+Tags work the same in the Lounge, group chat, forum posts and group posts. One
+piece of code serves all of them, in `src/modules/tags`:
+
+- **The box:** `useTagBox()` plus `<TagAssist>`. Each text box keeps its own layout
+  and Send button, spreads `tags.input` on its textarea and awaits
+  `tags.confirm(text)` before posting. A new box needs nothing else.
+- **The words:** `src/lib/mentions.ts` parses them, on the device and on the server.
+  `<TagText>` and `<TaggedMarkdown>` draw them.
+- **The alerts:** `notifyTags()` in `notify.ts` is the only place a tag alerts
+  anyone. It writes `notifications` rows and pushes through the shared fan-out.
+- **The gate:** every post action calls `tagProblem()` before it saves.
+
+| Written as | Alerts | Notes |
+|---|---|---|
+| `@name` | that member | suggestions are names already on the page, or the group's own members |
+| `@group/slug` | that group's members | once a day per member per group; someone outside it gets a plain link |
+| `#title words`, or a pasted forum link | that post's author | shows as a small card |
+| `@everyone` `@leaders` `@admins` | everyone, leaders, admins | site owner only, read from the database each time; plain words from anyone else; audit-logged as `crowd_tag` |
+
+- **Before posting** the box asks only when something needs a look: a name nobody
+  has (it offers the closest one), a group already tagged that day, or a crowd word
+  (it shows how many people it reaches). "Post anyway" always works, except for a
+  private group's tag outside that group, which would reveal it.
+- **Limits:** 20 people an hour per sender, the same person once per 10 minutes,
+  never across a block. Inside a group a tag reaches only its members.
+- **Edits** alert only tags that weren't there before, and never someone already
+  told about that post. A moderator's edit alerts nobody.
+- **Reserved words:** nobody can take `everyone`, `leaders`, `admins` or `group` as a
+  username (a CHECK on `profiles`), nor close cousins such as `all`
+  (`is_reserved_username`).
+
+**The Message button** beside a name comes from `message_targets(uuid[])`, one call
+per page. It hides for yourself, a block either way, and anyone whose profile
+setting leaves you out. It does show for someone who hasn't opened Messages yet;
+the message page then offers to let them know.
+
+**The Lounge title bar** has Groups and Forum buttons. It sizes to the window, not
+the screen (container queries), because the floating window can be 288 px wide.
 
 ## Forum roles, spam limits and member posts (2026-11-06)
 

@@ -6,6 +6,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { looksLikeLink } from "@/lib/moderation";
 import { sellingIssue } from "@/lib/selling";
 import { accountAgeHours } from "@/modules/auth/trust-tier";
+import { hasTags, parseTags } from "@/lib/mentions";
+import { cleanWords, tagProblem } from "@/modules/tags/guard";
 import { notifyGroupChatMentions } from "@/modules/chat/mentions";
 
 /**
@@ -28,7 +30,7 @@ const NO_LINKS_HOURS = 24;
 
 type Result = { ok: true } | { ok: false; error: string };
 
-export async function postGroupChat(coalitionId: string, text: string): Promise<Result> {
+export async function postGroupChat(coalitionId: string, text: string, confirmedWords?: string[]): Promise<Result> {
   const ro = await assertNotReadOnly();
   if (ro) return { ok: false, error: ro };
   if (!UUID_RE.test(coalitionId)) return { ok: false, error: "Group not found." };
@@ -57,6 +59,9 @@ export async function postGroupChat(coalitionId: string, text: string): Promise<
     return { ok: false, error: "You've hit today's chat limit. Start a discussion on the board instead." };
   }
 
+  const tagIssue = await tagProblem({ userId: user.id, text: body, placeGroupId: coalitionId, confirmedWords });
+  if (tagIssue) return { ok: false, error: tagIssue };
+
   const minuteAgo = new Date(Date.now() - 60_000).toISOString();
   const { data: dupes } = await supabase.from("coalition_chat_messages").select("id")
     .eq("user_id", user.id).eq("body", body).gte("created_at", minuteAgo).limit(1);
@@ -67,15 +72,14 @@ export async function postGroupChat(coalitionId: string, text: string): Promise<
     .insert({ coalition_id: coalitionId, user_id: user.id, body });
   if (error) return { ok: false, error: "Only members of this group can chat here." };
 
-  // @mentions notify once the line is posted. Capped at 4 s like the Lounge:
-  // the inbox row goes first and the regular push sweep covers a slow push.
-  if (body.includes("@")) {
+  // Tags alert people once the line is posted, as in the Lounge: the inbox row
+  // goes first and the regular push sweep covers a slow push.
+  if (hasTags(parseTags(body))) {
     try {
       const { data: me } = await supabase.from("profiles").select("username").eq("id", user.id).maybeSingle();
-      await Promise.race([
-        notifyGroupChatMentions({ senderId: user.id, senderUsername: me?.username ?? null, coalitionId, body }),
-        new Promise((resolve) => setTimeout(resolve, 4000)),
-      ]);
+      await notifyGroupChatMentions({
+        senderId: user.id, senderUsername: me?.username ?? null, coalitionId, body, confirmedWords: cleanWords(confirmedWords),
+      });
     } catch (e) {
       console.error("group chat mention notify failed:", e instanceof Error ? e.message : e);
     }

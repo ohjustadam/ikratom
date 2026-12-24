@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { publicHandle, publicRole, type PublicRole } from "@/lib/public-handle";
-import { RoleTag } from "@/components/RoleTag";
 import { useRouter } from "next/navigation";
 import { toggleReaction } from "@/modules/forum/actions";
 import { ForumImages } from "@/modules/forum/components/ForumImages";
 import type { ForumImageRef } from "@/lib/forum-images";
 import { ReplyForm } from "./ReplyForm";
+import { PostCard, ReactionBtn } from "./PostCard";
 import type { PostRow, ThreadRow } from "@/modules/forum/types";
-import { Markdown } from "@/components/Markdown";
+import { TaggedMarkdown } from "@/modules/tags/components/TaggedMarkdown";
+import { useMessageTargets } from "@/modules/dm/use-message-targets";
 import { ReportButton } from "@/modules/forum/components/ReportButton";
 import { ContentButtons, EditForm, ThreadModButtons } from "@/modules/forum/components/ContentControls";
-import { forumRights, type ForumRights, type ForumRole, type ForumViewer } from "@/lib/forum-permissions";
+import { forumRights, type ForumRole, type ForumViewer } from "@/lib/forum-permissions";
 import { createClient } from "@/lib/supabase/client";
 
 type ReactionRow = { target_type: string; target_id: string; reaction: string };
@@ -31,6 +32,7 @@ export function ThreadView({
   authorRoles,
   userReactions: initialReactions,
   images = {},
+  messageable = [],
 }: {
   thread: ThreadRow;
   posts: PostRow[];
@@ -47,6 +49,8 @@ export function ThreadView({
   userReactions: ReactionRow[];
   /** Images by "thread" (the opening post) or reply id (0349). */
   images?: Record<string, ForumImageRef[]>;
+  /** Authors the viewer may message, worked out by the page in one call. */
+  messageable?: string[];
 }) {
   const router = useRouter();
   const [reactions, setReactions] = useState<ReactionRow[]>(initialReactions);
@@ -63,6 +67,11 @@ export function ThreadView({
   // tore down + recreated the channel on every name fetch (churn, and messages
   // arriving during the resubscribe gap could be missed).
   const knownAuthorsRef = useRef<Set<string>>(new Set(Object.keys(authorNames)));
+
+  // The page answered for the authors it loaded; only someone new is asked about.
+  const canMessage = useMessageTargets(
+    livePosts.map((p) => p.author_id), currentUserId, { asked: Object.keys(authorNames), ok: messageable },
+  );
 
   // Subscribe to new posts on this thread
   useEffect(() => {
@@ -154,6 +163,10 @@ export function ThreadView({
   // A comment with no author is the bot's, in a state's running bill thread.
   const nameOf = (id: string | null) =>
     id ? (authorNamesLocal[id] ?? "Member") : thread.system_generated ? "🤖 iKratom bot" : "Member";
+  // Tag suggestions: only people already in this thread.
+  const people = [...new Set(Object.entries(authorNamesLocal)
+    .filter(([id, name]) => id !== currentUserId && name.startsWith("@"))
+    .map(([, name]) => name.slice(1).toLowerCase()))];
   const repliesByParent = new Map<string, PostRow[]>();
   for (const p of visiblePosts) {
     if (p.parent_post_id) {
@@ -171,13 +184,14 @@ export function ThreadView({
           targetId={thread.id}
           title={thread.title}
           body={thread.body ?? ""}
+          people={people}
           asModerator={thread.author_id !== viewer.id}
           onDone={() => setEditingThread(false)}
         />
       ) : (
         thread.body && (
           <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-5 text-sm text-zinc-200">
-            <Markdown>{thread.body}</Markdown>
+            <TaggedMarkdown>{thread.body}</TaggedMarkdown>
           </div>
         )
       )}
@@ -239,7 +253,7 @@ export function ThreadView({
       {/* Reply form */}
       {currentUserId ? (
         canReply ? (
-          <ReplyForm threadId={thread.id} threadState={threadState} parentPostId={null} placeholder="Add to the discussion…" />
+          <ReplyForm threadId={thread.id} threadState={threadState} parentPostId={null} placeholder="Add to the discussion… (@ to tag)" people={people} />
         ) : (
           <div className="mt-6 rounded-md border border-amber-900/40 bg-amber-950/20 p-3 text-sm text-amber-200">
             {replyBlockReason}
@@ -260,6 +274,8 @@ export function ThreadView({
                 post={p}
                 authorName={nameOf(p.author_id)}
                 authorTag={p.author_id ? authorTagsLocal[p.author_id] : undefined}
+                canMessage={!!p.author_id && canMessage.has(p.author_id)}
+                people={people}
                 threadState={threadState}
                 hasUpvote={hasReaction("post", p.id, "upvote")}
                 hasHelpful={hasReaction("post", p.id, "helpful")}
@@ -278,6 +294,8 @@ export function ThreadView({
                     post={r}
                     authorName={nameOf(r.author_id)}
                     authorTag={r.author_id ? authorTagsLocal[r.author_id] : undefined}
+                    canMessage={!!r.author_id && canMessage.has(r.author_id)}
+                    people={people}
                     threadState={threadState}
                     hasUpvote={hasReaction("post", r.id, "upvote")}
                     hasHelpful={hasReaction("post", r.id, "helpful")}
@@ -296,171 +314,4 @@ export function ThreadView({
       )}
     </div>
   );
-}
-
-function PostCard({
-  post,
-  authorName,
-  authorTag,
-  threadState,
-  hasUpvote,
-  hasHelpful,
-  onReact,
-  canReply,
-  currentUserId,
-  isOwnPost,
-  rights,
-  images,
-}: {
-  post: PostRow;
-  authorName: string;
-  authorTag?: PublicRole;
-  threadState: string;
-  hasUpvote: boolean;
-  hasHelpful: boolean;
-  onReact: (reaction: "upvote" | "helpful") => void;
-  canReply: boolean;
-  currentUserId: string | null;
-  isOwnPost: boolean;
-  rights: ForumRights;
-  images?: ForumImageRef[];
-}) {
-  const [showReply, setShowReply] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const isFromOutOfState = post.author_state && post.author_state !== threadState;
-  const isInReview = isOwnPost && post.moderation_status && post.moderation_status !== "approved";
-
-  return (
-    <div
-      className={`rounded-lg border p-4 ${
-        isInReview
-          ? "border-amber-700/40 bg-amber-950/10"
-          : "border-zinc-800 bg-zinc-950/40"
-      }`}
-    >
-      {isInReview && (
-        <div className="mb-3 rounded-md border border-amber-700/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
-          ⏳ Your post is in review
-          {post.moderation_status === "auto_flagged" && " — looks like it contains a link or contact info that needs a moderator's OK"}
-          {post.moderation_status === "pending" && " — first few posts are reviewed before they go live"}
-          {post.moderation_status === "user_flagged" && " — another member reported this; a moderator will check"}
-          . Only you and moderators can see it.
-        </div>
-      )}
-      <div className="flex items-center gap-2 text-xs text-zinc-500">
-        {post.author_id ? (
-          <a href={`/profile/${post.author_id}`} className="font-medium text-zinc-300 hover:text-emerald-400">
-            {authorName}
-          </a>
-        ) : (
-          <span className="font-medium text-zinc-300">{authorName}</span>
-        )}
-        <RoleTag role={authorTag} />
-        {isFromOutOfState && (
-          <span className="rounded bg-purple-950/40 px-1.5 py-0.5 text-purple-300">
-            From {post.author_state}
-          </span>
-        )}
-        <span>·</span>
-        <span>{timeAgo(post.created_at)}</span>
-        {post.edited_at && <span>{post.edited_by_moderator ? "· edited by a moderator" : "· edited"}</span>}
-      </div>
-      {editing ? (
-        <EditForm
-          targetType="post"
-          targetId={post.id}
-          body={post.body}
-          asModerator={!isOwnPost}
-          onDone={() => setEditing(false)}
-        />
-      ) : (
-        <div className="mt-2 text-sm text-zinc-200">
-          <Markdown>{post.body}</Markdown>
-        </div>
-      )}
-      <ForumImages images={images} />
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-        <ReactionBtn
-          type="post"
-          id={post.id}
-          reaction="upvote"
-          count={post.upvote_count}
-          active={hasUpvote}
-          onClick={() => onReact("upvote")}
-          disabled={!currentUserId}
-          icon="↑"
-          label="Upvote"
-        />
-        <ReactionBtn
-          type="post"
-          id={post.id}
-          reaction="helpful"
-          count={post.helpful_count}
-          active={hasHelpful}
-          onClick={() => onReact("helpful")}
-          disabled={!currentUserId}
-          icon="★"
-          label="Helpful"
-        />
-        {canReply && (
-          <button
-            onClick={() => setShowReply((v) => !v)}
-            className="text-zinc-500 hover:text-emerald-400"
-          >
-            {showReply ? "Cancel" : "Reply"}
-          </button>
-        )}
-        <ContentButtons targetType="post" targetId={post.id} rights={rights} onEdit={() => setEditing(true)} />
-        {currentUserId && !isOwnPost && (
-          <ReportButton targetType="post" targetId={post.id} />
-        )}
-      </div>
-
-      {showReply && (
-        <div className="mt-3">
-          <ReplyForm
-            threadId={post.thread_id}
-            threadState={threadState}
-            parentPostId={post.id}
-            placeholder="Reply to this post…"
-            onPosted={() => setShowReply(false)}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ReactionBtn({
-  count, active, onClick, disabled, icon, label,
-}: {
-  type: string; id: string; reaction: string;
-  count: number; active: boolean;
-  onClick: () => void; disabled?: boolean; icon: string; label: string;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={disabled ? "Sign in to react" : label}
-      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition disabled:opacity-50 disabled:cursor-not-allowed ${
-        active
-          ? "bg-emerald-500 font-semibold text-zinc-950"
-          : "border border-zinc-800 text-zinc-400 hover:border-emerald-500 hover:text-emerald-300"
-      }`}
-    >
-      <span>{icon}</span>
-      <span>{count}</span>
-    </button>
-  );
-}
-
-function timeAgo(iso: string): string {
-  const sec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (sec < 60) return "just now";
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
-  const days = Math.floor(sec / 86400);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
 }

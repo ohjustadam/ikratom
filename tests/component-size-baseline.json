@@ -29,7 +29,7 @@
     "src/app/campaigns/[slug]/page.tsx": 728,
     "src/app/campaigns/operation/[slug]/page.tsx": 489,
     "src/app/dashboard/page.tsx": 393,
-    "src/app/forum/[state]/[thread]/ThreadView.tsx": 466,
+    "src/app/forum/[state]/[thread]/ThreadView.tsx": 317,
     "src/app/intel/actors/page.tsx": 401,
     "src/app/intel/lobbying/page.tsx": 349,
     "src/app/intel/operations/[slug]/page.tsx": 831,
@@ -70,7 +70,6 @@
     "src/modules/campaigns/components/AttachmentRecorder.tsx": 412,
     "src/modules/campaigns/components/CampaignAction.tsx": 1133,
     "src/modules/campaigns/components/LocalActionPlaybook.tsx": 439,
-    "src/modules/chat/Lounge.tsx": 312,
     "src/modules/compose/ComposeModal.tsx": 458,
     "src/modules/compose/GroupComposeModal.tsx": 404,
     "src/modules/dashboard/LeaderTourController.tsx": 412

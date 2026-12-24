@@ -7,6 +7,8 @@ import type { QuickReaction, ReactionTally } from "@/lib/chat-reactions";
 import type { ChatMessage } from "./actions";
 import type { AuthorInfo } from "./use-author-map";
 import { FormattedText } from "./FormattedText";
+import { MessageLink } from "@/modules/dm/components/MessageLink";
+import { parseTags } from "@/lib/mentions";
 import { ReactionBar } from "./ReactionBar";
 
 const act =
@@ -24,6 +26,7 @@ export function ChatMessageRow({
   meId,
   myUsername,
   highlighted,
+  canMessage,
   tallies,
   onReply,
   onDelete,
@@ -34,6 +37,7 @@ export function ChatMessageRow({
   meId: string | null;
   myUsername: string | null;
   highlighted: boolean;
+  canMessage: boolean;
   tallies: ReactionTally[];
   onReply: (username: string) => void;
   onDelete: (id: string) => void;
@@ -42,7 +46,7 @@ export function ChatMessageRow({
   const [picking, setPicking] = useState(false);
   const signedIn = !!meId;
   const mine = signedIn && meId === m.user_id;
-  const mentionsMe = !!myUsername && !mine && m.body.toLowerCase().includes(`@${myUsername}`);
+  const mentionsMe = !!myUsername && !mine && parseTags(m.body).handles.includes(myUsername);
   const tint = highlighted
     ? "rounded bg-[var(--lc-mention)] ring-1 ring-[var(--lc-accent)]"
     : mentionsMe ? "rounded bg-[var(--lc-mention)]" : "";
@@ -67,6 +71,7 @@ export function ChatMessageRow({
           ↩
         </button>
       )}
+      {canMessage && author && <MessageLink to={m.user_id} name={author.name} iconOnly className={act} />}
       {mine && (
         <button type="button" onClick={() => onDelete(m.id)} aria-label="Delete message" title="Delete" className={`${act} hidden hover:text-red-400 group-hover:inline-flex pointer-coarse:inline-flex`}>
           ✕

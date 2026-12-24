@@ -102,6 +102,8 @@ export async function getAdminQueueCounts(): Promise<AdminQueueCounts> {
       { count: inactiveDiscordCount },
       { count: intelTipsCount },
       { count: syncDiscrepanciesCount },
+      { count: heldForumImages },
+      { count: heldGroupImages },
     ] = await Promise.all([
       supabase.from("forum_threads").select("id", { count: "exact", head: true })
         .in("moderation_status", ["pending", "auto_flagged", "user_flagged"]),
@@ -129,12 +131,15 @@ export async function getAdminQueueCounts(): Promise<AdminQueueCounts> {
       supabase.from("policy_alerts").select("id", { count: "exact", head: true })
         .eq("kind", "scraper_stale")
         .eq("moderation_status", "approved"),
+      // Pictures from accounts under three days old, reviewed on /admin/forum too (0349, 0372).
+      supabase.from("forum_post_images").select("id", { count: "exact", head: true }).eq("status", "held"),
+      supabase.from("coalition_post_images").select("id", { count: "exact", head: true }).eq("status", "held"),
     ]);
     const banRows = Array.isArray((banReviewRes as { data?: unknown }).data)
       ? ((banReviewRes as { data: unknown[] }).data.length)
       : 0;
     return {
-      forum: (forumThreadCount ?? 0) + (forumPostCount ?? 0),
+      forum: (forumThreadCount ?? 0) + (forumPostCount ?? 0) + (heldForumImages ?? 0) + (heldGroupImages ?? 0),
       campaigns: campaignsCount ?? 0,
       localRepRequests: repRequestsCount ?? 0,
       vendorApplications: vendorAppsCount ?? 0,

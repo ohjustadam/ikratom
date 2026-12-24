@@ -5,13 +5,15 @@ import { uploadPhoto } from "@/modules/profile/prepare-image";
 import { MAX_FORUM_IMAGES } from "@/lib/forum-images";
 
 /**
- * Add up to six images to a forum post (0349). Each photo is re-encoded on the
+ * Add up to six images to a forum post (0349) or a group post (0372). Each photo is re-encoded on the
  * device (no EXIF or GPS leaves the phone), stripped again by the server and
  * stored the moment it is picked; only its owner can open it until the post
  * goes up. Hidden photo_ids inputs carry the ids with the form.
  */
-export function ForumImagePicker({ photoIds, onChange }: {
+export function ForumImagePicker({ photoIds, onChange, kind = "forum" }: {
   photoIds: string[];
+  /** Where the images go: it decides who may open them. */
+  kind?: "forum" | "group";
   onChange: (ids: string[]) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -28,7 +30,7 @@ export function ForumImagePicker({ photoIds, onChange }: {
     const added: string[] = [];
     for (const f of list) {
       try {
-        added.push((await uploadPhoto(f, "forum")).id);
+        added.push((await uploadPhoto(f, kind)).id);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't add that image.");
       }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { createThread } from "@/modules/forum/actions";
 import { TAG_LABELS, type ForumTag } from "@/modules/forum/types";
 import { useSignIn } from "@/components/auth/SignInContext";
@@ -8,6 +8,8 @@ import { ErrorWithReport } from "@/components/ErrorWithReport";
 import { ForumImagePicker } from "@/modules/forum/components/ForumImagePicker";
 import { DraftNote, useForumDraft } from "@/modules/forum/use-forum-draft";
 import { draftKey } from "@/lib/forum-images";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 
 const TAGS: ForumTag[] = ["general", "legislation", "news", "event", "meetup", "market"];
 
@@ -15,10 +17,13 @@ export function NewThreadForm({
   state,
   userIsLocal,
   communities,
+  people,
 }: {
   state: string;
   userIsLocal: boolean;
   communities: Array<{ id: string; slug: string; name: string; icon: string | null }>;
+  /** Usernames that posted in this forum lately, for tag suggestions. */
+  people: string[];
 }) {
   const { user, requireSignIn } = useSignIn();
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +31,8 @@ export function NewThreadForm({
   const [residentsOnly, setResidentsOnly] = useState(false);
   // One saved draft per forum (PJ round 5 idea 4), with its images (bug 10).
   const draft = useForumDraft(draftKey("new", state));
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tags = useTagBox({ place: { kind: "forum" }, people, text: draft.body, setText: (body) => draft.update({ body }), inputRef: input, maxLength: 20000 });
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -36,9 +43,13 @@ export function NewThreadForm({
       const ok = await requireSignIn();
       if (!ok) return;
     }
+    const checked = await tags.confirm(draft.body);
+    if (!checked) return;
+    fd.set("body", checked.text);
+    for (const w of checked.words) fd.append("confirmed_words", w);
     // Success redirects to the new thread, so the draft is cleared first and
     // put back if the post is refused.
-    const kept = { title: draft.title, body: draft.body, photoIds: draft.photoIds };
+    const kept = { title: draft.title, body: checked.text, photoIds: draft.photoIds };
     draft.clear();
     startTransition(async () => {
       const result = await createThread(fd);
@@ -101,13 +112,17 @@ export function NewThreadForm({
         <label className="block text-xs font-medium text-zinc-400">
           Body <span className="text-zinc-600">(optional — adds context)</span>
         </label>
+        <TagAssist box={tags} />
         <textarea
+          ref={input}
           name="body"
           value={draft.body}
-          onChange={(e) => draft.update({ body: e.target.value })}
+          {...tags.input}
+          onKeyDown={tags.onKeyDown}
+          aria-label="Body"
           rows={8}
           maxLength={20000}
-          placeholder="Background, links, what you want to discuss…"
+          placeholder="Background, links, what you want to discuss… (@ to tag someone)"
           className="mt-1 w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
         />
         {user && <ForumImagePicker photoIds={draft.photoIds} onChange={(photoIds) => draft.update({ photoIds })} />}

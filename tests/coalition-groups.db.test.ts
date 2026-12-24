@@ -23,6 +23,7 @@ const SUITES = [
   { file: "tests/sql/coalition-resources.sql", marker: "COALITION_RESOURCES", what: "pinned resources and templates" },
   { file: "tests/sql/coalition-leaderboard.sql", marker: "COALITION_LEADERBOARD", what: "the opt-in leaderboard" },
   { file: "tests/sql/coalition-captains.sql", marker: "COALITION_CAPTAINS", what: "district captains and the coverage map" },
+  { file: "tests/sql/talk-to-each-other.sql", marker: "TALK", what: "replies, pictures, tags and the Message button" },
 ];
 
 describe.skipIf(!TOKEN || !REF)("group features (live DB, rolled back)", () => {

@@ -5,6 +5,7 @@ import { ModerationActions } from "./ModerationActions";
 import { RecentEdits } from "./RecentEdits";
 import { StaleBillThreads } from "./StaleBillThreads";
 import { HeldImages } from "./HeldImages";
+import { HeldGroupImages } from "./HeldGroupImages";
 import { BulkBar } from "./BulkBar";
 
 export const metadata = { title: "Forum moderation" };
@@ -168,6 +169,7 @@ export default async function ForumModerationPage() {
 
       {/* Forum images from accounts under three days old (0349). */}
       <HeldImages />
+      {(ctx.isAdmin || ctx.isOwner) && <HeldGroupImages />}
 
       {total > 0 && <BulkBar />}
 

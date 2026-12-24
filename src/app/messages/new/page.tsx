@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { messageTargets } from "@/modules/dm/message-targets";
 import { NewConversation } from "./NewConversation";
 
 import Link from "@/components/Link";
@@ -16,8 +17,10 @@ export default async function NewMessagePage({
 
   const { to } = await searchParams;
 
-  // If ?to=<id> was passed (from a profile page "Send message" button),
-  // look up that user's public profile so the form can pre-pick them.
+  // If ?to=<id> was passed (the Message button beside a name, or on a
+  // profile), pre-pick them, when the viewer may message them at all.
+  // get_public_profile never returns the encryption key, so until 2026-12-24
+  // everyone reached this way read "hasn't opened Messages yet".
   let prefilled: {
     id: string;
     username: string | null;
@@ -26,14 +29,16 @@ export default async function NewMessagePage({
   } | null = null;
 
   if (to && /^[0-9a-f-]{36}$/i.test(to) && to !== user.id) {
-    const { data } = await supabase.rpc("get_public_profile", { p_id: to });
-    const p = data?.[0];
-    if (p) {
+    const [[target], { data: pub }] = await Promise.all([
+      messageTargets(supabase, [to]),
+      supabase.rpc("get_public_profile", { p_id: to }),
+    ]);
+    if (target) {
       prefilled = {
-        id: p.id,
-        username: p.username,
-        state: p.state,
-        public_key: p.public_key,
+        id: target.id,
+        username: target.username,
+        state: (pub as { state: string | null }[] | null)?.[0]?.state ?? null,
+        public_key: target.public_key,
       };
     }
   }

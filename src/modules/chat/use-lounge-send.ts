@@ -3,33 +3,42 @@
 import { useRef, useState } from "react";
 import { postChatMessage, deleteChatMessage } from "./actions";
 import { MAX_BODY } from "./ChatComposer";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 
 /**
  * The Lounge composer's actions: send (the draft comes back if it fails),
- * reply (prefills @username), and delete your own message. Realtime delivers
- * the result, so nothing is appended optimistically.
+ * reply (prefills @username), tagging, and delete your own message. Realtime
+ * delivers the result, so nothing is appended optimistically. Shared by the
+ * floating window and the Lounge on /forum.
  */
 export function useLoungeSend(opts: {
   signedIn: boolean;
+  /** Lowercase usernames already in the conversation, for tag suggestions. */
+  people: string[];
   requireSignIn: () => Promise<boolean>;
   setError: (e: string | null) => void;
+  room?: string;
 }) {
-  const { signedIn, requireSignIn, setError } = opts;
+  const { signedIn, people, requireSignIn, setError, room = "lounge" } = opts;
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const tags = useTagBox({ place: { kind: "lounge" }, people, text: draft, setText: setDraft, inputRef, maxLength: MAX_BODY });
 
   async function send() {
-    const body = draft.trim();
-    if (!body) return;
-    if (body.length > MAX_BODY) { setError(`Message is too long (${MAX_BODY} characters at most).`); return; }
+    const typed = draft.trim();
+    if (!typed) return;
+    if (typed.length > MAX_BODY) { setError(`Message is too long (${MAX_BODY} characters at most).`); return; }
     if (!signedIn && !(await requireSignIn())) return;
     setError(null);
+    const ok = await tags.confirm(typed);
+    if (!ok) return;
+    const body = ok.text;
     setDraft("");
     setSending(true);
     // A network drop rejects the server action: put the words back, say so.
     try {
-      const r = await postChatMessage({ body, room: "lounge" });
+      const r = await postChatMessage({ body, room, confirmedWords: ok.words });
       if ("error" in r) { setError(r.error ?? "Failed"); setDraft(body); }
       else if ("held" in r && r.held) setError("Your message is held for review and will appear once a moderator approves it.");
     } catch {
@@ -60,5 +69,5 @@ export function useLoungeSend(opts: {
     }
   }
 
-  return { draft, setDraft, sending, inputRef, send, replyTo, remove };
+  return { draft, setDraft, sending, inputRef, tags, send, replyTo, remove };
 }

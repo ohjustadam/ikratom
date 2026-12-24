@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RoleTag } from "@/components/RoleTag";
 import { publicHandle, publicRole, type PublicRole } from "@/lib/public-handle";
 import { createClient } from "@/lib/supabase/client";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { postChatMessage, deleteChatMessage, type ChatMessage } from "./actions";
+import type { ChatMessage } from "./actions";
 import { ReportButton } from "@/modules/reports/components/ReportButton";
 import { useChromeMe } from "@/components/chrome/ChromeProvider";
 import { FormattedText } from "./FormattedText";
 import { useLoungeSeen } from "./use-lounge-seen";
-import { isSendKey } from "@/lib/enter-to-send";
+import { useLoungeSend } from "./use-lounge-send";
+import { LoungeBox } from "./LoungeBox";
+import { MessageLink } from "@/modules/dm/components/MessageLink";
+import { useMessageTargets } from "@/modules/dm/use-message-targets";
 
 /**
  * Live community chat for the forum index. Three jobs in one component:
@@ -46,12 +49,15 @@ export function Lounge({
   const myUsername = useChromeMe().username?.toLowerCase() ?? null;
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
   const [authorMap, setAuthorMap] = useState<Record<string, { name: string; isAdmin: boolean; role?: PublicRole | null }>>(authors);
-  const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [presenceCount, setPresenceCount] = useState<number>(1);
-  const [pending, startTransition] = useTransition();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
+
+  const people = [...new Set(messages.map((m) => authorMap[m.user_id]?.name).filter((n) => n?.startsWith("@")).map((n) => n.slice(1).toLowerCase()))]
+    .filter((u) => u !== myUsername);
+  const composer = useLoungeSend({ room, people, signedIn, requireSignIn: async () => false, setError });
+  const canMessage = useMessageTargets(messages.map((m) => m.user_id), me?.id ?? null);
 
   // This is the Lounge too: being here clears the badge, same as the popup.
   useLoungeSeen(signedIn && room === "lounge", messages.length);
@@ -150,48 +156,8 @@ export function Lounge({
   }
 
   function send() {
-    const body = draft.trim();
-    if (!body) return;
-    if (body.length > 500) {
-      setError("Message is too long (500 char max).");
-      return;
-    }
-    setError(null);
-    setDraft("");
     stickToBottomRef.current = true;
-    startTransition(async () => {
-      // try/catch so a rejected server action (network drop / 5xx) doesn't
-      // escalate through startTransition to the root error boundary — which
-      // would replace all of /forum with the error screen and lose the draft.
-      try {
-        const r = await postChatMessage({ body, room });
-        if ("error" in r) {
-          setError(r.error ?? "Failed");
-          setDraft(body);
-        } else if ("held" in r && r.held) {
-          setError("Your message is held for review and will appear once a moderator approves it.");
-        }
-        // Don't push optimistically — realtime INSERT will deliver it.
-      } catch {
-        setDraft(body);
-        setError("Couldn't send — check your connection and try again.");
-      }
-    });
-  }
-
-  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (isSendKey(e)) {
-      e.preventDefault();
-      send();
-    }
-  }
-
-  async function onDelete(id: string) {
-    if (!confirm("Delete this message?")) return;
-    setError(null);
-    const r = await deleteChatMessage(id);
-    if ("error" in r) setError(r.error ?? "Failed");
-    // Realtime DELETE will remove from local state.
+    void composer.send();
   }
 
   return (
@@ -248,12 +214,15 @@ export function Lounge({
               </span>
               {canDelete && (
                 <button
-                  onClick={() => onDelete(m.id)}
+                  onClick={() => void composer.remove(m.id)}
                   className="ml-2 hidden text-[10px] text-zinc-600 hover:text-red-400 group-hover:inline pointer-coarse:inline"
                   aria-label="Delete"
                 >
                   ✕
                 </button>
+              )}
+              {canMessage.has(m.user_id) && author && (
+                <MessageLink to={m.user_id} name={author.name} iconOnly className="ml-2 text-xs text-zinc-500 hover:text-emerald-400" />
               )}
               {signedIn && me?.id !== m.user_id && (
                 <ReportButton targetType="lounge_message" targetId={m.id} label="⚑"
@@ -265,34 +234,7 @@ export function Lounge({
       </div>
 
       {signedIn ? (
-        <div className="mt-3">
-          <div className="flex gap-2">
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder="Say hi…"
-              rows={1}
-              maxLength={500}
-              className="min-h-[40px] flex-1 resize-none rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-            <button
-              onClick={send}
-              disabled={pending || draft.trim().length === 0}
-              className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-            >
-              Send
-            </button>
-          </div>
-          {error && (
-            <p className="mt-2 rounded-md border border-red-900/40 bg-red-950/40 px-3 py-1.5 text-xs text-red-300">
-              {error}
-            </p>
-          )}
-          <p className="mt-1 text-[10px] text-zinc-600">
-            <span className="pointer-coarse:hidden">Enter to send · Shift+Enter for a new line · </span>{draft.length}/500
-          </p>
-        </div>
+        <LoungeBox composer={composer} error={error} onSend={send} />
       ) : (
         <p className="mt-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-500">
           <a href="/login?redirect=/forum" className="text-emerald-400 hover:underline">

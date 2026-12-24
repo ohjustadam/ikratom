@@ -6,6 +6,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getAdminContext } from "./actions";
 import { requireMfaForMutation } from "./mfa";
 import { recordAdminAction } from "@/lib/audit";
+import { notifyLoungeMentions } from "@/modules/chat/mentions";
 
 /**
  * Admin-only moderation tools for the Lounge chat.
@@ -370,11 +371,13 @@ export async function releaseHeldMessage(id: string): Promise<HeldResult> {
   if (!claimed || claimed.length === 0) return { error: "Already handled." };
 
   // Post it (service-role bypasses the insert-own RLS) as the original author.
-  const { error: insErr } = await admin
+  const { data: posted, error: insErr } = await admin
     .from("chat_messages")
-    .insert({ user_id: row.user_id, room: row.room, body: row.body });
-  if (insErr) {
-    console.error("releaseHeldMessage: insert failed", insErr.message);
+    .insert({ user_id: row.user_id, room: row.room, body: row.body })
+    .select("id")
+    .single();
+  if (insErr || !posted) {
+    console.error("releaseHeldMessage: insert failed", insErr?.message);
     // Put it back so a moderator can try again; a claimed-but-unposted
     // message would otherwise vanish from the queue.
     await admin
@@ -385,6 +388,15 @@ export async function releaseHeldMessage(id: string): Promise<HeldResult> {
   }
 
   await recordAdminAction({ action: "mod.chat_release", details: { held_id: id } });
+  // The people it tags hear about it now; while it was held they were not told.
+  if (row.room === "lounge") {
+    try {
+      const { data: author } = await admin.from("profiles").select("username").eq("id", row.user_id).maybeSingle();
+      await notifyLoungeMentions({ senderId: row.user_id, senderUsername: author?.username ?? null, messageId: posted.id, body: row.body });
+    } catch (e) {
+      console.error("releaseHeldMessage: tag alerts failed", e instanceof Error ? e.message : e);
+    }
+  }
   revalidatePath("/admin/lounge");
   return { ok: true };
 }

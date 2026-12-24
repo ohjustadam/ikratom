@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { QuickReaction, ReactionTally } from "@/lib/chat-reactions";
 import type { ChatMessage } from "./actions";
 import type { AuthorInfo } from "./use-author-map";
+import { useMessageTargets } from "@/modules/dm/use-message-targets";
 import { ChatMessageRow } from "./ChatMessageRow";
 
 const NONE: ReactionTally[] = [];
@@ -22,6 +23,8 @@ export function ChatMessages(props: {
   meId: string | null;
   myUsername: string | null;
   highlightId: string | null;
+  /** A question is up in the message box: on a short phone it needs the room. */
+  squeeze?: boolean;
   onReply: (username: string) => void;
   onDelete: (id: string) => void;
   onReact: (id: string, emoji: QuickReaction) => void;
@@ -29,6 +32,7 @@ export function ChatMessages(props: {
   const { messages, loaded, highlightId, meId } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const canMessage = useMessageTargets(messages.map((m) => m.user_id), meId);
 
   useEffect(() => {
     const el = scroller.current;
@@ -50,7 +54,7 @@ export function ChatMessages(props: {
       }}
       role="log"
       aria-label="Lounge messages"
-      className="min-h-[6rem] flex-1 space-y-1.5 overflow-y-auto px-3 py-2 text-[length:var(--lc-size)] leading-snug"
+      className={`${props.squeeze ? "min-h-0" : "min-h-[6rem]"} flex-1 space-y-1.5 overflow-y-auto px-3 py-2 text-[length:var(--lc-size)] leading-snug`}
     >
       {!meId && (
         <p className="py-10 text-center text-[var(--lc-muted)]">Sign in to see the conversation and join in.</p>
@@ -67,6 +71,7 @@ export function ChatMessages(props: {
           meId={meId}
           myUsername={props.myUsername}
           highlighted={m.id === highlightId}
+          canMessage={canMessage.has(m.user_id)}
           tallies={props.reactions.get(m.id) ?? NONE}
           onReply={props.onReply}
           onDelete={props.onDelete}

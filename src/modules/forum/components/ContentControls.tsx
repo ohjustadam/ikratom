@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { removeContent } from "../actions";
 import {
@@ -11,6 +11,8 @@ import {
   setThreadFlags,
 } from "../edit-actions";
 import type { ForumRights } from "@/lib/forum-permissions";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 
 type Target = { targetType: "post" | "thread"; targetId: string };
 
@@ -25,22 +27,28 @@ export function EditForm({
   targetId,
   title,
   body,
+  people,
   asModerator,
   onDone,
-}: Target & { title?: string; body: string; asModerator: boolean; onDone: () => void }) {
+}: Target & { title?: string; body: string; people: string[]; asModerator: boolean; onDone: () => void }) {
   const router = useRouter();
   const [newTitle, setNewTitle] = useState(title ?? "");
   const [newBody, setNewBody] = useState(body);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tags = useTagBox({ place: { kind: "forum" }, people, text: newBody, setText: setNewBody, inputRef: input, maxLength: 20000, previousText: body });
 
-  function save() {
+  async function save() {
     setError(null);
+    // A moderator's edit alerts nobody, so there is nothing to check.
+    const ok = asModerator ? { text: newBody, words: [] } : await tags.confirm(newBody);
+    if (!ok) return;
     startTransition(async () => {
       const r =
         targetType === "post"
-          ? await editForumPost({ postId: targetId, body: newBody })
-          : await editForumThread({ threadId: targetId, title: newTitle, body: newBody });
+          ? await editForumPost({ postId: targetId, body: ok.text, confirmedWords: ok.words })
+          : await editForumThread({ threadId: targetId, title: newTitle, body: ok.text, confirmedWords: ok.words });
       if ("error" in r) {
         setError(r.error);
         return;
@@ -69,9 +77,12 @@ export function EditForm({
           className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-semibold focus:border-emerald-500 focus:outline-none"
         />
       )}
+      <TagAssist box={tags} />
       <textarea
+        ref={input}
         value={newBody}
-        onChange={(e) => setNewBody(e.target.value)}
+        {...tags.input}
+        onKeyDown={tags.onKeyDown}
         rows={6}
         maxLength={20000}
         aria-label="Your post"
