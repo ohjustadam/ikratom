@@ -15,6 +15,10 @@
  *     alert = recent decision/announcement; watch = ongoing context)
  *   - Should an alert auto-fire?
  *
+ * The alert is written from the ARTICLE, never from the headline alone: the
+ * hourly job reads new stories first, and a story not read yet waits for the
+ * next run (scripts/lib/alert-writer.mjs says why).
+ *
  * Confidence ≥ 0.7 + has_actionable_event=true → creates policy_alert
  * with moderation_status='approved' (auto-published). Lower confidence
  * creates with moderation_status='pending' for human review.
@@ -30,6 +34,8 @@ import { reconcileLocality } from "./lib/geo-resolver.mjs";
 import { bestSourceUrl } from "./lib/source-url.mjs";
 import { STALE_NEWS_DAYS, freshNewsFloor, isStaleNews } from "./lib/news-freshness.mjs";
 import { sameStoryHeadline } from "./lib/story-dedupe.mjs";
+import { ALERT_SYSTEM, alertPrompt, articleText, readState, placeText, groundedSummary, groundedAdvice, groundPlace, alertBody, headlineOnlyBody } from "./lib/alert-writer.mjs";
+import { datelineState } from "./lib/news-state.mjs";
 import { SAME_EVENT_SYSTEM, sameEventCandidates, buildSameEventPrompt, pickSameEvent } from "./lib/same-event.mjs";
 
 const args = process.argv.slice(2);
@@ -58,62 +64,8 @@ if (!SB_URL || !SB_KEY) { console.error("Missing Supabase env"); process.exit(1)
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 
 // ---------- prompt ----------
-const SYSTEM_BASE = `You are a kratom-policy news analyst. Classify ONE news article and return strict JSON.
-
-CRITICAL — REFUSE TO SPECULATE:
-The article MUST be about kratom, mitragynine, 7-OH, "gas station drugs/heroin/opioids",
-or tianeptine (commonly bundled with kratom in ordinances) DIRECTLY. If the title
-and summary make no mention of these substances:
-  - Set is_policy_event: false
-  - Set confidence: 0.00
-  - Do NOT invent kratom angles like "could potentially impact kratom vendors"
-    or "may affect kratom retailers"
-  - Do NOT write speculative summaries projecting kratom relevance onto
-    unrelated topics (tobacco licensing, abortion rulings, drone regulations,
-    real-estate news, etc.)
-This is a CATCH-ALL refusal — if you can't quote a kratom-related phrase from
-the article inputs, return is_policy_event: false.
-
-You're looking for ACTIONABLE policy events advocates need to know about NOW:
-  - city/county/town ordinances (introduced, voted, passed)
-  - state legislation moving (committee, floor, signed/vetoed)
-  - state Board of Pharmacy scheduling proposals
-  - state Attorney General enforcement actions / cease-and-desist
-  - federal FDA/DEA actions on kratom or 7-OH
-  - court rulings on kratom-related cases
-  - significant industry self-regulation announcements
-
-NOT actionable (return is_policy_event: false):
-  - General "kratom is dangerous" public-health editorials with no event
-  - Product recalls of single brands (unless they trigger broader action)
-  - Personal-injury lawsuits without policy implications
-  - Articles about kratom culture / use trends with no policy hook
-  - Reposts of news older than 14 days
-  - Articles that don't directly mention kratom or its relatives by name
-  - Articles where the kratom connection would require speculation to construct
-
-Return JSON with EXACT fields:
-
-{
-  "is_policy_event": boolean,
-  "confidence": 0.00 to 1.00,
-  "kind": "city_ordinance" | "state_bill" | "bop_action" | "ag_enforcement" | "court_ruling" | "fda_action" | "dea_action" | "industry_news" | "other",
-  "severity": "critical" | "alert" | "watch" | "routine",
-  "locality": "FED" | "ALL" | "<two-letter state code> — use a state code ONLY if the article EXPLICITLY names that state. If the state is not stated in the article text, use \"ALL\". NEVER infer a state from a city or town name.",
-  "specific_locality": "string (city/county) or null",
-  "summary": "2-3 sentences in plain English. ALWAYS distinguish natural leaf kratom from 7-OH-enriched/synthetic products when relevant. Never use 'kratom' as a blanket term for synthetics.",
-  "advocate_action": "1 sentence — what should advocates do? null if no action.",
-  "occurs_at": "YYYY-MM-DD if there's a future hearing/vote date, otherwise null"
-}
-
-severity guide:
-  - "critical": vote or hearing in next 7 days where comment/attendance still possible
-  - "alert": recent decision (last 14 days) or upcoming event > 7 days out
-  - "watch": ongoing context, monitoring-worthy but no specific action
-  - "routine": general news, no urgency
-
-Return ONLY the JSON. No prose, no markdown fences.`;
-
+// ALERT_SYSTEM and the article rules live in scripts/lib/alert-writer.mjs, shared
+// with scripts/reground-alerts.mjs.
 // AI routing now flows through the shared scripts/lib/ai-router.mjs
 // (cooldown-aware + JSON repair).
 import { aiRouter, listAvailableProviders, logProviderSummary, providerNote } from "./lib/ai-router.mjs";
@@ -130,12 +82,12 @@ const federalFacts = await getFederalSchedulingFacts();
 if (!federalFacts.ok) console.log(`⚠ federal grounding unavailable: ${federalFacts.error}`);
 const federalGrounding = groundingBlock(federalFacts);
 const SYSTEM = federalGrounding
-  ? `${SYSTEM_BASE}
+  ? `${ALERT_SYSTEM}
 
 ${federalGrounding}
 
 NEVER state that a substance is federally scheduled unless the verified list above says it is. If the article claims otherwise, set severity no higher than "watch" and say in the summary that the article's scheduling claim does not match the Federal Register. Never widen a scheduling action to substances it does not name — in particular, never describe a federal action as covering natural leaf kratom.`
-  : SYSTEM_BASE;
+  : ALERT_SYSTEM;
 
 // Circuit breaker: stop early (and record why) when the free-tier AI
 // providers are exhausted, instead of failing every remaining item with
@@ -162,7 +114,7 @@ console.log(`Providers: ${avail().join(", ")}`);
 // to auto-publish items whose article body proved kratom-free. NULL
 // passes through (verifier hasn't run yet — don't blackout fresh news).
 let q = sb.from("news_items")
-  .select("id, title, url, resolved_url, source_name, state, published_at, summary, body_has_kratom_keyword, body_extract_excerpt")
+  .select("id, title, url, resolved_url, source_name, state, published_at, scraped_at, summary, body_has_kratom_keyword, body_extract_excerpt, body_paragraphs, body_extracted_at, body_extract_attempts")
   .eq("active", true)
   // A copy of a story we already have is never classified on its own: each
   // one minted its own policy alert (2,012 extra alerts, dedupe dry run
@@ -251,7 +203,7 @@ async function findSameEvent(alerts, item, result) {
 const recentAlerts = await loadRecentAlerts();
 console.log(`Same-story check: ${recentAlerts.length} alert(s) from the last ${SAME_STORY_DAYS} days.\n`);
 
-let alertsCreated = 0, classified = 0, skipped = 0, failed = 0, sameStoryLinked = 0, sameEventLinked = 0;
+let alertsCreated = 0, classified = 0, skipped = 0, failed = 0, sameStoryLinked = 0, sameEventLinked = 0, waiting = 0, headlineOnly = 0;
 
 for (const item of items) {
   if (DEADLINE && Date.now() > DEADLINE) {
@@ -260,13 +212,18 @@ for (const item of items) {
   }
   const tag = `[${item.state ?? "?"}] ${(item.title ?? "").slice(0, 80)}`;
   process.stdout.write(`  ${tag} `);
+  // Never write an alert before the article has been read. Left unclassified,
+  // the story comes round again next run.
+  const state = readState(item);
+  if (state === "wait") {
+    waiting++;
+    console.log("… not read yet, waits for the next run");
+    continue;
+  }
+  const article = articleText(item.body_paragraphs);
+  if (state === "headline") headlineOnly++;
   try {
-    const userPrompt =
-      `Title: ${item.title ?? "(none)"}\n` +
-      `Source: ${item.source_name ?? "(unknown)"}\n` +
-      `State scope: ${item.state ?? "(unknown)"}\n` +
-      `Published: ${item.published_at ?? "(unknown)"}\n` +
-      (item.summary ? `Summary: ${item.summary}` : "");
+    const userPrompt = alertPrompt(item, article);
     const start = null; // router picks internally
     const { provider, result } = await classifyOnce(start, SYSTEM, userPrompt);
     guard.ok(); // AI call succeeded — reset the failure streak
@@ -289,7 +246,7 @@ for (const item of items) {
     const rel = kratomRelevance({
       title: item.title ?? "",
       summary: item.summary ?? "",
-      body: item.body_extract_excerpt ?? "",
+      body: article || (item.body_extract_excerpt ?? ""),
     });
     if (isEvent && !rel.subject) {
       console.log(`\n  ⚠ subject-guard: AI said is_policy_event=true but kratom is not the subject (${rel.reason}) — forcing false`);
@@ -310,10 +267,13 @@ for (const item of items) {
       // scope so we never publish a wrong-state alert (the model mislabeled an
       // Illinois town ordinance "Rhode Island"). An uncorroborated specific
       // state is routed to human review (pending), never auto-published.
+      // The article's own dateline ("MADISON COUNTY, Miss. (WLBT)") names the
+      // state when the headline doesn't, so it answers for an AI that said "ALL".
+      const dateline = datelineState(item.body_paragraphs);
       let { locality, corroborated: localityOk } = reconcileLocality({
-        aiLocality: result.locality,
+        aiLocality: dateline && (!result.locality || result.locality === "ALL") ? dateline : result.locality,
         scopeState: item.state,
-        text: `${item.title ?? ""} ${item.summary ?? ""}`,
+        text: `${item.title ?? ""} ${item.summary ?? ""} ${placeText(item.body_paragraphs)}`,
       });
       // A DEA or FDA action is national news wherever the outlet is. The DEA's
       // 7-OH order reached us through TV stations in seven states and went out
@@ -343,15 +303,27 @@ for (const item of items) {
       };
       const kind = kindMap[result.kind] ?? "news_break";
 
+      // Say only what the article supports (scripts/lib/alert-writer.mjs).
+      const summary = article
+        ? await groundedSummary({ result, item, article, ask: async (again) => (await classifyOnce(start, SYSTEM, again)).result })
+        : "";
+      const place = article ? groundPlace({ place: result.specific_locality, title: item.title, article }) : null;
+      const advice = summary ? groundedAdvice({ advice: result.advocate_action, item, article }) : null;
+      if (article && !summary) {
+        moderationStatus = "pending";
+        console.log(`\n  ⚠ nothing the AI wrote is in the article → holding for review`);
+      }
+
       // Publish gate — an alert is the only surface here that PUSHES, so a
       // false scheduling claim reaches phones before anyone reviews it. If the
       // classifier restated one (from a wrong source, or by embellishing —
       // both have happened), hold it for a human and strip the call to action
       // rather than auto-publishing and paging users about a ban that isn't
       // real. Never silently drop it: a human still sees it in the queue.
-      const claimHits = findFalseClaims(`${item.title ?? ""}\n${result.summary ?? ""}`, federalFacts);
-      let severityOut = sev;
-      let actionRequired = !!(result.advocate_action && result.advocate_action.toLowerCase() !== "null");
+      const claimHits = findFalseClaims(`${item.title ?? ""}\n${summary}`, federalFacts);
+      // "critical" pushes to phones for a vote within 7 days; a headline can't show that.
+      let severityOut = !summary && sev === "critical" ? "alert" : sev;
+      let actionRequired = !!advice;
       if (claimHits.length) {
         moderationStatus = "pending";
         severityOut = "watch";
@@ -373,9 +345,7 @@ for (const item of items) {
           kind,
           severity: severityOut,
           title: (item.title ?? "").slice(0, 240),
-          body: result.summary
-            ? `${result.summary}\n\n**Source:** ${item.source_name ?? "(unknown)"}${result.advocate_action ? `\n\n**Advocate action:** ${result.advocate_action}` : ""}${result.specific_locality ? `\n**Locality:** ${result.specific_locality}` : ""}`
-            : null,
+          body: alertBody({ summary, advocateAction: advice, place, source: item.source_name }) ?? headlineOnlyBody(item.source_name),
           locality,
           // Store a citation-safe publisher URL — NEVER the raw Google-News
           // redirect. resolved_url (if the daily resolver has run) wins; else the
@@ -384,7 +354,7 @@ for (const item of items) {
           // when this is null, so a redirect can never reach a legislator letter.
           source_url: bestSourceUrl(item.resolved_url, item.url),
           action_required: actionRequired,
-          occurs_at: result.occurs_at && /^\d{4}-\d{2}-\d{2}$/.test(result.occurs_at) ? `${result.occurs_at}T12:00:00Z` : null,
+          occurs_at: summary && result.occurs_at && /^\d{4}-\d{2}-\d{2}$/.test(result.occurs_at) ? `${result.occurs_at}T12:00:00Z` : null,
           moderation_status: moderationStatus,
         }).select("id").single();
   
@@ -472,7 +442,7 @@ for (const item of items) {
   await new Promise((r) => setTimeout(r, 1500)); // polite delay
 }
 
-console.log(`\nDone. classified=${classified}, alerts=${alertsCreated}, same-story linked=${sameStoryLinked}, same-event linked=${sameEventLinked}, skipped=${skipped}, failed=${failed}`);
+console.log(`\nDone. classified=${classified}, alerts=${alertsCreated}, same-story linked=${sameStoryLinked}, same-event linked=${sameEventLinked}, skipped=${skipped}, failed=${failed}, waiting to be read=${waiting}, headline only=${headlineOnly}`);
 
 // Best-effort scraper_runs logging for /admin/intel-health.
 logProviderSummary();
@@ -485,7 +455,7 @@ try {
     status: guard.status(classified),
     rows_added: alertsCreated,
     rows_updated: classified,
-    notes: `${alertsCreated} alerts, ${sameStoryLinked} same-story linked, ${sameEventLinked} same-event linked, ${skipped} not-event, ${failed} failed · ${providerNote()}`,
+    notes: `${alertsCreated} alerts, ${sameStoryLinked} same-story linked, ${sameEventLinked} same-event linked, ${skipped} not-event, ${failed} failed, ${waiting} waiting to be read, ${headlineOnly} headline only · ${providerNote()}`,
     error_message: guard.note(),
   });
 } catch { /* best-effort */ }
