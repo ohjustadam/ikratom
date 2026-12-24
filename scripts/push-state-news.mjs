@@ -63,6 +63,9 @@ const { data: items, error } = await sb
   .gte("published_at", since)
   .not("body_has_kratom_keyword", "is", false)
   .not("body_extracted_at", "is", null)
+  // Stories are read before they are classified. Until then there is no alert
+  // link, and the "already pushed via policy_alert" check below cannot work.
+  .not("policy_classified_at", "is", null)
   .is("auto_pushed_at", null)
   .order("published_at", { ascending: false })
   .limit(10);

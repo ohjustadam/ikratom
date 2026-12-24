@@ -2,8 +2,8 @@
 /**
  * extract-news-content.mjs — in-app news reading.
  *
- * Fetches the resolved publisher article for each classified kratom news
- * item and extracts a FAIR-USE lead excerpt (first few paragraphs) plus
+ * Fetches the resolved publisher article for each new kratom news item
+ * (before classify-news-policy.mjs, which waits for it) and extracts a FAIR-USE lead excerpt (first few paragraphs) plus
  * embedded media (YouTube/Vimeo players, article images). Stores them on
  * news_items so /news/[id] can render the story in-app — letting users
  * read the lead + watch the video without leaving iKratom, with a clear
@@ -39,6 +39,7 @@ import { renderPage, closeHeadless } from "./lib/headless-render.mjs";
 import { fetchMsnArticleHtml } from "./lib/msn-content.mjs";
 import { newsStateFromBody, newsStatesMentioned } from "./lib/news-state.mjs";
 import { fetchSnapshotHtml } from "./lib/wayback.mjs";
+import { readableNewsFilter } from "./lib/news-freshness.mjs";
 
 const args = process.argv.slice(2);
 const arg = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
@@ -88,7 +89,7 @@ const since = new Date(Date.now() - DAYS * 86400_000).toISOString();
 let q = sb
   .from("news_items")
   .select("id, title, state, resolved_url, url, source_name, scraped_at, body_extract_attempts")
-  .not("policy_classified_at", "is", null)
+  .or(readableNewsFilter())
   .not("resolved_url", "is", null)
   .is("duplicate_of", null)
   .eq("active", true)
