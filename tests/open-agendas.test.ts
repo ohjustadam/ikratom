@@ -82,7 +82,7 @@ describe("on the docket, or only mentioned", () => {
     }
   });
   it("an agenda with no kratom has neither", () => {
-    expect(docketItems("1. Call to order 2. Library budget")).toEqual({ onDocket: [], mentions: [], past: [] });
+    expect(docketItems("1. Call to order 2. Library budget")).toEqual({ onDocket: [], mentions: [], past: [], putOff: null });
   });
 });
 
@@ -173,6 +173,7 @@ describe("a file that is not text", () => {
   it("still reads plain text and web pages", async () => {
     expect(await docText(res("text/plain", Buffer.from("Ordinance on kratom")))).toContain("kratom");
     expect(await docText(res("text/html", Buffer.from("<p>Ordinance on kratom</p>")))).toContain("kratom");
+    expect(await docText(res("text/html", Buffer.from("<style>p{}</style><ul><li>Kratom\n<b>ban</b></li><li>Budget &amp; audit</li></ul>1<br/>2")))).toBe("Kratom ban\nBudget & audit\n1\n2");
   });
 });
 

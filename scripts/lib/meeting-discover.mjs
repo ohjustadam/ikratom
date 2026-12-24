@@ -30,6 +30,7 @@ import { fetchPageText } from "./page-text.mjs";
 import { reconcileLocality } from "./geo-resolver.mjs";
 import { aiRouter } from "./ai-router.mjs";
 import { KRATOM_KEYWORD_RX } from "./kratom-keywords.mjs";
+import { layOut, putOffBetween } from "./put-off.mjs";
 import { TZ_BY_STATE } from "./state-tz.mjs";
 import { STATE_NAMES, placeNameOf, bareNameOf, statesNamedIn, checkClaimedJurisdiction } from "./ban-verify.mjs";
 
@@ -885,6 +886,9 @@ export async function verifyCandidate({
     dateSource += `·overrode-reader[${p.date_choice}]`;
   }
   if (!chosen) return ok("no-date-choice");
+  // The item is on the agenda, but the agenda says it will not be heard that day.
+  const day = `${chosen.y}-${String(chosen.m).padStart(2, "0")}-${String(chosen.d).padStart(2, "0")}`, page = layOut(text, day), at = quoteRawOffset(quote, page.s);
+  if (at >= 0 && putOffBetween(page, at, at + quote.length, day)) return ok("item-put-off");
 
   // 12. The locality is LEARNED from the page, then cross-checked.
   const loc = resolveDiscoveredLocality({ claimed: p.page_jurisdiction, url, scopeState: ST, geo, text, title });

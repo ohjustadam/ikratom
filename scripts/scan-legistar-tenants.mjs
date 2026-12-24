@@ -107,7 +107,7 @@ const outcome = {}; // fail reason / "ok" → count
 // Liveness counters. "0 kratom items" is the normal answer, so the run must also
 // prove it READ something: a quiet week is "28 answered, 100 meetings, 900 items
 // parsed, 0 matches"; a broken scan is "0 answered" or "0 agendas parsed".
-let events = 0, agendaOk = 0, agendaFail = 0, agendaPending = 0, calledOff = 0, itemsParsed = 0, filesRead = 0, hits = 0, inserted = 0, dupes = 0, budgetHit = false;
+let events = 0, agendaOk = 0, agendaFail = 0, agendaPending = 0, calledOff = 0, itemsParsed = 0, filesRead = 0, hits = 0, putOff = 0, inserted = 0, dupes = 0, budgetHit = false;
 const goneClients = []; // live in legistar_tenants, but the webapi says the client no longer exists
 
 for (const t of tenants) {
@@ -135,7 +135,8 @@ for (const t of tenants) {
     agendaOk++;
     itemsParsed += it.data.length; tItems += it.data.length;
     filesRead += it.files ?? 0; tFiles += it.files ?? 0;
-    const found = kratomItems(it.data);
+    const listed = kratomItems(it.data, String(e.EventDate).slice(0, 10)), found = listed.filter((h) => !h.putOff);
+    if (listed.length && !found.length) { putOff++; console.log(`\n    ⏸ ${e.EventBodyName} · ${String(e.EventDate).slice(0, 10)} · put off: "${listed[0].putOff}", not filed`); }
     if (!found.length) continue;
     const row = buildMeetingRow(t, e, found, clerk?.label);
     if (!row) continue;
@@ -158,7 +159,7 @@ const answered = outcome.ok ?? 0;
 const broken = scanIsBroken({ answered, events: events - agendaPending - calledOff, agendaOk });
 const unread = Object.values(outcome).reduce((a, b) => a + b, 0) - answered;
 const notes = `${broken ? "BROKEN SCAN — " : unread ? "PARTIAL SCAN — " : ""}${tenants.length} tenants (${outcomes}) · ${events} meetings · ` +
-  `agendas ${agendaOk} parsed/${agendaFail} failed/${agendaPending} not out yet · ${calledOff ? `${calledOff} called off · ` : ""}${itemsParsed} agenda items${filesRead ? ` and ${filesRead} agenda PDFs` : ""} read · ${hits} with kratom items · ${inserted} new` +
+  `agendas ${agendaOk} parsed/${agendaFail} failed/${agendaPending} not out yet · ${calledOff ? `${calledOff} called off · ` : ""}${itemsParsed} agenda items${filesRead ? ` and ${filesRead} agenda PDFs` : ""} read · ${hits} with kratom items${putOff ? ` · ${putOff} put off` : ""} · ${inserted} new` +
   `${dupes ? ` · ${dupes} already filed` : ""}${budgetHit ? " · budget-hit" : ""}`;
 console.log(`\nDone in ${((Date.now() - t0) / 60_000).toFixed(1)} min — ${notes}`);
 

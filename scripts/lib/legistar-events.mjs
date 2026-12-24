@@ -11,6 +11,7 @@
  */
 import { KRATOM_KEYWORD_RX } from "./kratom-keywords.mjs";
 import { toUtcIso, TZ_BY_STATE } from "./meeting-discover.mjs";
+import { putOffWords } from "./put-off.mjs";
 
 // Unambiguous kratom terms. KRATOM_KEYWORD_RX also matches a bare "7-OH" /
 // "7 OH", which an agenda can print for other reasons ("Item 7 OH..."), so an
@@ -41,9 +42,10 @@ const stripTags = (s) => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp
  * Agenda items that mention kratom. Looks at the item title, its matter name
  * and the agenda note (HTML stripped). The same item listed twice (New York
  * prints one row per action) counts once.
- * @returns {{ title: string, strong: boolean, premises: boolean }[]}
+ * @param {string|null} [ymd] the day of the meeting, to tell an item the clerk puts off (lib/put-off.mjs)
+ * @returns {{ title: string, strong: boolean, premises: boolean, putOff: string|null }[]}
  */
-export function kratomItems(items) {
+export function kratomItems(items, ymd = null) {
   const out = [];
   const seen = new Set();
   for (const it of items ?? []) {
@@ -53,7 +55,7 @@ export function kratomItems(items) {
     if (seen.has(title.toLowerCase())) continue;
     seen.add(title.toLowerCase());
     const premises = PREMISES_RX.test(hay);
-    out.push({ title, strong: STRONG_RX.test(hay) && !premises, premises });
+    out.push({ title, strong: STRONG_RX.test(hay) && !premises, premises, putOff: ymd ? putOffWords(hay, ymd) : null });
   }
   return out;
 }
