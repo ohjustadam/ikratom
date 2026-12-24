@@ -32,7 +32,7 @@ import { createClient } from "@supabase/supabase-js";
 import { kratomRelevance } from "./lib/kratom-keywords.mjs";
 import { reconcileLocality } from "./lib/geo-resolver.mjs";
 import { bestSourceUrl } from "./lib/source-url.mjs";
-import { STALE_NEWS_DAYS, freshNewsFloor, isStaleNews } from "./lib/news-freshness.mjs";
+import { STALE_NEWS_DAYS, freshNewsFilter, isStaleNews } from "./lib/news-freshness.mjs";
 import { sameStoryHeadline } from "./lib/story-dedupe.mjs";
 import { ALERT_SYSTEM, alertPrompt, articleText, readState, placeText, groundedSummary, groundedAdvice, groundPlace, alertBody, headlineOnlyBody } from "./lib/alert-writer.mjs";
 import { datelineState } from "./lib/news-state.mjs";
@@ -128,7 +128,7 @@ if (!REFRESH) q = q.is("policy_classified_at", null);
 // scripts/lib/news-freshness.mjs). --since opts into a backfill, which still
 // mints no alert for a stale story (the gate in the loop).
 if (SINCE) q = q.gte("published_at", SINCE);
-else q = q.or(`published_at.gte.${freshNewsFloor()},published_at.is.null`);
+else q = q.or(freshNewsFilter());
 q = q.order("published_at", { ascending: false });
 
 const { data: items, error } = await q;

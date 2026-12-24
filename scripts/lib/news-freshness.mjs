@@ -29,3 +29,19 @@ export function isStaleNews(publishedAt, now = Date.now(), days = STALE_NEWS_DAY
 export function freshNewsFloor(now = Date.now(), days = STALE_NEWS_DAYS) {
   return new Date(now - days * 86_400_000).toISOString();
 }
+
+/** PostgREST `or` filter: a story recent enough to classify, or one with no date. */
+export function freshNewsFilter(now = Date.now()) {
+  return `published_at.gte.${freshNewsFloor(now)},published_at.is.null`;
+}
+
+/**
+ * PostgREST `or` filter for the reader (extract-news-content.mjs): every story
+ * the classifier may still pick up, plus those it already has. The classifier
+ * waits for a story to be read, so a reader that asks for classified stories
+ * only leaves both waiting on each other until the story goes out unread
+ * (2026-12-24, hours after #1332).
+ */
+export function readableNewsFilter(now = Date.now()) {
+  return `policy_classified_at.not.is.null,${freshNewsFilter(now)}`;
+}
