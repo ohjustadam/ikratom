@@ -1,65 +1,25 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { editCoalitionPost, removeCoalitionPost, replyCoalitionThread } from "@/modules/coalitions/discussion-actions";
+import { editCoalitionPost, removeCoalitionPost } from "@/modules/coalitions/discussion-actions";
 import { pinThread } from "@/modules/coalitions/home-actions";
-import { GroupImagePicker } from "../../GroupImage";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import { TagText } from "@/modules/tags/components/TagText";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 import { PostLengthNote } from "../../PostLengthNote";
 import { GROUP_POST_MAX, GROUP_TITLE_MAX } from "@/modules/coalitions/limits";
 
-/** Reply box under a coalition discussion. */
-export function ReplyForm({ slug, threadId }: { slug: string; threadId: string }) {
-  const router = useRouter();
-  const [body, setBody] = useState("");
-  const [photoId, setPhotoId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    startTransition(async () => {
-      const res = await replyCoalitionThread(slug, threadId, body, { photoId });
-      if (!res.ok) { setError(res.error); return; }
-      setBody("");
-      setPhotoId(null);
-      router.refresh();
-    });
-  }
-
-  return (
-    <form onSubmit={submit} className="mt-4 space-y-2">
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        rows={3}
-        placeholder="Write a reply…"
-        aria-label="Reply"
-        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
-      />
-      <PostLengthNote length={body.trim().length} />
-      <GroupImagePicker photoId={photoId} onChange={setPhotoId} />
-      {error && <p className="text-xs text-red-300">{error}</p>}
-      <button
-        type="submit"
-        disabled={pending || (!body.trim() && !photoId) || body.trim().length > GROUP_POST_MAX}
-        className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-      >
-        {pending ? "Posting…" : "Reply"}
-      </button>
-    </form>
-  );
-}
-
 /** A post's words, with an Edit button for its author. */
-export function PostText({ slug, kind, id, title, body, canEdit }: {
+export function PostText({ slug, kind, id, title, body, canEdit, me }: {
   slug: string;
   kind: "thread" | "post";
   id: string;
   title?: string;
   body: string;
   canEdit: boolean;
+  /** The reader's own username, so a tag of them stands out. */
+  me: string | null;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -67,11 +27,13 @@ export function PostText({ slug, kind, id, title, body, canEdit }: {
   const [newBody, setNewBody] = useState(body);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tags = useTagBox({ place: { kind: "group", slug }, people: [], text: newBody, setText: setNewBody, inputRef: input, previousText: body });
 
   if (!editing) {
     return (
       <>
-        {body && <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-200">{body}</p>}
+        {body && <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-200"><TagText body={body} me={me} /></p>}
         {canEdit && (
           <button
             type="button"
@@ -85,10 +47,12 @@ export function PostText({ slug, kind, id, title, body, canEdit }: {
     );
   }
 
-  function save() {
+  async function save() {
     setError(null);
+    const ok = await tags.confirm(newBody);
+    if (!ok) return;
     startTransition(async () => {
-      const res = await editCoalitionPost(slug, kind, id, { title: newTitle, body: newBody });
+      const res = await editCoalitionPost(slug, kind, id, { title: newTitle, body: ok.text, confirmedWords: ok.words });
       if (!res.ok) { setError(res.error ?? "Couldn't save that."); return; }
       setEditing(false);
       router.refresh();
@@ -106,9 +70,12 @@ export function PostText({ slug, kind, id, title, body, canEdit }: {
           className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
         />
       )}
+      <TagAssist box={tags} />
       <textarea
+        ref={input}
         value={newBody}
-        onChange={(e) => setNewBody(e.target.value)}
+        {...tags.input}
+        onKeyDown={tags.onKeyDown}
         rows={4}
         aria-label="Your post"
         className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"

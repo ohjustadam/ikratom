@@ -12,7 +12,9 @@ import { sellingIssue } from "@/lib/selling";
 import { recordAdminAction } from "@/lib/audit";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { imageStatusFor, parsePhotoIds } from "@/lib/forum-images";
+import { cleanWords, tagProblem } from "@/modules/tags/guard";
 import { attachForumImages } from "./images";
+import { alertApproved, alertForumTags } from "./tag-alerts";
 
 const VALID_TAGS = ["general", "legislation", "news", "event", "meetup", "market"] as const;
 
@@ -111,6 +113,9 @@ export async function createThread(formData: FormData) {
 
 ${body ?? ""}`);
   if (selling) return { error: selling };
+  const confirmedWords = cleanWords(formData.getAll("confirmed_words"));
+  const badTag = await tagProblem({ userId: user.id, text: body ?? "", placeGroupId: null, confirmedWords });
+  if (badTag) return { error: badTag };
 
   // Pull author's state + privileges + post count for moderation decision
   const { data: profile } = await supabase
@@ -171,14 +176,19 @@ ${body ?? ""}`);
   // Fan out alerts to forum_subscriptions with mode='alerts' for the
   // thread's state and (optionally) community. mode='digest' is left
   // for the daily digest cron to pick up; mode='mute' is excluded.
-  // Best-effort — never blocks the redirect.
+  // Best-effort — never blocks the redirect. Tagged people are told first, and
+  // not told again as subscribers.
   if (decision.status === "approved" || !decision.status) {
+    const told = await alertForumTags({
+      authorId: user.id, threadId: row.id, postId: null, state: row.state ?? null, body, confirmedWords,
+    });
     void notifyForumSubscribers({
       threadId: row.id,
       threadTitle: title,
       threadState: row.state ?? null,
       communityId,
       authorId: user.id,
+      told,
     });
   }
 
@@ -197,6 +207,8 @@ async function notifyForumSubscribers(input: {
   threadState: string | null;
   communityId: string | null;
   authorId: string;
+  /** People the thread itself tagged: they already have an alert for it. */
+  told: Set<string>;
 }) {
   try {
     const { createServiceRoleClient } = await import("@/lib/supabase/service-role");
@@ -217,7 +229,7 @@ async function notifyForumSubscribers(input: {
     // shouldn't get two notifs for the same thread.
     const recipients = new Set<string>();
     for (const s of subs as Array<{ user_id: string }>) {
-      if (s.user_id !== input.authorId) recipients.add(s.user_id);
+      if (s.user_id !== input.authorId && !input.told.has(s.user_id)) recipients.add(s.user_id);
     }
     if (recipients.size === 0) return;
 
@@ -294,6 +306,9 @@ export async function createPost(formData: FormData) {
 
   const selling = sellingIssue(body);
   if (selling) return { error: selling };
+  const confirmedWords = cleanWords(formData.getAll("confirmed_words"));
+  const badTag = await tagProblem({ userId: user.id, text: body, placeGroupId: null, confirmedWords });
+  if (badTag) return { error: badTag };
 
   const isPrivileged =
     !!profile?.is_admin || !!profile?.is_owner || !!profile?.is_advocate_leader;
@@ -319,14 +334,18 @@ export async function createPost(formData: FormData) {
   }).select("id").single();
 
   if (error) return { error: error.message };
+  const postId = (inserted as { id: string } | null)?.id ?? null;
   const imageStatus = imageStatusFor(profile?.created_at, isPrivileged);
   const attached = await attachForumImages({
     userId: user.id,
     threadId,
-    postId: (inserted as { id: string } | null)?.id ?? null,
+    postId,
     photoIds: parsePhotoIds(formData.getAll("photo_ids")),
     status: imageStatus,
   });
+  if (postId && decision.status === "approved") {
+    await alertForumTags({ authorId: user.id, threadId, postId, state: thread.state ?? null, body, confirmedWords });
+  }
   revalidatePath(`/forum/${thread.state ?? "national"}/${threadId}`);
 
   // Tell the user what happened — the UI can show a clear "in review" banner
@@ -527,6 +546,8 @@ export async function approveContent(input: {
   const sr = createServiceRoleClient();
 
   const table = input.targetType === "post" ? "forum_posts" : "forum_threads";
+  const first = await alertApproved(sr, input.targetType === "post"
+    ? { posts: [input.targetId], threads: [] } : { posts: [], threads: [input.targetId] });
   const { error } = await sr
     .from(table)
     .update({
@@ -550,6 +571,7 @@ export async function approveContent(input: {
     targetType: input.targetType,
     targetId: input.targetId,
   });
+  await first.tell();
 
   revalidatePath("/admin/forum");
   return { ok: true };
@@ -615,6 +637,7 @@ export async function bulkApproveContent(input: {
   const postIds = (input.posts ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200);
   const threadIds = (input.threads ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200);
 
+  const first = await alertApproved(sr, { posts: postIds, threads: threadIds });
   let approved = 0;
   if (postIds.length > 0) {
     const { error } = await sr
@@ -646,6 +669,7 @@ export async function bulkApproveContent(input: {
     targetType: "post",
     details: { posts: postIds.length, threads: threadIds.length },
   });
+  if (approved > 0) await first.tell();
 
   revalidatePath("/admin/forum");
   return { ok: true, count: approved };

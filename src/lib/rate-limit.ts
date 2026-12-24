@@ -50,6 +50,22 @@ export async function checkRateLimit(
 }
 
 /**
+ * How much of a bucket is used, WITHOUT using any: for telling a member "you
+ * already did this today" before they press the button. The real check is still
+ * checkRateLimit at the moment of doing it. An unreadable bucket reads as 0.
+ */
+export async function rateLimitUsed(key: string, windowSeconds: number): Promise<number> {
+  try {
+    const { data } = await createServiceRoleClient()
+      .from("rate_limits").select("count, window_start").eq("key", key.slice(0, 256)).maybeSingle();
+    if (!data || Date.now() - new Date(data.window_start).getTime() > windowSeconds * 1000) return 0;
+    return Number(data.count) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Best-effort REFUND of reserved rate-limit units after a reserved action
  * failed (e.g. a campaign send that threw, or an INSERT that errored). Decrements
  * the bucket's count, floored at 0.

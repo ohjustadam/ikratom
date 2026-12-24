@@ -14,7 +14,8 @@ import { isAudience, type Audience } from "./audience";
  */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const MAX_ALBUM_PHOTOS = 60;
-export const MAX_GROUP_PHOTOS = 100;
+// Six to a post since 0372, so the same allowance as the forum.
+export const MAX_GROUP_PHOTOS = 300;
 export const MAX_FORUM_PHOTOS = 300;
 export type PhotoKind = "avatar" | "cover" | "album" | "wall" | "group" | "forum";
 

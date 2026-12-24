@@ -273,6 +273,8 @@ export const world = {
   rateAllow: true as boolean | ((key: string) => boolean),
   rateCalls: [] as RateCall[],
   rateReleased: [] as { key: string; n: number }[],
+  /** What `rateLimitUsed(key)` answers: how much of an allowance is already spent. */
+  rateUsed: {} as Record<string, number>,
   audits: [] as AuditInput[],
   revalidated: [] as string[],
   /** A message makes `assertNotReadOnly()` refuse, as the emergency brake does. */
@@ -287,6 +289,7 @@ export function resetWorld() {
   world.rateAllow = true;
   world.rateCalls = [];
   world.rateReleased = [];
+  world.rateUsed = {};
   world.audits = [];
   world.revalidated = [];
   world.readOnly = null;
@@ -389,6 +392,7 @@ vi.mock("@/lib/rate-limit", () => ({
     world.rateCalls.push({ key, max, windowSeconds });
     return typeof world.rateAllow === "function" ? world.rateAllow(key) : world.rateAllow;
   },
+  rateLimitUsed: async (key: string) => world.rateUsed[key] ?? 0,
   releaseRateLimit: async (key: string, n: number) => { world.rateReleased.push({ key, n }); },
   getClientIp: async () => world.ip,
 }));

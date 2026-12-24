@@ -8,14 +8,20 @@ import { RoleTag } from "@/components/RoleTag";
 import { ReportButton } from "@/modules/reports/components/ReportButton";
 import { deleteGroupChat, postGroupChat, type GroupChatMessage } from "@/modules/coalitions/chat-actions";
 import { isSendKey } from "@/lib/enter-to-send";
+import { MessageLink } from "@/modules/dm/components/MessageLink";
+import { useMessageTargets } from "@/modules/dm/use-message-targets";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import { TagText } from "@/modules/tags/components/TagText";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 
 /**
  * A group's live chat (migration 0291), on the Lounge pattern: the last
  * messages from the server, then realtime inserts and deletes, plus "N here
  * now" from presence. @handle only; every line but your own can be reported.
  */
-export function GroupChat({ coalitionId, initial, handles, tags = {}, me, canModerate }: {
+export function GroupChat({ coalitionId, slug, initial, handles, tags = {}, me, canModerate }: {
   coalitionId: string;
+  slug: string;
   initial: GroupChatMessage[];
   handles: Record<string, string>;
   /** Leader / Admin tags by member id, from get_public_profiles. */
@@ -33,6 +39,11 @@ export function GroupChat({ coalitionId, initial, handles, tags = {}, me, canMod
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const known = useRef(new Set(Object.keys(handles)));
+  const input = useRef<HTMLTextAreaElement>(null);
+  const myName = me.handle.replace(/^@/, "").toLowerCase();
+  // Suggestions are the group's own members, fetched when "@" is first typed.
+  const box = useTagBox({ place: { kind: "group", slug, chat: true }, people: [], text: draft, setText: setDraft, inputRef: input, maxLength: 500 });
+  const canMessage = useMessageTargets(messages.map((m) => m.user_id), me.id);
 
   useEffect(() => {
     const supabase = createClient();
@@ -82,15 +93,18 @@ export function GroupChat({ coalitionId, initial, handles, tags = {}, me, canMod
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
 
-  function send() {
-    const body = draft.trim();
-    if (!body) return;
+  async function send() {
+    const typed = draft.trim();
+    if (!typed) return;
     setError(null);
+    const ok = await box.confirm(typed);
+    if (!ok) return;
+    const body = ok.text;
     setDraft("");
     stick.current = true;
     start(async () => {
       try {
-        const r = await postGroupChat(coalitionId, body);
+        const r = await postGroupChat(coalitionId, body, ok.words);
         if (!r.ok) { setError(r.error); setDraft(body); }
       } catch {
         setDraft(body);
@@ -124,13 +138,16 @@ export function GroupChat({ coalitionId, initial, handles, tags = {}, me, canMod
               {m.user_id === me.id ? me.handle : names[m.user_id] ?? "@member"}
               <RoleTag role={roleTags[m.user_id]} />
             </span>{" "}
-            <span className="whitespace-pre-wrap text-zinc-200">{m.body}</span>
+            <span className="whitespace-pre-wrap text-zinc-200"><TagText body={m.body} me={myName} /></span>
             <span className="ml-2 whitespace-nowrap text-[10px] text-zinc-600">
               {new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </span>
             {(m.user_id === me.id || canModerate) && (
               <button type="button" onClick={() => remove(m.id)} aria-label="Delete message"
                 className="ml-2 text-[11px] text-zinc-600 hover:text-red-400">✕</button>
+            )}
+            {canMessage.has(m.user_id) && (
+              <MessageLink to={m.user_id} name={names[m.user_id] ?? "@member"} iconOnly className="ml-2 text-xs text-zinc-500 hover:text-emerald-400" />
             )}
             {m.user_id !== me.id && (
               <ReportButton targetType="group_chat_message" targetId={m.id} label="⚑"
@@ -140,12 +157,13 @@ export function GroupChat({ coalitionId, initial, handles, tags = {}, me, canMod
         ))}
       </div>
       <div className="border-t border-zinc-900 p-3">
+        <TagAssist box={box} />
         <div className="flex gap-2">
-          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={1} maxLength={500}
-            onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); send(); } }}
-            placeholder="Message your group…" aria-label="Message"
+          <textarea ref={input} value={draft} {...box.input} rows={1} maxLength={500}
+            onKeyDown={(e) => { if (!box.onKeyDown(e) && isSendKey(e)) { e.preventDefault(); void send(); } }}
+            placeholder="Message… (@ to tag)" aria-label="Message"
             className="min-h-11 flex-1 resize-none rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-100 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none sm:text-sm" />
-          <button type="button" onClick={send} disabled={pending || !draft.trim()}
+          <button type="button" onClick={() => void send()} disabled={pending || !draft.trim()}
             className="min-h-11 rounded-md bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40">
             Send
           </button>

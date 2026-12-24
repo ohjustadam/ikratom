@@ -16,14 +16,15 @@ export const GROUPS_IN_DIGEST = true;
 /** Groups the member joined (2026-11-17). The inbox row is already gated by notify_groups (0327). */
 export const GROUP_SECTION = {
   title: "Your groups",
-  kinds: ["coalition_discussion", "coalition_event", "coalition_action", "coalition_join_request"],
+  kinds: ["coalition_discussion", "coalition_event", "coalition_action", "coalition_join_request", "coalition_tag"],
   // Every group notice shares a title shape ("New reply in X"), so headline
   // matching would fold different threads into one line. Dedupe by link.
   dedupe: "link",
 };
 
 export const SECTIONS = [
-  { title: "Mentioned you", kinds: ["mention"] },
+  // site_tag: the owner tagged everyone, the leaders or the admins (0372).
+  { title: "Mentioned you", kinds: ["mention", "site_tag"] },
   // The team answered their feedback (/admin/feedback reply, 2026-11-10).
   { title: "Replies to your feedback", kinds: ["feedback_reply"] },
   { title: "Action needed", kinds: ["policy_alert", "new_campaign", "voting_reminder"] },

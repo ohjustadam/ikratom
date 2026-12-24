@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createCoalitionThread } from "@/modules/coalitions/discussion-actions";
-import { GroupImagePicker } from "./GroupImage";
+import { ForumImagePicker } from "@/modules/forum/components/ForumImagePicker";
+import { TagAssist } from "@/modules/tags/components/TagAssist";
+import { useTagBox } from "@/modules/tags/use-tag-box";
 import { PostLengthNote } from "./PostLengthNote";
 import { GROUP_POST_MAX, GROUP_TITLE_MAX } from "@/modules/coalitions/limits";
 
@@ -21,9 +23,11 @@ export function NewThreadForm({ slug, prefill }: {
   const [open, setOpen] = useState(!!prefill);
   const [title, setTitle] = useState(prefill?.title ?? "");
   const [body, setBody] = useState(prefill?.body ?? "");
-  const [photoId, setPhotoId] = useState<string | null>(null);
+  const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tags = useTagBox({ place: { kind: "group", slug }, people: [], text: body, setText: setBody, inputRef: input });
 
   if (!open) {
     return (
@@ -37,11 +41,13 @@ export function NewThreadForm({ slug, prefill }: {
     );
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const ok = await tags.confirm(body);
+    if (!ok) return;
     startTransition(async () => {
-      const res = await createCoalitionThread(slug, title, body, { pin: !!prefill?.pin, photoId });
+      const res = await createCoalitionThread(slug, title, ok.text, { pin: !!prefill?.pin, photoIds, confirmedWords: ok.words });
       if (!res.ok) { setError(res.error); return; }
       router.push(`/coalitions/${slug}/t/${res.id}`);
     });
@@ -57,17 +63,20 @@ export function NewThreadForm({ slug, prefill }: {
         aria-label="Discussion title"
         className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
       />
+      <TagAssist box={tags} />
       <textarea
+        ref={input}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        {...tags.input}
+        onKeyDown={tags.onKeyDown}
         rows={4}
         autoFocus={!!prefill && !prefill.title && !prefill.body}
-        placeholder="What do you want the group to know or do?"
+        placeholder="What do you want the group to know or do? (@ to tag)"
         aria-label="Discussion message"
         className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
       />
       <PostLengthNote length={body.trim().length} />
-      <GroupImagePicker photoId={photoId} onChange={setPhotoId} />
+      <ForumImagePicker kind="group" photoIds={photoIds} onChange={setPhotoIds} />
       {error && <p className="text-xs text-red-300">{error}</p>}
       <div className="flex gap-2">
         <button

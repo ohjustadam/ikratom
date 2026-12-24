@@ -27,6 +27,13 @@ export async function Discussion({ coalitionId, slug, prefill }: {
     photo_id: string | null;
   }[];
 
+  // Posts since 0372 keep their pictures in coalition_post_images (RLS: active ones only, for members).
+  const { data: pictures } = threads.length
+    ? await sb.from("coalition_post_images").select("thread_id")
+        .in("thread_id", threads.map((t) => t.id)).is("post_id", null).eq("status", "active").limit(500)
+    : { data: [] };
+  const hasPicture = new Set((pictures ?? []).map((p) => p.thread_id as string));
+
   const authorIds = [...new Set(threads.map((t) => t.author_id))];
   const handles = new Map<string, string>();
   const tags = new Map<string, PublicRole>();
@@ -59,7 +66,7 @@ export async function Discussion({ coalitionId, slug, prefill }: {
               >
                 <span className="font-semibold text-zinc-100">
                   {t.pinned_at && <span className="mr-1 text-amber-300" title="Pinned">📌</span>}
-                  {t.photo_id && <span className="mr-1" title="Has an image">🖼</span>}{t.title}
+                  {(t.photo_id || hasPicture.has(t.id)) && <span className="mr-1" title="Has an image">🖼</span>}{t.title}
                 </span>
                 <span className="text-[11px] text-zinc-500">{handles.get(t.author_id) ?? "@member"}<RoleTag role={tags.get(t.author_id)} /></span>
                 <span className="ml-auto text-[11px] text-zinc-500">

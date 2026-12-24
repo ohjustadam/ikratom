@@ -83,7 +83,7 @@ export default async function GroupChatPage({ params, searchParams }: {
       ) : (
         <>
         {isPlaceholderHandle(handles[user.id]) && <ChooseHandle current={handles[user.id]} />}
-        <GroupChat coalitionId={c.id} initial={rows} handles={handles} tags={tags}
+        <GroupChat coalitionId={c.id} slug={c.slug} initial={rows} handles={handles} tags={tags}
           me={{ id: user.id, handle: handles[user.id] ?? "@you" }}
           canModerate={viewer.role === "owner" || viewer.role === "admin"} />
         </>

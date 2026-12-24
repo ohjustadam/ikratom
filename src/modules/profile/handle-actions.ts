@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { checkHandleShape } from "@/lib/placeholder-handle";
+import { TAG_RESERVED_USERNAMES } from "@/lib/mentions";
 
 const RESERVED = new Set(["admin", "root", "owner", "ikratom", "support", "staff", "moderator", "mod", "system", "official", "anonymous", "anon"]);
 
@@ -20,7 +21,7 @@ export async function chooseHandle(raw: string): Promise<{ ok: true; handle: str
   const shape = checkHandleShape(typeof raw === "string" ? raw.slice(0, 64) : "");
   if (!shape.ok) return { error: shape.error };
   const handle = shape.handle;
-  if (RESERVED.has(handle)) return { error: "That handle is reserved." };
+  if (RESERVED.has(handle) || TAG_RESERVED_USERNAMES.has(handle)) return { error: "That handle is reserved." };
 
   if (!(await checkRateLimit(`handle-change:${user.id}`, 5, 3600))) {
     return { error: "You've tried a lot of handles this hour. Try again later." };

@@ -46,7 +46,8 @@ export function ChatPopup() {
   const win = useChatWindow();
   const badgeCleared = useEventFlag(LOUNGE_SEEN_EVENT);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const composer = useLoungeSend({ signedIn: !!meId, requireSignIn, setError: feed.setError });
+  const people = [...new Set(Object.values(feed.authorMap).map((a) => a.username?.toLowerCase()).filter((u): u is string => !!u && u !== myUsername))];
+  const composer = useLoungeSend({ signedIn: !!meId, people, requireSignIn, setError: feed.setError });
 
   useLoungeSeen(open && !!meId, feed.messages.length);
   // Opening the chat picks up settings changed on another device.
@@ -64,7 +65,6 @@ export function ChatPopup() {
     );
   }
 
-  const people = [...new Set(Object.values(feed.authorMap).map((a) => a.username?.toLowerCase()).filter((u): u is string => !!u && u !== myUsername))];
   return (
     <ChatFrame win={win} vars={chatStyleVars(prefs)} fontClass={prefs.easyFont ? easyReadFont.className : ""}>
       <ChatHeader
@@ -81,13 +81,13 @@ export function ChatPopup() {
       ) : (
         <ChatMessages
           messages={feed.messages} loaded={feed.loaded} authorMap={feed.authorMap} reactions={feed.reactions}
-          meId={meId} myUsername={myUsername} highlightId={highlightId}
+          meId={meId} myUsername={myUsername} highlightId={highlightId} squeeze={!!composer.tags.ask}
           onReply={composer.replyTo} onDelete={composer.remove} onReact={feed.react}
         />
       )}
       <div className="shrink-0 border-t border-[var(--lc-border)] p-2">
         {meId ? (
-          <ChatComposer draft={composer.draft} setDraft={composer.setDraft} inputRef={composer.inputRef} people={people} sending={composer.sending} onSend={() => void composer.send()} />
+          <ChatComposer draft={composer.draft} setDraft={composer.setDraft} inputRef={composer.inputRef} tags={composer.tags} sending={composer.sending} onSend={() => void composer.send()} />
         ) : (
           <button type="button" onClick={() => void requireSignIn()} className="min-h-11 w-full rounded-md border border-[var(--lc-border)] bg-[var(--lc-surface)] px-3 text-sm font-medium text-[var(--lc-name)]">
             Sign in to join the chat
